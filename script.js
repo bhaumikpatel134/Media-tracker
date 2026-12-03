@@ -1,8 +1,19 @@
 const STORAGE_KEY = "personal_media_tracker_v1";
 
-let mediaItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-let currentFilter = "All";
+function loadInitialData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+let mediaItems = loadInitialData();
+let currentCategoryFilter = "All";
 let searchTimeout = null;
+let currentFetchController = null;
 
 // DOM Elements
 const form = document.getElementById("mediaForm");
@@ -20,12 +31,40 @@ const timestampInput = document.getElementById("timestamp");
 const notesInput = document.getElementById("notes");
 const cancelEditBtn = document.getElementById("cancelEditBtn");
 const mediaList = document.getElementById("mediaList");
+const statusFilter = document.getElementById("statusFilter");
 const searchInput = document.getElementById("searchInput");
 const selectedPosterPreview = document.getElementById("selectedPosterPreview");
 const previewImg = document.getElementById("previewImg");
 const clearPosterBtn = document.getElementById("clearPosterBtn");
+const importInput = document.getElementById("importInput");
 
-// Toggle fields between Movie (Part #) and Shows (Season & Episode #)
+// Helpers
+function escapeHTML(str) {
+  return String(str).replace(/[&<>"']/g, m => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[m]);
+}
+
+function sanitizeImageUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function normalizeTimestamp(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
+  if (!digits) return "00:00:00";
+  const padded = digits.padStart(6, "0");
+  const hh = padded.slice(0, 2);
+  const mm = String(Math.min(59, Number(padded.slice(2, 4)))).padStart(2, "0");
+  const ss = String(Math.min(59, Number(padded.slice(4, 6)))).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
 function toggleCategoryFields() {
   const isMovie = categorySelect.value === "Movie";
   document.querySelectorAll(".show-field").forEach(el => el.classList.toggle("hidden", isMovie));
@@ -40,21 +79,21 @@ categorySelect.addEventListener("change", () => {
   }
 });
 
-// Poster preview helper
 function setPosterPreview(url) {
-  posterUrlInput.value = url || "";
-  if (url) {
-    previewImg.src = url;
+  const cleanUrl = sanitizeImageUrl(url);
+  posterUrlInput.value = cleanUrl;
+  if (cleanUrl) {
+    previewImg.src = cleanUrl;
     selectedPosterPreview.classList.remove("hidden");
   } else {
-    previewImg.src = "";
+    previewImg.removeAttribute("src");
     selectedPosterPreview.classList.add("hidden");
   }
 }
 
 clearPosterBtn.addEventListener("click", () => setPosterPreview(""));
 
-// Live Search Suggestions (100% Free Public APIs, No API Key Required)
+// Live Search Suggestions
 titleInput.addEventListener("input", () => {
   const query = titleInput.value.trim();
   clearTimeout(searchTimeout);
@@ -66,43 +105,44 @@ titleInput.addEventListener("input", () => {
 });
 
 async function fetchSuggestions(query) {
+  if (currentFetchController) currentFetchController.abort();
+  currentFetchController = new AbortController();
+  const { signal } = currentFetchController;
+
   const category = categorySelect.value;
-  suggestionsBox.innerHTML = `<div class="suggestion-status">Searching ${category}...</div>`;
+  suggestionsBox.innerHTML = `<div class="suggestion-status">Searching ${escapeHTML(category)}...</div>`;
   suggestionsBox.classList.remove("hidden");
 
   try {
     let results = [];
 
     if (category === "Anime") {
-      const res = await fetch(`https://jikan.moe{encodeURIComponent(query)}&limit=6`);
+      const res = await fetch(`https://jikan.moe{encodeURIComponent(query)}&limit=6`, { signal });
       const data = await res.json();
       results = (data.data || []).map(item => ({
         title: item.title_english || item.title,
-        year: item.year || (item.aired?.prop?.from?.year || ""),
-        info: item.episodes ? `${item.episodes} eps` : item.type,
-        poster: item.images?.jpg?.image_url || ""
+        year: item.year || item.aired?.prop?.from?.year || "",
+        info: item.episodes ? `${item.episodes} eps` : item.type || "Anime",
+        poster: sanitizeImageUrl(item.images?.jpg?.image_url)
       }));
     } else if (category === "Movie") {
-      const res = await fetch(`https://apple.com{encodeURIComponent(query)}&entity=movie&limit=6`);
+      const res = await fetch(`https://apple.com{encodeURIComponent(query)}&entity=movie&limit=6`, { signal });
       const data = await res.json();
       results = (data.results || []).map(item => ({
         title: item.trackName,
         year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
         info: item.primaryGenreName || "Movie",
-        poster: item.artworkUrl100 ? item.artworkUrl100.replace("100x100", "300x450") : ""
+        poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100", "300x450") : "")
       }));
     } else {
-      const res = await fetch(`https://tvmaze.com{encodeURIComponent(query)}`);
+      const res = await fetch(`https://tvmaze.com{encodeURIComponent(query)}`, { signal });
       const data = await res.json();
-      results = (data || []).slice(0, 6).map(entry => {
-        const show = entry.show;
-        return {
-          title: show.name,
-          year: show.premiered ? show.premiered.slice(0, 4) : "",
-          info: show.language || "Series",
-          poster: show.image?.medium || ""
-        };
-      });
+      results = (data || []).slice(0, 6).map(entry => ({
+        title: entry.show.name,
+        year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
+        info: entry.show.language || "Series",
+        poster: sanitizeImageUrl(entry.show.image?.medium)
+      }));
     }
 
     if (results.length === 0) {
@@ -111,51 +151,55 @@ async function fetchSuggestions(query) {
     }
 
     suggestionsBox.innerHTML = results.map((item, idx) => `
-      <div class="suggestion-item" data-idx="${idx}">
-        ${item.poster ? `<img src="${item.poster}" alt="">` : `<div style="width:36px;height:52px;background:#1e293b;border-radius:4px;"></div>`}
+      <div class="suggestion-item" role="option" data-idx="${idx}">
+        ${item.poster ? `<img src="${escapeHTML(item.poster)}" alt="" />` : `<div class="suggestion-placeholder"></div>`}
         <div class="suggestion-info">
           <span class="suggestion-title">${escapeHTML(item.title)}</span>
-          <span class="suggestion-meta">${[item.year, item.info].filter(Boolean).join(" • ")}</span>
+          <span class="suggestion-meta">${escapeHTML([item.year, item.info].filter(Boolean).join(" • "))}</span>
         </div>
       </div>
     `).join("");
 
     suggestionsBox.querySelectorAll(".suggestion-item").forEach(el => {
-      el.addEventListener("click", () => {
+      el.addEventListener("mousedown", (e) => {
+        e.preventDefault();
         const chosen = results[Number(el.dataset.idx)];
         titleInput.value = chosen.title;
         setPosterPreview(chosen.poster);
         suggestionsBox.classList.add("hidden");
       });
     });
-
   } catch (err) {
+    if (err.name === "AbortError") return;
     suggestionsBox.innerHTML = `<div class="suggestion-status">Could not load suggestions. Type manually.</div>`;
   }
 }
 
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".autocomplete-wrapper")) {
-    suggestionsBox.classList.add("hidden");
-  }
+  if (!e.target.closest(".autocomplete-wrapper")) suggestionsBox.classList.add("hidden");
 });
-// Auto-format timestamp as HH:MM:SS when typing numbers
+
 timestampInput.addEventListener("input", (e) => {
-  let digits = e.target.value.replace(/\D/g, "").slice(0, 6);
-  let parts = [];
+  const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+  const parts = [];
   if (digits.length > 0) parts.push(digits.slice(0, 2));
   if (digits.length > 2) parts.push(digits.slice(2, 4));
   if (digits.length > 4) parts.push(digits.slice(4, 6));
   e.target.value = parts.join(":");
 });
 
-// Save to LocalStorage
+timestampInput.addEventListener("blur", (e) => {
+  if (e.target.value.trim()) e.target.value = normalizeTimestamp(e.target.value);
+});
 function saveData() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(mediaItems));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(mediaItems));
+  } catch {
+    alert("Storage limit reached! Export a JSON backup and remove older entries.");
+  }
   renderList();
 }
 
-// Add or Update Entry
 form.addEventListener("submit", (e) => {
   e.preventDefault();
   const isMovie = categorySelect.value === "Movie";
@@ -166,12 +210,12 @@ form.addEventListener("submit", (e) => {
     title: titleInput.value.trim(),
     category: categorySelect.value,
     status: statusSelect.value,
-    season: isMovie ? null : Number(seasonInput.value) || 1,
-    episode: isMovie ? null : Number(episodeInput.value) || 1,
-    part: isMovie && partInput.value ? Number(partInput.value) : null,
-    timestamp: timestampInput.value.trim() || "00:00:00",
+    season: isMovie ? null : Math.max(1, Number(seasonInput.value) || 1),
+    episode: isMovie ? null : Math.max(1, Number(episodeInput.value) || 1),
+    part: isMovie && partInput.value ? Math.max(1, Number(partInput.value)) : null,
+    timestamp: normalizeTimestamp(timestampInput.value),
     notes: notesInput.value.trim(),
-    poster: posterUrlInput.value.trim(),
+    poster: sanitizeImageUrl(posterUrlInput.value),
     updatedAt: Date.now()
   };
 
@@ -199,7 +243,6 @@ function resetForm() {
 
 cancelEditBtn.addEventListener("click", resetForm);
 
-// Quick +1 Episode button
 window.nextEpisode = function(id) {
   const item = mediaItems.find(i => i.id === id);
   if (!item || item.category === "Movie") return;
@@ -209,7 +252,6 @@ window.nextEpisode = function(id) {
   saveData();
 };
 
-// Quick +1 Season button (resets episode to 1 & timestamp to 00:00:00)
 window.nextSeason = function(id) {
   const item = mediaItems.find(i => i.id === id);
   if (!item || item.category === "Movie") return;
@@ -220,7 +262,6 @@ window.nextSeason = function(id) {
   saveData();
 };
 
-// Populate form for editing
 window.editItem = function(id) {
   const item = mediaItems.find(i => i.id === id);
   if (!item) return;
@@ -247,40 +288,36 @@ window.editItem = function(id) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
-// Delete entry
 window.deleteItem = function(id) {
   if (!confirm("Delete this entry?")) return;
+  if (Number(editIdInput.value) === id) resetForm();
   mediaItems = mediaItems.filter(i => i.id !== id);
   saveData();
 };
 
-// Filter Tabs & Search
 document.getElementById("categoryTabs").addEventListener("click", (e) => {
   if (!e.target.classList.contains("tab")) return;
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
   e.target.classList.add("active");
-  currentFilter = e.target.dataset.filter;
+  currentCategoryFilter = e.target.dataset.filter;
   renderList();
 });
 
+statusFilter.addEventListener("change", renderList);
 searchInput.addEventListener("input", renderList);
 
-// Render Cards
 function renderList() {
-  const query = searchInput.value.toLowerCase();
+  const query = searchInput.value.toLowerCase().trim();
+  const selectedStatus = statusFilter.value;
 
   const filtered = mediaItems
     .filter(item => {
-      const matchesFilter =
-        currentFilter === "All" ||
-        item.category === currentFilter ||
-        item.status === currentFilter;
-      const matchesSearch =
-        item.title.toLowerCase().includes(query) ||
-        (item.notes && item.notes.toLowerCase().includes(query));
-      return matchesFilter && matchesSearch;
+      const matchesCategory = currentCategoryFilter === "All" || item.category === currentCategoryFilter;
+      const matchesStatus = selectedStatus === "All" || item.status === selectedStatus;
+      const matchesSearch = !query || item.title.toLowerCase().includes(query) || (item.notes && item.notes.toLowerCase().includes(query));
+      return matchesCategory && matchesStatus && matchesSearch;
     })
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
   if (filtered.length === 0) {
     mediaList.innerHTML = `<div class="empty-state">No entries found. Add a movie, anime, series, or K-drama above!</div>`;
@@ -291,11 +328,14 @@ function renderList() {
     const isMovie = item.category === "Movie";
     const progressLabel = isMovie
       ? (item.part ? `Part ${item.part}` : "Full Movie")
-      : `S${String(item.season).padStart(2, "0")} • E${String(item.episode).padStart(2, "0")}`;
+      : `S${String(item.season || 1).padStart(2, "0")} • E${String(item.episode || 1).padStart(2, "0")}`;
 
-    const posterHTML = item.poster
-      ? `<img class="card-poster" src="${escapeHTML(item.poster)}" alt="${escapeHTML(item.title)}" loading="lazy" />`
+    const safePoster = sanitizeImageUrl(item.poster);
+    const posterHTML = safePoster
+      ? `<img class="card-poster" src="${escapeHTML(safePoster)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=\\'card-poster-placeholder\\'>🎬</div>'" />`
       : `<div class="card-poster-placeholder">🎬</div>`;
+
+    const statusSlug = String(item.status || "Watching").toLowerCase().replace(/\s+/g, "-");
 
     return `
       <div class="media-card">
@@ -304,36 +344,34 @@ function renderList() {
           <div class="card-details">
             <h3 class="card-title">${escapeHTML(item.title)}</h3>
             <div class="badges">
-              <span class="badge badge-cat">${item.category}</span>
-              <span class="badge badge-${item.status}">${item.status}</span>
+              <span class="badge badge-cat">${escapeHTML(item.category)}</span>
+              <span class="badge badge-${escapeHTML(statusSlug)}">${escapeHTML(item.status)}</span>
             </div>
             <div class="progress-box">
               <span>${progressLabel}</span>
-              <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp)}</span>
+              <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
             </div>
           </div>
         </div>
-
         ${item.notes ? `<p class="notes">📝 ${escapeHTML(item.notes)}</p>` : ""}
-
         <div class="card-actions">
-          ${!isMovie ? `<button class="btn-sm btn-season" onclick="nextSeason(${item.id})">+1 Season</button>` : ""}
-          ${!isMovie ? `<button class="btn-sm btn-ep" onclick="nextEpisode(${item.id})">+1 Ep</button>` : ""}
-          <button class="btn-sm btn-secondary" onclick="editItem(${item.id})">Edit</button>
-          <button class="btn-sm btn-delete" onclick="deleteItem(${item.id})">Delete</button>
+          ${!isMovie ? `<button type="button" class="btn-sm btn-season" onclick="nextSeason(${item.id})">+1 Season</button>` : ""}
+          ${!isMovie ? `<button type="button" class="btn-sm btn-ep" onclick="nextEpisode(${item.id})">+1 Ep</button>` : ""}
+          <button type="button" class="btn-sm btn-secondary" onclick="editItem(${item.id})">Edit</button>
+          <button type="button" class="btn-sm btn-delete" onclick="deleteItem(${item.id})">Delete</button>
         </div>
       </div>
     `;
   }).join("");
 }
 
-function escapeHTML(str) {
-  return String(str).replace(/[&<>"']/g, m => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[m]);
-}
+document.querySelector(".file-label").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    importInput.click();
+  }
+});
 
-// Export & Import JSON Backup
 document.getElementById("exportBtn").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(mediaItems, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -344,25 +382,43 @@ document.getElementById("exportBtn").addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
-document.getElementById("importInput").addEventListener("change", (e) => {
+importInput.addEventListener("change", (e) => {
   const file = e.target.files[0];
   if (!file) return;
+
   const reader = new FileReader();
   reader.onload = (event) => {
     try {
       const imported = JSON.parse(event.target.result);
-      if (Array.isArray(imported)) {
-        mediaItems = imported;
-        saveData();
-        alert("Backup restored successfully!");
-      }
+      if (!Array.isArray(imported)) throw new Error("Invalid format");
+
+      const validItems = imported
+        .filter(item => item && typeof item.title === "string" && item.title.trim())
+        .map((item, index) => ({
+          id: Number(item.id) || Date.now() + index,
+          title: item.title.trim(),
+          category: ["Anime", "Series", "K-Drama", "Movie"].includes(item.category) ? item.category : "Series",
+          status: ["Watching", "Plan to Watch", "On Hold", "Completed", "Dropped"].includes(item.status) ? item.status : "Watching",
+          season: item.category === "Movie" ? null : Math.max(1, Number(item.season) || 1),
+          episode: item.category === "Movie" ? null : Math.max(1, Number(item.episode) || 1),
+          part: item.category === "Movie" && item.part ? Math.max(1, Number(item.part)) : null,
+          timestamp: normalizeTimestamp(item.timestamp),
+          notes: typeof item.notes === "string" ? item.notes.trim() : "",
+          poster: sanitizeImageUrl(item.poster),
+          updatedAt: Number(item.updatedAt) || Date.now()
+        }));
+
+      mediaItems = validItems;
+      saveData();
+      alert(`Backup restored (${validItems.length} entries)!`);
     } catch {
       alert("Invalid JSON backup file.");
+    } finally {
+      e.target.value = "";
     }
   };
   reader.readAsText(file);
 });
 
-// Initial render
 toggleCategoryFields();
 renderList();
