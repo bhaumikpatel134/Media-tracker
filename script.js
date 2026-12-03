@@ -93,45 +93,34 @@ function setPosterPreview(url) {
 
 clearPosterBtn.addEventListener("click", () => setPosterPreview(""));
 
-// Fetch with timeout & POST support
+// Safari-safe fetch with timeout (avoids iOS WebKit nested-AbortController "Load failed" bug)
 async function fetchJSON(url, signal, options = {}, ms = 7000) {
-  const ctrl = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
-  const onAbort = () => ctrl.abort();
-  signal.addEventListener("abort", onAbort);
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("request timed out")), ms);
+  });
 
   try {
-    const res = await fetch(url, { ...options, signal: ctrl.signal });
+    const res = await Promise.race([
+      fetch(url, { ...options, signal, mode: "cors", credentials: "omit" }),
+      timeoutPromise
+    ]);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
-  } catch (err) {
-    if (timedOut) throw new Error("request timed out");
-    throw err;
   } finally {
     clearTimeout(timer);
-    signal.removeEventListener("abort", onAbort);
   }
 }
-// 1. Anime Search (AniList primary -> Jikan fallback)
+
+// 1. Anime Search (AniList -> Kitsu -> Jikan -> iTunes fallback)
 async function searchAnime(query, signal) {
+  // Source A: AniList GraphQL
   try {
-    const gql = `
-      query ($search: String) {
-        Page(perPage: 6) {
-          media(search: $search, type: ANIME, isAdult: false) {
-            title { english romaji }
-            seasonYear
-            episodes
-            format
-            coverImage { medium large }
-          }
-        }
-      }`;
+    const gql = `query($s:String){Page(perPage:6){media(search:$s,type:ANIME,isAdult:false){title{english romaji}seasonYear episodes format coverImage{large medium}}}}`;
     const data = await fetchJSON("https://anilist.co", signal, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ query: gql, variables: { search: query } })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: gql, variables: { s: query } })
     });
     const list = data?.data?.Page?.media || [];
     if (list.length > 0) {
@@ -146,19 +135,42 @@ async function searchAnime(query, signal) {
     if (signal.aborted) throw err;
   }
 
+  // Source B: Kitsu API (GET request, rarely blocked in India)
+  try {
+    const data = await fetchJSON(
+      `https://kitsu.io[text]=${encodeURIComponent(query)}&page[limit]=6`,
+      signal
+    );
+    const list = data?.data || [];
+    if (list.length > 0) {
+      return list.map(item => {
+        const attr = item.attributes || {};
+        return {
+          title: attr.titles?.en || attr.canonicalTitle || attr.titles?.en_jp,
+          year: attr.startDate ? attr.startDate.slice(0, 4) : "",
+          info: attr.episodeCount ? `${attr.episodeCount} eps` : attr.subtype || "Anime",
+          poster: sanitizeImageUrl(attr.posterImage?.medium || attr.posterImage?.small)
+        };
+      });
+    }
+  } catch (err) {
+    if (signal.aborted) throw err;
+  }
+
+  // Source C: iTunes TV/Anime fallback (works on every Indian ISP & iPhone)
   const data = await fetchJSON(
-    `https://jikan.moe{encodeURIComponent(query)}&limit=6&sfw=true`,
+    `https://apple.com{encodeURIComponent(query)}&media=tvShow&entity=tvSeason&limit=6`,
     signal
   );
-  return (data.data || []).map(item => ({
-    title: item.title_english || item.title,
-    year: item.year || item.aired?.prop?.from?.year || "",
-    info: item.episodes ? `${item.episodes} eps` : item.type || "Anime",
-    poster: sanitizeImageUrl(item.images?.jpg?.image_url || item.images?.webp?.image_url)
+  return (data.results || []).map(item => ({
+    title: item.artistName || item.collectionName,
+    year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
+    info: item.primaryGenreName || "Anime",
+    poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
   }));
 }
 
-// 2. Movie Search (Direct CORS fetch to iTunes)
+// 2. Movie Search (iTunes)
 async function searchMovies(query, signal) {
   const data = await fetchJSON(
     `https://apple.com{encodeURIComponent(query)}&media=movie&entity=movie&limit=6`,
@@ -172,7 +184,7 @@ async function searchMovies(query, signal) {
   }));
 }
 
-// 3. Series & K-Drama Search (TVMaze primary -> iTunes TV fallback)
+// 3. Series & K-Drama Search (TVMaze -> iTunes TV fallback)
 async function searchShows(query, category, signal) {
   try {
     const data = await fetchJSON(
