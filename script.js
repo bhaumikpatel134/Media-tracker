@@ -20,6 +20,7 @@ const form = document.getElementById("mediaForm");
 const formTitle = document.getElementById("formTitle");
 const editIdInput = document.getElementById("editId");
 const posterUrlInput = document.getElementById("posterUrl");
+const seasonLabelInput = document.getElementById("seasonLabel");
 const titleInput = document.getElementById("title");
 const suggestionsBox = document.getElementById("suggestionsBox");
 const categorySelect = document.getElementById("category");
@@ -55,9 +56,11 @@ function sanitizeImageUrl(url) {
   }
 }
 
+// Extracts base title + either a numeric season ("Season 5") OR a named season ("Final Season", "Last Season", etc.)
 function parseTitleAndSeason(rawTitle) {
   const original = String(rawTitle || "").trim();
 
+  // 1. Numbered seasons: "Season 5", "S5", "2nd Season"
   const numberedRegex = /^(.*?)[\s:\-–—]*(?:season\s*(\d+)|s(\d+)|(\d+)(?:st|nd|rd|th)\s*season)$/i;
   const numMatch = original.match(numberedRegex);
   if (numMatch && numMatch[1].trim()) {
@@ -65,21 +68,25 @@ function parseTitleAndSeason(rawTitle) {
     return {
       cleanTitle: numMatch[1].trim(),
       season: seasonNum >= 1 ? seasonNum : null,
-      hasFinalTag: false
+      seasonLabel: ""
     };
   }
 
-  const finalRegex = /^(.*?)[\s:\-–—]*((?:the\s+)?final\s+season(?:\s*(?:part|cour)\s*\d+)?)$/i;
-  const finalMatch = original.match(finalRegex);
-  if (finalMatch && finalMatch[1].trim()) {
+  // 2. Named seasons used in the market: "Final Season", "The Final Season", "Last Season", "Final Season Part 2", "Final Arc"
+  const namedRegex = /^(.*?)[\s:\-–—]*((?:the\s+)?(?:final|last)\s+(?:season|arc|chapter)(?:\s*(?:part|cour)\s*\d+)?)$/i;
+  const namedMatch = original.match(namedRegex);
+  if (namedMatch && namedMatch[1].trim()) {
+    // Capitalize first letter cleanly while preserving extracted wording
+    const extracted = namedMatch[2].trim();
+    const formattedLabel = extracted.charAt(0).toUpperCase() + extracted.slice(1);
     return {
-      cleanTitle: finalMatch[1].trim(),
+      cleanTitle: namedMatch[1].trim(),
       season: null,
-      hasFinalTag: true
+      seasonLabel: formattedLabel
     };
   }
 
-  return { cleanTitle: original, season: null, hasFinalTag: false };
+  return { cleanTitle: original, season: null, seasonLabel: "" };
 }
 
 function normalizeForCompare(rawTitle) {
@@ -90,6 +97,30 @@ function normalizeForCompare(rawTitle) {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+function setSeasonLabelState(label) {
+  const cleanLabel = String(label || "").trim();
+  seasonLabelInput.value = cleanLabel;
+  if (cleanLabel) {
+    seasonInput.value = "";
+    seasonInput.placeholder = cleanLabel;
+    seasonInput.disabled = true;
+  } else {
+    seasonInput.disabled = false;
+    seasonInput.placeholder = "1";
+    if (!seasonInput.value) seasonInput.value = 1;
+  }
+}
+
+// If user manually edits the title and removes/changes it, re-enable numeric season if needed
+titleInput.addEventListener("change", () => {
+  if (categorySelect.value === "Movie") return;
+  const parsed = parseTitleAndSeason(titleInput.value);
+  if (parsed.seasonLabel) {
+    titleInput.value = parsed.cleanTitle;
+    setSeasonLabelState(parsed.seasonLabel);
+  }
+});
 
 function normalizeTimestamp(raw) {
   const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
@@ -315,6 +346,8 @@ async function searchShows(query, category, signal) {
 // Live Search Suggestions
 titleInput.addEventListener("input", () => {
   const query = titleInput.value.trim();
+  // Reset named season lock if user clears or types a fresh title
+  if (!query) setSeasonLabelState("");
   clearTimeout(searchTimeout);
   if (query.length < 2) {
     suggestionsBox.classList.add("hidden");
@@ -370,10 +403,12 @@ async function fetchSuggestions(query) {
         if (!isMovie) {
           const parsed = parseTitleAndSeason(chosen.title);
           titleInput.value = parsed.cleanTitle;
-          if (parsed.season) {
-            seasonInput.value = parsed.season;
-          } else if (parsed.hasFinalTag && !notesInput.value.trim()) {
-            notesInput.value = "Final Season";
+
+          if (parsed.seasonLabel) {
+            setSeasonLabelState(parsed.seasonLabel);
+          } else {
+            setSeasonLabelState("");
+            if (parsed.season) seasonInput.value = parsed.season;
           }
         } else {
           titleInput.value = chosen.title;
@@ -421,45 +456,68 @@ form.addEventListener("submit", (e) => {
   const editId = editIdInput.value ? Number(editIdInput.value) : null;
 
   let finalTitle = titleInput.value.trim();
-  let finalSeason = isMovie ? null : Math.max(1, Number(seasonInput.value) || 1);
+  let finalSeasonLabel = isMovie ? "" : seasonLabelInput.value.trim();
+  let finalSeason = isMovie || finalSeasonLabel ? null : Math.max(1, Number(seasonInput.value) || 1);
 
   if (!isMovie) {
     const parsed = parseTitleAndSeason(finalTitle);
-    if (parsed.season) {
+    if (parsed.seasonLabel) {
       finalTitle = parsed.cleanTitle;
+      finalSeasonLabel = parsed.seasonLabel;
+      finalSeason = null;
+    } else if (parsed.season) {
+      finalTitle = parsed.cleanTitle;
+      finalSeasonLabel = "";
       if (Number(seasonInput.value) === 1 && parsed.season > 1) {
         finalSeason = parsed.season;
       }
     }
   }
 
+  // Duplicate check: offer Overwrite vs Keep Existing (Cancel)
   const incomingKey = normalizeForCompare(finalTitle);
-  const existingItem = mediaItems.find(item =>
+  const existingIndex = mediaItems.findIndex(item =>
     item.id !== editId &&
     item.category === categorySelect.value &&
     normalizeForCompare(item.title) === incomingKey
   );
 
-  if (existingItem) {
+  let targetIndex = editId ? mediaItems.findIndex(item => item.id === editId) : -1;
+  let entryId = editId || Date.now();
+
+  if (existingIndex !== -1) {
+    const existingItem = mediaItems[existingIndex];
     const existingProgress = existingItem.category === "Movie"
       ? (existingItem.part ? `Part ${existingItem.part}` : "Full Movie")
-      : `S${String(existingItem.season || 1).padStart(2, "0")} • E${String(existingItem.episode || 1).padStart(2, "0")}`;
+      : existingItem.seasonLabel
+        ? `${existingItem.seasonLabel} • E${String(existingItem.episode || 1).padStart(2, "0")}`
+        : `S${String(existingItem.season || 1).padStart(2, "0")} • E${String(existingItem.episode || 1).padStart(2, "0")}`;
 
-    const proceed = confirm(
+    const overwrite = confirm(
       `"${existingItem.title}" (${existingItem.category}) is already in your list!\n` +
-      `Current progress: ${existingProgress} [${existingItem.status}]\n\n` +
-      `Click OK to add a duplicate anyway, or Cancel to keep your existing entry.`
+      `Saved progress: ${existingProgress} [${existingItem.status}]\n\n` +
+      `Click OK to OVERWRITE the old entry with this new one, or Cancel to keep your existing entry.`
     );
 
-    if (!proceed) return;
+    if (!overwrite) return;
+
+    // Overwrite existing entry (and remove the other if we were editing a separate entry)
+    entryId = existingItem.id;
+    if (targetIndex !== -1 && targetIndex !== existingIndex) {
+      mediaItems.splice(targetIndex, 1);
+      targetIndex = mediaItems.findIndex(item => item.id === entryId);
+    } else {
+      targetIndex = existingIndex;
+    }
   }
 
   const entry = {
-    id: editId || Date.now(),
+    id: entryId,
     title: finalTitle,
     category: categorySelect.value,
     status: statusSelect.value,
     season: finalSeason,
+    seasonLabel: finalSeasonLabel,
     episode: isMovie ? null : Math.max(1, Number(episodeInput.value) || 1),
     part: isMovie && partInput.value ? Math.max(1, Number(partInput.value)) : null,
     timestamp: normalizeTimestamp(timestampInput.value),
@@ -468,9 +526,8 @@ form.addEventListener("submit", (e) => {
     updatedAt: Date.now()
   };
 
-  if (editId) {
-    const idx = mediaItems.findIndex(item => item.id === editId);
-    if (idx !== -1) mediaItems[idx] = entry;
+  if (targetIndex !== -1) {
+    mediaItems[targetIndex] = entry;
   } else {
     mediaItems.unshift(entry);
   }
@@ -483,6 +540,7 @@ function resetForm() {
   form.reset();
   editIdInput.value = "";
   setPosterPreview("");
+  setSeasonLabelState("");
   formTitle.textContent = "Add New Title";
   cancelEditBtn.classList.add("hidden");
   seasonInput.value = 1;
@@ -503,12 +561,10 @@ window.nextEpisode = function(id) {
 
 window.nextSeason = function(id) {
   const item = mediaItems.find(i => i.id === id);
-  if (!item || item.category === "Movie") return;
+  if (!item || item.category === "Movie" || item.seasonLabel) return;
 
   const parsed = parseTitleAndSeason(item.title);
-  if (parsed.season || parsed.hasFinalTag) {
-    item.title = parsed.cleanTitle;
-  }
+  if (parsed.season) item.title = parsed.cleanTitle;
 
   item.season = (item.season || 1) + 1;
   item.episode = 1;
@@ -530,7 +586,12 @@ window.editItem = function(id) {
 
   if (item.category === "Movie") {
     partInput.value = item.part || "";
+    setSeasonLabelState("");
+  } else if (item.seasonLabel) {
+    setSeasonLabelState(item.seasonLabel);
+    episodeInput.value = item.episode || 1;
   } else {
+    setSeasonLabelState("");
     seasonInput.value = item.season || 1;
     episodeInput.value = item.episode || 1;
   }
@@ -569,7 +630,10 @@ function renderList() {
     .filter(item => {
       const matchesCategory = currentCategoryFilter === "All" || item.category === currentCategoryFilter;
       const matchesStatus = selectedStatus === "All" || item.status === selectedStatus;
-      const matchesSearch = !query || item.title.toLowerCase().includes(query) || (item.notes && item.notes.toLowerCase().includes(query));
+      const matchesSearch = !query ||
+        item.title.toLowerCase().includes(query) ||
+        (item.seasonLabel && item.seasonLabel.toLowerCase().includes(query)) ||
+        (item.notes && item.notes.toLowerCase().includes(query));
       return matchesCategory && matchesStatus && matchesSearch;
     })
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -581,9 +645,13 @@ function renderList() {
 
   mediaList.innerHTML = filtered.map(item => {
     const isMovie = item.category === "Movie";
+    const hasNamedSeason = !isMovie && Boolean(item.seasonLabel);
+
     const progressLabel = isMovie
       ? (item.part ? `Part ${item.part}` : "Full Movie")
-      : `S${String(item.season || 1).padStart(2, "0")} • E${String(item.episode || 1).padStart(2, "0")}`;
+      : hasNamedSeason
+        ? `${escapeHTML(item.seasonLabel)} • E${String(item.episode || 1).padStart(2, "0")}`
+        : `S${String(item.season || 1).padStart(2, "0")} • E${String(item.episode || 1).padStart(2, "0")}`;
 
     const safePoster = sanitizeImageUrl(item.poster);
     const posterHTML = safePoster
@@ -610,7 +678,7 @@ function renderList() {
         </div>
         ${item.notes ? `<p class="notes">📝 ${escapeHTML(item.notes)}</p>` : ""}
         <div class="card-actions">
-          ${!isMovie ? `<button type="button" class="btn-sm btn-season" onclick="nextSeason(${item.id})">+1 Season</button>` : ""}
+          ${!isMovie && !hasNamedSeason ? `<button type="button" class="btn-sm btn-season" onclick="nextSeason(${item.id})">+1 Season</button>` : ""}
           ${!isMovie ? `<button type="button" class="btn-sm btn-ep" onclick="nextEpisode(${item.id})">+1 Ep</button>` : ""}
           <button type="button" class="btn-sm btn-secondary" onclick="editItem(${item.id})">Edit</button>
           <button type="button" class="btn-sm btn-delete" onclick="deleteItem(${item.id})">Delete</button>
@@ -649,19 +717,24 @@ importInput.addEventListener("change", (e) => {
 
       const validItems = imported
         .filter(item => item && typeof item.title === "string" && item.title.trim())
-        .map((item, index) => ({
-          id: Number(item.id) || Date.now() + index,
-          title: item.title.trim(),
-          category: ["Anime", "Series", "K-Drama", "Movie"].includes(item.category) ? item.category : "Series",
-          status: ["Watching", "Plan to Watch", "On Hold", "Completed", "Dropped"].includes(item.status) ? item.status : "Watching",
-          season: item.category === "Movie" ? null : Math.max(1, Number(item.season) || 1),
-          episode: item.category === "Movie" ? null : Math.max(1, Number(item.episode) || 1),
-          part: item.category === "Movie" && item.part ? Math.max(1, Number(item.part)) : null,
-          timestamp: normalizeTimestamp(item.timestamp),
-          notes: typeof item.notes === "string" ? item.notes.trim() : "",
-          poster: sanitizeImageUrl(item.poster),
-          updatedAt: Number(item.updatedAt) || Date.now()
-        }));
+        .map((item, index) => {
+          const isMovie = item.category === "Movie";
+          const seasonLabel = !isMovie && typeof item.seasonLabel === "string" ? item.seasonLabel.trim() : "";
+          return {
+            id: Number(item.id) || Date.now() + index,
+            title: item.title.trim(),
+            category: ["Anime", "Series", "K-Drama", "Movie"].includes(item.category) ? item.category : "Series",
+            status: ["Watching", "Plan to Watch", "On Hold", "Completed", "Dropped"].includes(item.status) ? item.status : "Watching",
+            season: isMovie || seasonLabel ? null : Math.max(1, Number(item.season) || 1),
+            seasonLabel,
+            episode: isMovie ? null : Math.max(1, Number(item.episode) || 1),
+            part: isMovie && item.part ? Math.max(1, Number(item.part)) : null,
+            timestamp: normalizeTimestamp(item.timestamp),
+            notes: typeof item.notes === "string" ? item.notes.trim() : "",
+            poster: sanitizeImageUrl(item.poster),
+            updatedAt: Number(item.updatedAt) || Date.now()
+          };
+        });
 
       mediaItems = validItems;
       saveData();
