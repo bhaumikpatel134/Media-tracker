@@ -55,12 +55,9 @@ function sanitizeImageUrl(url) {
   }
 }
 
-// Extracts base title and season number from titles like:
-// "My Hero Academia Season 5", "Show 2nd Season", "Show: Final Season", "Show S3"
 function parseTitleAndSeason(rawTitle) {
   const original = String(rawTitle || "").trim();
 
-  // Match numbered seasons at the end: "Season 5", "S5", "2nd Season", "Season II"
   const numberedRegex = /^(.*?)[\s:\-–—]*(?:season\s*(\d+)|s(\d+)|(\d+)(?:st|nd|rd|th)\s*season)$/i;
   const numMatch = original.match(numberedRegex);
   if (numMatch && numMatch[1].trim()) {
@@ -72,7 +69,6 @@ function parseTitleAndSeason(rawTitle) {
     };
   }
 
-  // Match "Final Season" (with optional Part 1/2)
   const finalRegex = /^(.*?)[\s:\-–—]*((?:the\s+)?final\s+season(?:\s*(?:part|cour)\s*\d+)?)$/i;
   const finalMatch = original.match(finalRegex);
   if (finalMatch && finalMatch[1].trim()) {
@@ -84,6 +80,15 @@ function parseTitleAndSeason(rawTitle) {
   }
 
   return { cleanTitle: original, season: null, hasFinalTag: false };
+}
+
+function normalizeForCompare(rawTitle) {
+  const { cleanTitle } = parseTitleAndSeason(rawTitle);
+  return cleanTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function normalizeTimestamp(raw) {
@@ -297,7 +302,6 @@ async function searchShows(query, category, signal) {
     if (signal.aborted) throw err;
   }
 
-  // iTunes TV fallback (add "korean" hint for K-Drama, filter out Korean genres for Series)
   const fallbackTerm = isKDrama ? `${query} korean` : query;
   const data = await itunesSearch(`term=${encodeURIComponent(fallbackTerm)}&media=tvShow&entity=tvSeason&limit=8`);
   const mapped = mapItunesResults(data, category, false);
@@ -414,9 +418,8 @@ function saveData() {
 form.addEventListener("submit", (e) => {
   e.preventDefault();
   const isMovie = categorySelect.value === "Movie";
-  const editId = editIdInput.value;
+  const editId = editIdInput.value ? Number(editIdInput.value) : null;
 
-  // Also clean up manual titles if someone typed "Show Season 3" while season input is 3
   let finalTitle = titleInput.value.trim();
   let finalSeason = isMovie ? null : Math.max(1, Number(seasonInput.value) || 1);
 
@@ -424,15 +427,35 @@ form.addEventListener("submit", (e) => {
     const parsed = parseTitleAndSeason(finalTitle);
     if (parsed.season) {
       finalTitle = parsed.cleanTitle;
-      // Sync season if user left season at default 1 while typing "Season X"
       if (Number(seasonInput.value) === 1 && parsed.season > 1) {
         finalSeason = parsed.season;
       }
     }
   }
 
+  const incomingKey = normalizeForCompare(finalTitle);
+  const existingItem = mediaItems.find(item =>
+    item.id !== editId &&
+    item.category === categorySelect.value &&
+    normalizeForCompare(item.title) === incomingKey
+  );
+
+  if (existingItem) {
+    const existingProgress = existingItem.category === "Movie"
+      ? (existingItem.part ? `Part ${existingItem.part}` : "Full Movie")
+      : `S${String(existingItem.season || 1).padStart(2, "0")} • E${String(existingItem.episode || 1).padStart(2, "0")}`;
+
+    const proceed = confirm(
+      `"${existingItem.title}" (${existingItem.category}) is already in your list!\n` +
+      `Current progress: ${existingProgress} [${existingItem.status}]\n\n` +
+      `Click OK to add a duplicate anyway, or Cancel to keep your existing entry.`
+    );
+
+    if (!proceed) return;
+  }
+
   const entry = {
-    id: editId ? Number(editId) : Date.now(),
+    id: editId || Date.now(),
     title: finalTitle,
     category: categorySelect.value,
     status: statusSelect.value,
@@ -446,7 +469,7 @@ form.addEventListener("submit", (e) => {
   };
 
   if (editId) {
-    const idx = mediaItems.findIndex(item => item.id === Number(editId));
+    const idx = mediaItems.findIndex(item => item.id === editId);
     if (idx !== -1) mediaItems[idx] = entry;
   } else {
     mediaItems.unshift(entry);
@@ -482,7 +505,6 @@ window.nextSeason = function(id) {
   const item = mediaItems.find(i => i.id === id);
   if (!item || item.category === "Movie") return;
 
-  // Strip any leftover season suffix in older saved entries before incrementing
   const parsed = parseTitleAndSeason(item.title);
   if (parsed.season || parsed.hasFinalTag) {
     item.title = parsed.cleanTitle;
