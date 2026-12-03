@@ -1,77 +1,51 @@
-# 🎬 Media Tracker
+# 🎬 My Media Tracker
 
-A simple personal tracker for movies, anime, series and K-dramas. Save where you stopped watching, down to the exact second, and see it all with posters on one page.
+A fast, lightweight, mobile-friendly personal watchlist web app to track **Anime, Series, K-Dramas, and Movies** down to the exact second (`HH:MM:SS`). Runs 100% in the browser with zero backend required—perfect for hosting on GitHub Pages.
 
-No backend, no login, no build step. It is plain HTML, CSS and JavaScript, and it runs on GitHub Pages.
+## ✨ Features
 
-## Features
+* **Exact-Second Timestamp Tracking:** Bookmark where you paused any episode or movie in `HH:MM:SS` format so you can resume right where you left off.
+* **Category-Smart Tracking:**
+  * **Anime:** Tracks episode progress (`Ep 04`) without unnecessary season clutter.
+  * **Series & K-Dramas:** Tracks both Season and Episode (`S01 • E04`) and automatically detects numbered or named seasons (such as *Final Season*) from search suggestions.
+  * **Movies:** Tracks optional movie parts (`Part 1`, `Part 2`) and exact playback timestamps.
+* **Live Multi-Source Search Suggestions:**
+  * **Anime:** Searches AniList, Kitsu, Jikan (MyAnimeList), and iTunes with automatic cover posters.
+  * **Series & K-Dramas:** Uses TVMaze and iTunes, intelligently separating Korean dramas from general TV series to prevent search clashes.
+  * **Movies:** Searches iTunes Movies with high-resolution poster previews.
+* **One-Tap Card Controls:**
+  * Increment episodes with **`+1 Ep`** (automatically resets timestamp to `00:00:00` and updates status from *Plan to Watch* to *Watching*).
+  * Switch statuses (**Watching**, **Plan to Watch**, **On Hold**, **Completed**, **Dropped**) directly from the badge on any card.
+  * Marking an entry as **Completed** cleanly displays a `✓ Finished` banner while preserving your saved episode count in the background.
+* **Smart Duplicate & Sequel Detection:**
+  * Detects exact duplicates and offers a one-tap **Overwrite** option.
+  * Detects related sequels and spin-offs (e.g., *Naruto* → *Naruto: Shippuden* or *Boruto*, *Dragon Ball* → *Dragon Ball Z*), letting you mark the previous entry as **Completed** while adding the new one, overwrite it, or cancel.
+* **Offline-First Storage & JSON Backup:**
+  * Saves all entries automatically in browser `localStorage`.
+  * Includes **Export JSON** and **Import JSON** buttons so you can back up or transfer your watchlist across devices anytime.
 
-- Track four categories: **Anime**, **Series**, **K-Drama** and **Movie**
-- Save **season, episode and timestamp** (HH:MM:SS) for each title
-- Movies can have an optional **part number**
-- Statuses: Watching, Plan to Watch, On Hold, Completed, Dropped
-- **Live title suggestions with posters** while you type
-- Quick **+1 Episode** and **+1 Season** buttons (the timestamp resets to 00:00:00)
-- Filter by category tab or status, and search your saved list by title or notes
-- Edit or delete any entry
-- **Export / Import JSON** for backups
+## 🚀 Getting Started
 
-## How to use
+### Run Locally
+1. Clone or download this repository.
+2. Open `index.html` in any modern web browser (Chrome, Safari, Firefox, Edge).
 
-1. Choose a **Category**.
-2. Start typing the **Title** and tap a suggestion to fill in the name and poster. You can also type a title manually.
-3. Set the status, season, episode and timestamp. Use **Platform / Notes** for things like "Netflix".
-4. Tap **Save Entry**.
+### Deploy on GitHub Pages
+1. Push `index.html`, `style.css`, and `script.js` to your GitHub repository.
+2. Go to **Settings → Pages** in your repository.
+3. Under **Build and deployment**, select your branch (e.g., `main`) and `/ (root)` folder, then click **Save**.
+4. Open your live GitHub Pages URL and optionally add it to your phone's Home Screen for an app-like experience.
 
-Tip: the timestamp field formats itself. Typing `012345` becomes `01:23:45`.
+## 📁 Project Structure
 
-## Where your data is stored
+```text
+├── index.html   # App layout, form inputs, filters, and custom confirmation modal
+├── style.css    # Dark-mode responsive UI, mobile Safari optimizations, and badge styles
+├── script.js    # Multi-API search, season parser, franchise duplicate detection, and storage logic
+└── README.md    # Project documentation
+```
 
-Everything is saved in your browser's `localStorage` on the device you use. This means:
+## 🛠️ Built With
 
-- Your list does **not** sync between your phone and laptop.
-- Clearing site data or browsing in a private window can erase it.
-
-Use **Export JSON** regularly to keep a backup, and **Import JSON** to restore it or move your list to another device. Importing replaces the current list.
-
-## Suggestion sources
-
-Suggestions use free public APIs that need no key:
-
-| Category | Sources (tried in this order) |
-|---|---|
-| Anime | AniList, Kitsu, Jikan (MyAnimeList), iTunes |
-| Movie | iTunes Search |
-| Series / K-Drama | TVMaze, iTunes |
-
-If one source is down or slow, the app tries the next. If all fail, you will see a message and can still type the title yourself.
-
-## Files
-
-| File | Purpose |
-|---|---|
-| `index.html` | Page structure and form |
-| `style.css` | Styling |
-| `script.js` | Search, saving, filtering, backup |
-| `README.md` | This file |
-
-## Deploy on GitHub Pages
-
-1. Upload the files to the root of a GitHub repository (**Add file → Upload files**).
-2. Go to **Settings → Pages** and choose to deploy from your branch or from GitHub Actions.
-3. Wait for the green check in the **Actions** tab, then open your site link.
-
-When you change a file, increase the version in `index.html` (for example `script.js?v=7`) so browsers load the new copy instead of a cached one.
-
-## Troubleshooting
-
-- **Old version still showing:** raise the `?v=` number in `index.html` and reload. On iPhone, close the tab and reopen the link.
-- **"Search unavailable" message:** check your connection and try again. VPNs and content blockers can block the suggestion sources.
-- **Posters missing on an old entry:** edit it, pick the title from the suggestions again, and save.
-- **A cancelled "Deploy to GitHub Pages" run with a cancel error:** this is harmless if the newest run has a green check.
-- **Lost your list:** import your latest JSON backup.
-
-## Notes
-
-- Poster images are loaded from the source websites and are not stored in the app.
-- Titles and posters belong to their respective owners. This is a personal, non-commercial tool.
+* **HTML5, CSS3 & Vanilla JavaScript** (zero frameworks or build tools required)
+* **Public Media APIs:** AniList GraphQL API, Kitsu API, Jikan API, TVMaze API, and iTunes Search API
