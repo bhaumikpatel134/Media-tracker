@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Media Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🎬 Media Tracker</h1>
+        <p class="subtitle">Track Movies, Anime, Series & K-Dramas down to the exact second</p>
+      </div>
+      <div class="backup-controls">
+        <button id="exportBtn" class="btn-secondary" title="Download backup">Export JSON</button>
+        <label class="btn-secondary file-label" title="Restore backup">
+          Import JSON
+          <input type="file" id="importInput" accept=".json" hidden />
+        </label>
+      </div>
+    </header>
+
+    <!-- Add / Edit Form -->
+    <section class="card form-section">
+      <h2 id="formTitle">Add New Title</h2>
+      <form id="mediaForm">
+        <input type="hidden" id="editId" />
+
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label for="title">Title *</label>
+            <input type="text" id="title" placeholder="e.g. Demon Slayer, Dune, Queen of Tears" required />
+          </div>
+
+          <div class="form-group">
+            <label for="category">Category</label>
+            <select id="category">
+              <option value="Anime">Anime</option>
+              <option value="Series">Series</option>
+              <option value="K-Drama">K-Drama</option>
+              <option value="Movie">Movie</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="status">Status</label>
+            <select id="status">
+              <option value="Watching">Watching</option>
+              <option value="Plan to Watch">Plan to Watch</option>
+              <option value="On Hold">On Hold</option>
+              <option value="Completed">Completed</option>
+              <option value="Dropped">Dropped</option>
+            </select>
+          </div>
+
+          <!-- Series / Anime / K-Drama Fields -->
+          <div class="form-group show-field">
+            <label for="season">Season #</label>
+            <input type="number" id="season" min="1" value="1" />
+          </div>
+
+          <div class="form-group show-field">
+            <label for="episode">Episode #</label>
+            <input type="number" id="episode" min="1" value="1" />
+          </div>
+
+          <!-- Movie Field -->
+          <div class="form-group movie-field hidden">
+            <label for="part">Part # (Optional)</label>
+            <input type="number" id="part" min="1" placeholder="e.g. 1, 2" />
+          </div>
+
+          <div class="form-group">
+            <label for="timestamp">Timestamp (HH:MM:SS)</label>
+            <input type="text" id="timestamp" placeholder="00:00:00" maxlength="8" />
+          </div>
+
+          <div class="form-group">
+            <label for="notes">Platform / Notes</label>
+            <input type="text" id="notes" placeholder="e.g. Netflix, Ep 5 cliffhanger" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-primary" id="submitBtn">Save Entry</button>
+          <button type="button" class="btn-secondary hidden" id="cancelEditBtn">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Filters & Search -->
+    <section class="controls">
+      <div class="tabs" id="categoryTabs">
+        <button class="tab active" data-filter="All">All</button>
+        <button class="tab" data-filter="Watching">Watching</button>
+        <button class="tab" data-filter="Anime">Anime</button>
+        <button class="tab" data-filter="K-Drama">K-Drama</button>
+        <button class="tab" data-filter="Series">Series</button>
+        <button class="tab" data-filter="Movie">Movies</button>
+      </div>
+      <input type="search" id="searchInput" placeholder="Search titles or notes..." />
+    </section>
+
+    <!-- Media List -->
+    <main id="mediaList" class="media-grid"></main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
