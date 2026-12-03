@@ -55,6 +55,37 @@ function sanitizeImageUrl(url) {
   }
 }
 
+// Extracts base title and season number from titles like:
+// "My Hero Academia Season 5", "Show 2nd Season", "Show: Final Season", "Show S3"
+function parseTitleAndSeason(rawTitle) {
+  const original = String(rawTitle || "").trim();
+
+  // Match numbered seasons at the end: "Season 5", "S5", "2nd Season", "Season II"
+  const numberedRegex = /^(.*?)[\s:\-–—]*(?:season\s*(\d+)|s(\d+)|(\d+)(?:st|nd|rd|th)\s*season)$/i;
+  const numMatch = original.match(numberedRegex);
+  if (numMatch && numMatch[1].trim()) {
+    const seasonNum = Number(numMatch[2] || numMatch[3] || numMatch[4]);
+    return {
+      cleanTitle: numMatch[1].trim(),
+      season: seasonNum >= 1 ? seasonNum : null,
+      hasFinalTag: false
+    };
+  }
+
+  // Match "Final Season" (with optional Part 1/2)
+  const finalRegex = /^(.*?)[\s:\-–—]*((?:the\s+)?final\s+season(?:\s*(?:part|cour)\s*\d+)?)$/i;
+  const finalMatch = original.match(finalRegex);
+  if (finalMatch && finalMatch[1].trim()) {
+    return {
+      cleanTitle: finalMatch[1].trim(),
+      season: null,
+      hasFinalTag: true
+    };
+  }
+
+  return { cleanTitle: original, season: null, hasFinalTag: false };
+}
+
 function normalizeTimestamp(raw) {
   const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
   if (!digits) return "00:00:00";
@@ -112,7 +143,7 @@ async function fetchJSON(url, signal, options = {}, ms = 7000) {
   }
 }
 
-// iTunes Search via JSONP (works without CORS headers, on any browser)
+// iTunes Search via JSONP
 function itunesSearch(params, ms = 7000) {
   return new Promise((resolve, reject) => {
     const callbackName = "itunes_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
@@ -156,7 +187,6 @@ function mapItunesResults(data, fallbackInfo, isMovie) {
 async function searchAnime(query, signal) {
   const q = encodeURIComponent(query);
 
-  // Source A: AniList GraphQL
   try {
     const gql = `query($s:String){Page(perPage:6){media(search:$s,type:ANIME,isAdult:false){title{english romaji}seasonYear episodes format coverImage{large medium}}}}`;
     const data = await fetchJSON("https://graphql.anilist.co", signal, {
@@ -177,7 +207,6 @@ async function searchAnime(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  // Source B: Kitsu
   try {
     const data = await fetchJSON(
       `https://kitsu.io/api/edge/anime?filter%5Btext%5D=${q}&page%5Blimit%5D=6`,
@@ -199,7 +228,6 @@ async function searchAnime(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  // Source C: Jikan (MyAnimeList)
   try {
     const data = await fetchJSON(
       `https://api.jikan.moe/v4/anime?q=${q}&limit=6&sfw=true`,
@@ -222,7 +250,6 @@ async function searchAnime(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  // Source D: iTunes TV fallback
   const data = await itunesSearch(`term=${q}&media=tvShow&entity=tvSeason&limit=6`);
   return mapItunesResults(data, "Anime", false);
 }
@@ -233,26 +260,52 @@ async function searchMovies(query, signal) {
   return mapItunesResults(data, "Movie", true);
 }
 
-// 3. Series & K-Drama Search (TVMaze -> iTunes TV fallback)
+// 3. Series & K-Drama Search (TVMaze filtered by Korean vs non-Korean -> iTunes TV fallback)
 async function searchShows(query, category, signal) {
   const q = encodeURIComponent(query);
+  const isKDrama = category === "K-Drama";
 
   try {
     const data = await fetchJSON(`https://api.tvmaze.com/search/shows?q=${q}`, signal);
     if (Array.isArray(data) && data.length > 0) {
-      return data.slice(0, 6).map(entry => ({
-        title: entry.show.name,
-        year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
-        info: entry.show.language || category,
-        poster: sanitizeImageUrl(entry.show.image?.medium || entry.show.image?.original)
-      }));
+      const isKoreanShow = (show) => {
+        const lang = (show.language || "").toLowerCase();
+        const country = (
+          show.network?.country?.code ||
+          show.webChannel?.country?.code ||
+          ""
+        ).toUpperCase();
+        return lang === "korean" || country === "KR";
+      };
+
+      const filtered = data.filter(entry =>
+        isKDrama ? isKoreanShow(entry.show) : !isKoreanShow(entry.show)
+      );
+
+      if (filtered.length > 0) {
+        return filtered.slice(0, 6).map(entry => ({
+          title: entry.show.name,
+          year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
+          info: [entry.show.language, entry.show.network?.name || entry.show.webChannel?.name]
+            .filter(Boolean)
+            .join(" • ") || category,
+          poster: sanitizeImageUrl(entry.show.image?.medium || entry.show.image?.original)
+        }));
+      }
     }
   } catch (err) {
     if (signal.aborted) throw err;
   }
 
-  const data = await itunesSearch(`term=${q}&media=tvShow&entity=tvSeason&limit=6`);
-  return mapItunesResults(data, category, false);
+  // iTunes TV fallback (add "korean" hint for K-Drama, filter out Korean genres for Series)
+  const fallbackTerm = isKDrama ? `${query} korean` : query;
+  const data = await itunesSearch(`term=${encodeURIComponent(fallbackTerm)}&media=tvShow&entity=tvSeason&limit=8`);
+  const mapped = mapItunesResults(data, category, false);
+
+  if (!isKDrama) {
+    return mapped.filter(item => !/korean|k-drama/i.test(item.info)).slice(0, 6);
+  }
+  return mapped.slice(0, 6);
 }
 
 // Live Search Suggestions
@@ -305,11 +358,23 @@ async function fetchSuggestions(query) {
     `).join("");
 
     suggestionsBox.querySelectorAll(".suggestion-item").forEach(el => {
-      // "click" only fires on a real tap, so swiping to scroll the list never selects an item
       el.addEventListener("click", (e) => {
         e.preventDefault();
         const chosen = results[Number(el.dataset.idx)];
-        titleInput.value = chosen.title;
+        const isMovie = categorySelect.value === "Movie";
+
+        if (!isMovie) {
+          const parsed = parseTitleAndSeason(chosen.title);
+          titleInput.value = parsed.cleanTitle;
+          if (parsed.season) {
+            seasonInput.value = parsed.season;
+          } else if (parsed.hasFinalTag && !notesInput.value.trim()) {
+            notesInput.value = "Final Season";
+          }
+        } else {
+          titleInput.value = chosen.title;
+        }
+
         setPosterPreview(chosen.poster);
         suggestionsBox.classList.add("hidden");
       });
@@ -351,12 +416,27 @@ form.addEventListener("submit", (e) => {
   const isMovie = categorySelect.value === "Movie";
   const editId = editIdInput.value;
 
+  // Also clean up manual titles if someone typed "Show Season 3" while season input is 3
+  let finalTitle = titleInput.value.trim();
+  let finalSeason = isMovie ? null : Math.max(1, Number(seasonInput.value) || 1);
+
+  if (!isMovie) {
+    const parsed = parseTitleAndSeason(finalTitle);
+    if (parsed.season) {
+      finalTitle = parsed.cleanTitle;
+      // Sync season if user left season at default 1 while typing "Season X"
+      if (Number(seasonInput.value) === 1 && parsed.season > 1) {
+        finalSeason = parsed.season;
+      }
+    }
+  }
+
   const entry = {
     id: editId ? Number(editId) : Date.now(),
-    title: titleInput.value.trim(),
+    title: finalTitle,
     category: categorySelect.value,
     status: statusSelect.value,
-    season: isMovie ? null : Math.max(1, Number(seasonInput.value) || 1),
+    season: finalSeason,
     episode: isMovie ? null : Math.max(1, Number(episodeInput.value) || 1),
     part: isMovie && partInput.value ? Math.max(1, Number(partInput.value)) : null,
     timestamp: normalizeTimestamp(timestampInput.value),
@@ -401,6 +481,13 @@ window.nextEpisode = function(id) {
 window.nextSeason = function(id) {
   const item = mediaItems.find(i => i.id === id);
   if (!item || item.category === "Movie") return;
+
+  // Strip any leftover season suffix in older saved entries before incrementing
+  const parsed = parseTitleAndSeason(item.title);
+  if (parsed.season || parsed.hasFinalTag) {
+    item.title = parsed.cleanTitle;
+  }
+
   item.season = (item.season || 1) + 1;
   item.episode = 1;
   item.timestamp = "00:00:00";
