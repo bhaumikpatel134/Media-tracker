@@ -25,15 +25,11 @@
     <!-- Add / Edit Form -->
     <section class="card form-section">
       <h2 id="formTitle">Add New Title</h2>
-      <form id="mediaForm">
+      <form id="mediaForm" autocomplete="off">
         <input type="hidden" id="editId" />
+        <input type="hidden" id="posterUrl" />
 
         <div class="form-grid">
-          <div class="form-group span-2">
-            <label for="title">Title *</label>
-            <input type="text" id="title" placeholder="e.g. Demon Slayer, Dune, Queen of Tears" required />
-          </div>
-
           <div class="form-group">
             <label for="category">Category</label>
             <select id="category">
@@ -42,6 +38,12 @@
               <option value="K-Drama">K-Drama</option>
               <option value="Movie">Movie</option>
             </select>
+          </div>
+
+          <div class="form-group span-2 autocomplete-wrapper">
+            <label for="title">Title * (Type to see suggestions)</label>
+            <input type="text" id="title" placeholder="Start typing title..." required />
+            <div id="suggestionsBox" class="suggestions-box hidden"></div>
           </div>
 
           <div class="form-group">
@@ -79,7 +81,15 @@
 
           <div class="form-group">
             <label for="notes">Platform / Notes</label>
-            <input type="text" id="notes" placeholder="e.g. Netflix, Ep 5 cliffhanger" />
+            <input type="text" id="notes" placeholder="e.g. Netflix, Crunchyroll" />
+          </div>
+        </div>
+
+        <div id="selectedPosterPreview" class="poster-preview hidden">
+          <img id="previewImg" src="" alt="Poster preview" />
+          <div>
+            <span class="preview-label">Poster attached</span>
+            <button type="button" id="clearPosterBtn" class="btn-link">Remove</button>
           </div>
         </div>
 
@@ -100,7 +110,7 @@
         <button class="tab" data-filter="Series">Series</button>
         <button class="tab" data-filter="Movie">Movies</button>
       </div>
-      <input type="search" id="searchInput" placeholder="Search titles or notes..." />
+      <input type="search" id="searchInput" placeholder="Filter your saved list..." />
     </section>
 
     <!-- Media List -->
