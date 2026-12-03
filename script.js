@@ -124,6 +124,24 @@ function fetchMoviesJSONP(query) {
   });
 }
 
+// fetch with timeout so "Searching..." can never hang forever
+async function fetchJSON(url, signal, ms = 8000) {
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
+  signal.addEventListener("abort", () => ctrl.abort());
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    if (timedOut) throw new Error("request timed out");
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Live Search Suggestions
 titleInput.addEventListener("input", () => {
   const query = titleInput.value.trim();
@@ -148,9 +166,7 @@ async function fetchSuggestions(query) {
     let results = [];
 
     if (category === "Anime") {
-      const res = await fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=6&sfw=true`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await fetchJSON(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=6&sfw=true`, signal);
       results = (data.data || []).map(item => ({
         title: item.title_english || item.title,
         year: item.year || item.aired?.prop?.from?.year || "",
@@ -170,9 +186,7 @@ async function fetchSuggestions(query) {
         poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
       }));
     } else {
-      const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await fetchJSON(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`, signal);
       results = (data || []).slice(0, 6).map(entry => ({
         title: entry.show.name,
         year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
@@ -180,6 +194,8 @@ async function fetchSuggestions(query) {
         poster: sanitizeImageUrl(entry.show.image?.medium || entry.show.image?.original)
       }));
     }
+
+    if (signal.aborted) return;
 
     if (results.length === 0) {
       suggestionsBox.innerHTML = `<div class="suggestion-status">No matches found — you can still save manually!</div>`;
