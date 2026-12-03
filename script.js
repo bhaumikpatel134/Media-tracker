@@ -93,45 +93,16 @@ function setPosterPreview(url) {
 
 clearPosterBtn.addEventListener("click", () => setPosterPreview(""));
 
-// JSONP helper for iTunes Movie Search (bypasses GitHub Pages CORS)
-function fetchMoviesJSONP(query) {
-  return new Promise((resolve, reject) => {
-    const callbackName = "itunes_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
-    const script = document.createElement("script");
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error("Movie search timed out"));
-    }, 8000);
-
-    function cleanup() {
-      clearTimeout(timer);
-      delete window[callbackName];
-      if (script.parentNode) script.parentNode.removeChild(script);
-    }
-
-    window[callbackName] = (data) => {
-      cleanup();
-      resolve(data);
-    };
-
-    script.onerror = () => {
-      cleanup();
-      reject(new Error("Could not reach movie database"));
-    };
-
-    script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=movie&entity=movie&limit=6&callback=${callbackName}`;
-    document.body.appendChild(script);
-  });
-}
-
-// fetch with timeout so "Searching..." can never hang forever
-async function fetchJSON(url, signal, ms = 8000) {
+// Fetch with timeout & POST support
+async function fetchJSON(url, signal, options = {}, ms = 7000) {
   const ctrl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
-  signal.addEventListener("abort", () => ctrl.abort());
+  const onAbort = () => ctrl.abort();
+  signal.addEventListener("abort", onAbort);
+
   try {
-    const res = await fetch(url, { signal: ctrl.signal });
+    const res = await fetch(url, { ...options, signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (err) {
@@ -139,7 +110,97 @@ async function fetchJSON(url, signal, ms = 8000) {
     throw err;
   } finally {
     clearTimeout(timer);
+    signal.removeEventListener("abort", onAbort);
   }
+}
+// 1. Anime Search (AniList primary -> Jikan fallback)
+async function searchAnime(query, signal) {
+  try {
+    const gql = `
+      query ($search: String) {
+        Page(perPage: 6) {
+          media(search: $search, type: ANIME, isAdult: false) {
+            title { english romaji }
+            seasonYear
+            episodes
+            format
+            coverImage { medium large }
+          }
+        }
+      }`;
+    const data = await fetchJSON("https://anilist.co", signal, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ query: gql, variables: { search: query } })
+    });
+    const list = data?.data?.Page?.media || [];
+    if (list.length > 0) {
+      return list.map(item => ({
+        title: item.title.english || item.title.romaji,
+        year: item.seasonYear || "",
+        info: item.episodes ? `${item.episodes} eps` : item.format || "Anime",
+        poster: sanitizeImageUrl(item.coverImage?.large || item.coverImage?.medium)
+      }));
+    }
+  } catch (err) {
+    if (signal.aborted) throw err;
+  }
+
+  const data = await fetchJSON(
+    `https://jikan.moe{encodeURIComponent(query)}&limit=6&sfw=true`,
+    signal
+  );
+  return (data.data || []).map(item => ({
+    title: item.title_english || item.title,
+    year: item.year || item.aired?.prop?.from?.year || "",
+    info: item.episodes ? `${item.episodes} eps` : item.type || "Anime",
+    poster: sanitizeImageUrl(item.images?.jpg?.image_url || item.images?.webp?.image_url)
+  }));
+}
+
+// 2. Movie Search (Direct CORS fetch to iTunes)
+async function searchMovies(query, signal) {
+  const data = await fetchJSON(
+    `https://apple.com{encodeURIComponent(query)}&media=movie&entity=movie&limit=6`,
+    signal
+  );
+  return (data.results || []).map(item => ({
+    title: item.trackName,
+    year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
+    info: item.primaryGenreName || "Movie",
+    poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
+  }));
+}
+
+// 3. Series & K-Drama Search (TVMaze primary -> iTunes TV fallback)
+async function searchShows(query, category, signal) {
+  try {
+    const data = await fetchJSON(
+      `https://tvmaze.com{encodeURIComponent(query)}`,
+      signal
+    );
+    if (Array.isArray(data) && data.length > 0) {
+      return data.slice(0, 6).map(entry => ({
+        title: entry.show.name,
+        year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
+        info: entry.show.language || category,
+        poster: sanitizeImageUrl(entry.show.image?.medium || entry.show.image?.original)
+      }));
+    }
+  } catch (err) {
+    if (signal.aborted) throw err;
+  }
+
+  const data = await fetchJSON(
+    `https://apple.com{encodeURIComponent(query)}&media=tvShow&entity=tvSeason&limit=6`,
+    signal
+  );
+  return (data.results || []).map(item => ({
+    title: item.artistName || item.collectionName,
+    year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
+    info: item.primaryGenreName || category,
+    poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
+  }));
 }
 
 // Live Search Suggestions
@@ -164,35 +225,12 @@ async function fetchSuggestions(query) {
 
   try {
     let results = [];
-
     if (category === "Anime") {
-      const data = await fetchJSON(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=6&sfw=true`, signal);
-      results = (data.data || []).map(item => ({
-        title: item.title_english || item.title,
-        year: item.year || item.aired?.prop?.from?.year || "",
-        info: item.episodes ? `${item.episodes} eps` : item.type || "Anime",
-        poster: sanitizeImageUrl(
-          item.images?.jpg?.image_url ||
-          item.images?.webp?.image_url ||
-          item.images?.jpg?.small_image_url
-        )
-      }));
+      results = await searchAnime(query, signal);
     } else if (category === "Movie") {
-      const data = await fetchMoviesJSONP(query);
-      results = (data.results || []).map(item => ({
-        title: item.trackName,
-        year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
-        info: item.primaryGenreName || "Movie",
-        poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
-      }));
+      results = await searchMovies(query, signal);
     } else {
-      const data = await fetchJSON(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`, signal);
-      results = (data || []).slice(0, 6).map(entry => ({
-        title: entry.show.name,
-        year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
-        info: entry.show.language || category,
-        poster: sanitizeImageUrl(entry.show.image?.medium || entry.show.image?.original)
-      }));
+      results = await searchShows(query, category, signal);
     }
 
     if (signal.aborted) return;
@@ -224,7 +262,7 @@ async function fetchSuggestions(query) {
       });
     });
   } catch (err) {
-    if (err.name === "AbortError") return;
+    if (err.name === "AbortError" || signal.aborted) return;
     suggestionsBox.innerHTML = `<div class="suggestion-status">Search unavailable (${escapeHTML(err.message)}). Type manually.</div>`;
   }
 }
@@ -232,7 +270,6 @@ async function fetchSuggestions(query) {
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".autocomplete-wrapper")) suggestionsBox.classList.add("hidden");
 });
-
 timestampInput.addEventListener("input", (e) => {
   const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
   const parts = [];
