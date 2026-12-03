@@ -38,6 +38,12 @@ const selectedPosterPreview = document.getElementById("selectedPosterPreview");
 const previewImg = document.getElementById("previewImg");
 const clearPosterBtn = document.getElementById("clearPosterBtn");
 const importInput = document.getElementById("importInput");
+const actionModal = document.getElementById("actionModal");
+const modalTitle = document.getElementById("modalTitle");
+const modalMessage = document.getElementById("modalMessage");
+const modalButtons = document.getElementById("modalButtons");
+
+const STATUS_OPTIONS = ["Watching", "Plan to Watch", "On Hold", "Completed", "Dropped"];
 
 // Known franchise spin-offs that don't share the exact starting title word
 const FRANCHISE_GROUPS = [
@@ -48,6 +54,31 @@ const FRANCHISE_GROUPS = [
   ["the walking dead", "fear the walking dead"],
   ["avatar the last airbender", "the legend of korra"]
 ];
+
+// Custom mobile-friendly modal helper (replaces ugly native prompt/confirm)
+function showChoiceModal(title, message, buttons) {
+  return new Promise((resolve) => {
+    modalTitle.textContent = title;
+    modalMessage.textContent = message;
+    modalButtons.innerHTML = "";
+
+    const close = (value) => {
+      actionModal.classList.add("hidden");
+      resolve(value);
+    };
+
+    buttons.forEach(btn => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = btn.className || "btn-secondary";
+      el.textContent = btn.label;
+      el.addEventListener("click", () => close(btn.value));
+      modalButtons.appendChild(el);
+    });
+
+    actionModal.classList.remove("hidden");
+  });
+}
 
 // Helpers
 function escapeHTML(str) {
@@ -66,11 +97,10 @@ function sanitizeImageUrl(url) {
   }
 }
 
-// Extracts base title + either a numeric season ("Season 5") OR a named season ("Final Season", "Last Season", etc.)
+// Used for Series & K-Drama only (Anime keeps its full title like "My Hero Academia Final Season")
 function parseTitleAndSeason(rawTitle) {
   const original = String(rawTitle || "").trim();
 
-  // 1. Numbered seasons: "Season 5", "S5", "2nd Season"
   const numberedRegex = /^(.*?)[\s:\-–—]*(?:season\s*(\d+)|s(\d+)|(\d+)(?:st|nd|rd|th)\s*season)$/i;
   const numMatch = original.match(numberedRegex);
   if (numMatch && numMatch[1].trim()) {
@@ -82,7 +112,6 @@ function parseTitleAndSeason(rawTitle) {
     };
   }
 
-  // 2. Named seasons: "Final Season", "The Final Season", "Last Season", "Final Season Part 2", "Final Arc"
   const namedRegex = /^(.*?)[\s:\-–—]*((?:the\s+)?(?:final|last)\s+(?:season|arc|chapter)(?:\s*(?:part|cour)\s*\d+)?)$/i;
   const namedMatch = original.match(namedRegex);
   if (namedMatch && namedMatch[1].trim()) {
@@ -121,13 +150,11 @@ function isRelatedTitle(titleA, titleB) {
   if (!titleA || !titleB) return false;
   if (titleA === titleB) return true;
 
-  // Whole-word prefix match (e.g. "naruto" <-> "naruto shippuden", "dragon ball" <-> "dragon ball z")
   const checkPrefix = (shorter, longer) =>
     shorter.length >= 4 && longer.startsWith(shorter + " ");
 
   if (checkPrefix(titleA, titleB) || checkPrefix(titleB, titleA)) return true;
 
-  // Check known spin-off franchise groups (e.g. "naruto" <-> "boruto")
   const rootsA = getFranchiseRoots(titleA);
   const rootsB = getFranchiseRoots(titleB);
   return rootsA.some(rA =>
@@ -151,7 +178,8 @@ function setSeasonLabelState(label) {
 }
 
 titleInput.addEventListener("change", () => {
-  if (categorySelect.value === "Movie") return;
+  const cat = categorySelect.value;
+  if (cat === "Movie" || cat === "Anime") return;
   const parsed = parseTitleAndSeason(titleInput.value);
   if (parsed.seasonLabel) {
     titleInput.value = parsed.cleanTitle;
@@ -170,14 +198,21 @@ function normalizeTimestamp(raw) {
 }
 
 function toggleCategoryFields() {
-  const isMovie = categorySelect.value === "Movie";
-  document.querySelectorAll(".show-field").forEach(el => el.classList.toggle("hidden", isMovie));
+  const cat = categorySelect.value;
+  const isMovie = cat === "Movie";
+  const hasSeason = cat === "Series" || cat === "K-Drama";
+
+  document.querySelectorAll(".season-field").forEach(el => el.classList.toggle("hidden", !hasSeason));
+  document.querySelectorAll(".episode-field").forEach(el => el.classList.toggle("hidden", isMovie));
   document.querySelectorAll(".movie-field").forEach(el => el.classList.toggle("hidden", !isMovie));
   suggestionsBox.classList.add("hidden");
 }
 
 categorySelect.addEventListener("change", () => {
   toggleCategoryFields();
+  if (categorySelect.value === "Anime" || categorySelect.value === "Movie") {
+    setSeasonLabelState("");
+  }
   if (titleInput.value.trim().length >= 2) {
     fetchSuggestions(titleInput.value.trim());
   }
@@ -434,9 +469,10 @@ async function fetchSuggestions(query) {
       el.addEventListener("click", (e) => {
         e.preventDefault();
         const chosen = results[Number(el.dataset.idx)];
-        const isMovie = categorySelect.value === "Movie";
+        const cat = categorySelect.value;
 
-        if (!isMovie) {
+        // Only parse season numbers for Series & K-Drama; Anime keeps its full title
+        if (cat === "Series" || cat === "K-Drama") {
           const parsed = parseTitleAndSeason(chosen.title);
           titleInput.value = parsed.cleanTitle;
 
@@ -448,6 +484,7 @@ async function fetchSuggestions(query) {
           }
         } else {
           titleInput.value = chosen.title;
+          setSeasonLabelState("");
         }
 
         setPosterPreview(chosen.poster);
@@ -486,16 +523,27 @@ function saveData() {
   renderList();
 }
 
-form.addEventListener("submit", (e) => {
+function formatItemProgressSummary(item) {
+  if (item.status === "Completed") return "Completed";
+  if (item.category === "Movie") return item.part ? `Part ${item.part}` : "Full Movie";
+  if (item.category === "Anime") return `Ep ${String(item.episode || 1).padStart(2, "0")}`;
+  if (item.seasonLabel) return `${item.seasonLabel} • E${String(item.episode || 1).padStart(2, "0")}`;
+  return `S${String(item.season || 1).padStart(2, "0")} • E${String(item.episode || 1).padStart(2, "0")}`;
+}
+
+form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const isMovie = categorySelect.value === "Movie";
+  const cat = categorySelect.value;
+  const isMovie = cat === "Movie";
+  const isAnime = cat === "Anime";
+  const hasSeason = cat === "Series" || cat === "K-Drama";
   const editId = editIdInput.value ? Number(editIdInput.value) : null;
 
   let finalTitle = titleInput.value.trim();
-  let finalSeasonLabel = isMovie || !seasonLabelInput ? "" : seasonLabelInput.value.trim();
-  let finalSeason = isMovie || finalSeasonLabel ? null : Math.max(1, Number(seasonInput.value) || 1);
+  let finalSeasonLabel = hasSeason && seasonLabelInput ? seasonLabelInput.value.trim() : "";
+  let finalSeason = !hasSeason || finalSeasonLabel ? null : Math.max(1, Number(seasonInput.value) || 1);
 
-  if (!isMovie) {
+  if (hasSeason) {
     const parsed = parseTitleAndSeason(finalTitle);
     if (parsed.seasonLabel) {
       finalTitle = parsed.cleanTitle;
@@ -514,7 +562,7 @@ form.addEventListener("submit", (e) => {
   const incomingKey = normalizeForCompare(finalTitle);
   const existingIndex = mediaItems.findIndex(item =>
     item.id !== editId &&
-    item.category === categorySelect.value &&
+    item.category === cat &&
     isRelatedTitle(normalizeForCompare(item.title), incomingKey)
   );
 
@@ -524,19 +572,19 @@ form.addEventListener("submit", (e) => {
   if (existingIndex !== -1) {
     const existingItem = mediaItems[existingIndex];
     const isExactMatch = normalizeForCompare(existingItem.title) === incomingKey;
-    const existingProgress = existingItem.category === "Movie"
-      ? (existingItem.part ? `Part ${existingItem.part}` : "Full Movie")
-      : existingItem.seasonLabel
-        ? `${existingItem.seasonLabel} • E${String(existingItem.episode || 1).padStart(2, "0")}`
-        : `S${String(existingItem.season || 1).padStart(2, "0")} • E${String(existingItem.episode || 1).padStart(2, "0")}`;
+    const existingSummary = `${formatItemProgressSummary(existingItem)} • ${existingItem.status}`;
 
     if (isExactMatch) {
-      const overwrite = confirm(
-        `"${existingItem.title}" (${existingItem.category}) is already in your list!\n` +
-        `Saved progress: ${existingProgress} [${existingItem.status}]\n\n` +
-        `Click OK to OVERWRITE the old entry with this new one, or Cancel to keep your existing entry.`
+      const action = await showChoiceModal(
+        "Already in Your List",
+        `"${existingItem.title}" is already saved (${existingSummary}).\nWhat would you like to do?`,
+        [
+          { label: "Overwrite Existing Entry", value: "overwrite", className: "btn-primary" },
+          { label: "Cancel", value: "cancel", className: "btn-secondary" }
+        ]
       );
-      if (!overwrite) return;
+
+      if (action !== "overwrite") return;
 
       entryId = existingItem.id;
       if (targetIndex !== -1 && targetIndex !== existingIndex) {
@@ -546,19 +594,24 @@ form.addEventListener("submit", (e) => {
         targetIndex = existingIndex;
       }
     } else {
-      // Related franchise/sequel found (e.g., "Naruto" exists and adding "Naruto Shippuden" or "Boruto")
-      const choice = prompt(
-        `Related title found: "${existingItem.title}" (${existingProgress} • ${existingItem.status})\n\n` +
-        `Type 1 to OVERWRITE "${existingItem.title}" with "${finalTitle}"\n` +
-        `Type 2 to ADD "${finalTitle}" as a separate entry\n` +
-        `Press Cancel to abort`,
-        "1"
+      // Related franchise/sequel found (e.g. "Naruto" exists -> adding "Naruto: Shippuden" or "Boruto")
+      const action = await showChoiceModal(
+        "Related Title Found",
+        `You already have "${existingItem.title}" (${existingSummary}).\nHow do you want to save "${finalTitle}"?`,
+        [
+          { label: `Mark "${existingItem.title}" Completed & Add New`, value: "complete_and_add", className: "btn-success" },
+          { label: `Overwrite "${existingItem.title}"`, value: "overwrite", className: "btn-primary" },
+          { label: "Cancel", value: "cancel", className: "btn-secondary" }
+        ]
       );
 
-      if (choice === null) return;
-      const trimmedChoice = choice.trim();
+      if (action === "cancel") return;
 
-      if (trimmedChoice === "1") {
+      if (action === "complete_and_add") {
+        existingItem.status = "Completed";
+        existingItem.timestamp = "00:00:00";
+        existingItem.updatedAt = Date.now() - 1; // Keep new entry right above it
+      } else if (action === "overwrite") {
         entryId = existingItem.id;
         if (targetIndex !== -1 && targetIndex !== existingIndex) {
           mediaItems.splice(targetIndex, 1);
@@ -566,8 +619,6 @@ form.addEventListener("submit", (e) => {
         } else {
           targetIndex = existingIndex;
         }
-      } else if (trimmedChoice !== "2") {
-        return;
       }
     }
   }
@@ -575,13 +626,13 @@ form.addEventListener("submit", (e) => {
   const entry = {
     id: entryId,
     title: finalTitle,
-    category: categorySelect.value,
+    category: cat,
     status: statusSelect.value,
-    season: finalSeason,
-    seasonLabel: finalSeasonLabel,
+    season: isAnime || isMovie ? null : finalSeason,
+    seasonLabel: isAnime || isMovie ? "" : finalSeasonLabel,
     episode: isMovie ? null : Math.max(1, Number(episodeInput.value) || 1),
     part: isMovie && partInput.value ? Math.max(1, Number(partInput.value)) : null,
-    timestamp: normalizeTimestamp(timestampInput.value),
+    timestamp: statusSelect.value === "Completed" ? "00:00:00" : normalizeTimestamp(timestampInput.value),
     notes: notesInput.value.trim(),
     poster: sanitizeImageUrl(posterUrlInput.value),
     updatedAt: Date.now()
@@ -616,6 +667,16 @@ window.nextEpisode = function(id) {
   if (!item || item.category === "Movie") return;
   item.episode = (item.episode || 1) + 1;
   item.timestamp = "00:00:00";
+  if (item.status === "Plan to Watch") item.status = "Watching";
+  item.updatedAt = Date.now();
+  saveData();
+};
+
+window.changeStatus = function(id, newStatus) {
+  const item = mediaItems.find(i => i.id === id);
+  if (!item || !STATUS_OPTIONS.includes(newStatus)) return;
+  item.status = newStatus;
+  if (newStatus === "Completed") item.timestamp = "00:00:00";
   item.updatedAt = Date.now();
   saveData();
 };
@@ -634,6 +695,9 @@ window.editItem = function(id) {
   if (item.category === "Movie") {
     partInput.value = item.part || "";
     setSeasonLabelState("");
+  } else if (item.category === "Anime") {
+    setSeasonLabelState("");
+    episodeInput.value = item.episode || 1;
   } else if (item.seasonLabel) {
     setSeasonLabelState(item.seasonLabel);
     episodeInput.value = item.episode || 1;
@@ -651,8 +715,20 @@ window.editItem = function(id) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
-window.deleteItem = function(id) {
-  if (!confirm("Delete this entry?")) return;
+window.deleteItem = async function(id) {
+  const item = mediaItems.find(i => i.id === id);
+  if (!item) return;
+
+  const choice = await showChoiceModal(
+    "Delete Entry?",
+    `Remove "${item.title}" from your list?`,
+    [
+      { label: "Delete", value: "yes", className: "btn-delete" },
+      { label: "Cancel", value: "no", className: "btn-secondary" }
+    ]
+  );
+
+  if (choice !== "yes") return;
   if (Number(editIdInput.value) === id) resetForm();
   mediaItems = mediaItems.filter(i => i.id !== id);
   saveData();
@@ -692,13 +768,33 @@ function renderList() {
 
   mediaList.innerHTML = filtered.map(item => {
     const isMovie = item.category === "Movie";
-    const hasNamedSeason = !isMovie && Boolean(item.seasonLabel);
+    const isAnime = item.category === "Anime";
+    const isCompleted = item.status === "Completed";
+    const hasNamedSeason = !isMovie && !isAnime && Boolean(item.seasonLabel);
 
-    const progressLabel = isMovie
-      ? (item.part ? `Part ${item.part}` : "Full Movie")
-      : hasNamedSeason
+    let progressHTML = "";
+    if (isCompleted) {
+      progressHTML = `<span class="completed-banner">✓ Finished</span>`;
+    } else if (isMovie) {
+      const partText = item.part ? `Part ${item.part}` : "Full Movie";
+      progressHTML = `
+        <span>${partText}</span>
+        <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+      `;
+    } else if (isAnime) {
+      progressHTML = `
+        <span>Ep ${String(item.episode || 1).padStart(2, "0")}</span>
+        <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+      `;
+    } else {
+      const seasonEp = hasNamedSeason
         ? `${escapeHTML(item.seasonLabel)} • E${String(item.episode || 1).padStart(2, "0")}`
         : `S${String(item.season || 1).padStart(2, "0")} • E${String(item.episode || 1).padStart(2, "0")}`;
+      progressHTML = `
+        <span>${seasonEp}</span>
+        <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+      `;
+    }
 
     const safePoster = sanitizeImageUrl(item.poster);
     const posterHTML = safePoster
@@ -706,6 +802,9 @@ function renderList() {
       : `<div class="card-poster-placeholder">🎬</div>`;
 
     const statusSlug = String(item.status || "Watching").toLowerCase().replace(/\s+/g, "-");
+    const statusOptionsHTML = STATUS_OPTIONS.map(st =>
+      `<option value="${st}" ${item.status === st ? "selected" : ""}>${st}</option>`
+    ).join("");
 
     return `
       <div class="media-card">
@@ -715,17 +814,22 @@ function renderList() {
             <h3 class="card-title">${escapeHTML(item.title)}</h3>
             <div class="badges">
               <span class="badge badge-cat">${escapeHTML(item.category)}</span>
-              <span class="badge badge-${escapeHTML(statusSlug)}">${escapeHTML(item.status)}</span>
+              <select
+                class="status-select-badge badge-${escapeHTML(statusSlug)}"
+                aria-label="Change status for ${escapeHTML(item.title)}"
+                onchange="changeStatus(${item.id}, this.value)"
+              >
+                ${statusOptionsHTML}
+              </select>
             </div>
             <div class="progress-box">
-              <span>${progressLabel}</span>
-              <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+              ${progressHTML}
             </div>
           </div>
         </div>
         ${item.notes ? `<p class="notes">📝 ${escapeHTML(item.notes)}</p>` : ""}
         <div class="card-actions">
-          ${!isMovie ? `<button type="button" class="btn-sm btn-ep" onclick="nextEpisode(${item.id})">+1 Ep</button>` : ""}
+          ${!isMovie && !isCompleted ? `<button type="button" class="btn-sm btn-ep" onclick="nextEpisode(${item.id})">+1 Ep</button>` : ""}
           <button type="button" class="btn-sm btn-secondary" onclick="editItem(${item.id})">Edit</button>
           <button type="button" class="btn-sm btn-delete" onclick="deleteItem(${item.id})">Delete</button>
         </div>
@@ -764,14 +868,16 @@ importInput.addEventListener("change", (e) => {
       const validItems = imported
         .filter(item => item && typeof item.title === "string" && item.title.trim())
         .map((item, index) => {
-          const isMovie = item.category === "Movie";
-          const seasonLabel = !isMovie && typeof item.seasonLabel === "string" ? item.seasonLabel.trim() : "";
+          const cat = ["Anime", "Series", "K-Drama", "Movie"].includes(item.category) ? item.category : "Series";
+          const isMovie = cat === "Movie";
+          const isAnime = cat === "Anime";
+          const seasonLabel = !isMovie && !isAnime && typeof item.seasonLabel === "string" ? item.seasonLabel.trim() : "";
           return {
             id: Number(item.id) || Date.now() + index,
             title: item.title.trim(),
-            category: ["Anime", "Series", "K-Drama", "Movie"].includes(item.category) ? item.category : "Series",
-            status: ["Watching", "Plan to Watch", "On Hold", "Completed", "Dropped"].includes(item.status) ? item.status : "Watching",
-            season: isMovie || seasonLabel ? null : Math.max(1, Number(item.season) || 1),
+            category: cat,
+            status: STATUS_OPTIONS.includes(item.status) ? item.status : "Watching",
+            season: isMovie || isAnime || seasonLabel ? null : Math.max(1, Number(item.season) || 1),
             seasonLabel,
             episode: isMovie ? null : Math.max(1, Number(item.episode) || 1),
             part: isMovie && item.part ? Math.max(1, Number(item.part)) : null,
