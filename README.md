@@ -49,3 +49,7 @@ A fast, lightweight, mobile-friendly personal watchlist web app to track **Anime
 
 * **HTML5, CSS3 & Vanilla JavaScript** (zero frameworks or build tools required)
 * **Public Media APIs:** AniList GraphQL API, Kitsu API, Jikan API, TVMaze API, and iTunes Search API
+
+---
+
+*Built by [Bhaumik Patel](https://github.com/bhaumikpatel134) with AI-assisted development.*
