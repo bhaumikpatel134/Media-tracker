@@ -119,7 +119,7 @@ function fetchMoviesJSONP(query) {
       reject(new Error("Could not reach movie database"));
     };
 
-    script.src = `https://apple.com{encodeURIComponent(query)}&media=movie&entity=movie&limit=6&callback=${callbackName}`;
+    script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=movie&entity=movie&limit=6&callback=${callbackName}`;
     document.body.appendChild(script);
   });
 }
@@ -148,7 +148,7 @@ async function fetchSuggestions(query) {
     let results = [];
 
     if (category === "Anime") {
-      const res = await fetch(`https://jikan.moe{encodeURIComponent(query)}&limit=6&sfw=true`, { signal });
+      const res = await fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=6&sfw=true`, { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       results = (data.data || []).map(item => ({
@@ -170,7 +170,7 @@ async function fetchSuggestions(query) {
         poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
       }));
     } else {
-      const res = await fetch(`https://tvmaze.com{encodeURIComponent(query)}`, { signal });
+      const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`, { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       results = (data || []).slice(0, 6).map(entry => ({
@@ -229,6 +229,7 @@ timestampInput.addEventListener("input", (e) => {
 timestampInput.addEventListener("blur", (e) => {
   if (e.target.value.trim()) e.target.value = normalizeTimestamp(e.target.value);
 });
+
 function saveData() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(mediaItems));
