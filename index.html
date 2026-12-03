@@ -14,10 +14,10 @@
         <p class="subtitle">Track Movies, Anime, Series & K-Dramas down to the exact second</p>
       </div>
       <div class="backup-controls">
-        <button id="exportBtn" class="btn-secondary" title="Download backup">Export JSON</button>
-        <label class="btn-secondary file-label" title="Restore backup">
+        <button type="button" id="exportBtn" class="btn-secondary" title="Download backup">Export JSON</button>
+        <label class="btn-secondary file-label" title="Restore backup" tabindex="0" role="button">
           Import JSON
-          <input type="file" id="importInput" accept=".json" hidden />
+          <input type="file" id="importInput" accept=".json,application/json" class="visually-hidden" />
         </label>
       </div>
     </header>
@@ -26,13 +26,13 @@
     <section class="card form-section">
       <h2 id="formTitle">Add New Title</h2>
       <form id="mediaForm" autocomplete="off">
-        <input type="hidden" id="editId" />
-        <input type="hidden" id="posterUrl" />
+        <input type="hidden" id="editId" name="editId" />
+        <input type="hidden" id="posterUrl" name="posterUrl" />
 
         <div class="form-grid">
           <div class="form-group">
             <label for="category">Category</label>
-            <select id="category">
+            <select id="category" name="category">
               <option value="Anime">Anime</option>
               <option value="Series">Series</option>
               <option value="K-Drama">K-Drama</option>
@@ -42,13 +42,13 @@
 
           <div class="form-group span-2 autocomplete-wrapper">
             <label for="title">Title * (Type to see suggestions)</label>
-            <input type="text" id="title" placeholder="Start typing title..." required />
-            <div id="suggestionsBox" class="suggestions-box hidden"></div>
+            <input type="text" id="title" name="title" placeholder="Start typing title..." aria-autocomplete="list" aria-controls="suggestionsBox" required />
+            <div id="suggestionsBox" class="suggestions-box hidden" role="listbox"></div>
           </div>
 
           <div class="form-group">
             <label for="status">Status</label>
-            <select id="status">
+            <select id="status" name="status">
               <option value="Watching">Watching</option>
               <option value="Plan to Watch">Plan to Watch</option>
               <option value="On Hold">On Hold</option>
@@ -60,33 +60,33 @@
           <!-- Series / Anime / K-Drama Fields -->
           <div class="form-group show-field">
             <label for="season">Season #</label>
-            <input type="number" id="season" min="1" value="1" />
+            <input type="number" id="season" name="season" min="1" value="1" />
           </div>
 
           <div class="form-group show-field">
             <label for="episode">Episode #</label>
-            <input type="number" id="episode" min="1" value="1" />
+            <input type="number" id="episode" name="episode" min="1" value="1" />
           </div>
 
           <!-- Movie Field -->
           <div class="form-group movie-field hidden">
             <label for="part">Part # (Optional)</label>
-            <input type="number" id="part" min="1" placeholder="e.g. 1, 2" />
+            <input type="number" id="part" name="part" min="1" placeholder="e.g. 1, 2" />
           </div>
 
           <div class="form-group">
             <label for="timestamp">Timestamp (HH:MM:SS)</label>
-            <input type="text" id="timestamp" placeholder="00:00:00" maxlength="8" />
+            <input type="text" id="timestamp" name="timestamp" placeholder="00:00:00" maxlength="8" inputmode="numeric" />
           </div>
 
           <div class="form-group">
             <label for="notes">Platform / Notes</label>
-            <input type="text" id="notes" placeholder="e.g. Netflix, Crunchyroll" />
+            <input type="text" id="notes" name="notes" placeholder="e.g. Netflix, Crunchyroll" />
           </div>
         </div>
 
         <div id="selectedPosterPreview" class="poster-preview hidden">
-          <img id="previewImg" src="" alt="Poster preview" />
+          <img id="previewImg" alt="Poster preview" />
           <div>
             <span class="preview-label">Poster attached</span>
             <button type="button" id="clearPosterBtn" class="btn-link">Remove</button>
@@ -103,14 +103,24 @@
     <!-- Filters & Search -->
     <section class="controls">
       <div class="tabs" id="categoryTabs">
-        <button class="tab active" data-filter="All">All</button>
-        <button class="tab" data-filter="Watching">Watching</button>
-        <button class="tab" data-filter="Anime">Anime</button>
-        <button class="tab" data-filter="K-Drama">K-Drama</button>
-        <button class="tab" data-filter="Series">Series</button>
-        <button class="tab" data-filter="Movie">Movies</button>
+        <button type="button" class="tab active" data-filter="All">All</button>
+        <button type="button" class="tab" data-filter="Anime">Anime</button>
+        <button type="button" class="tab" data-filter="K-Drama">K-Drama</button>
+        <button type="button" class="tab" data-filter="Series">Series</button>
+        <button type="button" class="tab" data-filter="Movie">Movies</button>
       </div>
-      <input type="search" id="searchInput" placeholder="Filter your saved list..." />
+
+      <div class="filter-inputs">
+        <select id="statusFilter" aria-label="Filter by status">
+          <option value="All">All Statuses</option>
+          <option value="Watching">Watching</option>
+          <option value="Plan to Watch">Plan to Watch</option>
+          <option value="On Hold">On Hold</option>
+          <option value="Completed">Completed</option>
+          <option value="Dropped">Dropped</option>
+        </select>
+        <input type="search" id="searchInput" placeholder="Filter your saved list..." />
+      </div>
     </section>
 
     <!-- Media List -->
