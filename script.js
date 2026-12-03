@@ -93,6 +93,37 @@ function setPosterPreview(url) {
 
 clearPosterBtn.addEventListener("click", () => setPosterPreview(""));
 
+// JSONP helper for iTunes Movie Search (bypasses GitHub Pages CORS)
+function fetchMoviesJSONP(query) {
+  return new Promise((resolve, reject) => {
+    const callbackName = "itunes_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+    const script = document.createElement("script");
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("Movie search timed out"));
+    }, 8000);
+
+    function cleanup() {
+      clearTimeout(timer);
+      delete window[callbackName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+
+    window[callbackName] = (data) => {
+      cleanup();
+      resolve(data);
+    };
+
+    script.onerror = () => {
+      cleanup();
+      reject(new Error("Could not reach movie database"));
+    };
+
+    script.src = `https://apple.com{encodeURIComponent(query)}&media=movie&entity=movie&limit=6&callback=${callbackName}`;
+    document.body.appendChild(script);
+  });
+}
+
 // Live Search Suggestions
 titleInput.addEventListener("input", () => {
   const query = titleInput.value.trim();
@@ -117,31 +148,36 @@ async function fetchSuggestions(query) {
     let results = [];
 
     if (category === "Anime") {
-      const res = await fetch(`https://jikan.moe{encodeURIComponent(query)}&limit=6`, { signal });
+      const res = await fetch(`https://jikan.moe{encodeURIComponent(query)}&limit=6&sfw=true`, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       results = (data.data || []).map(item => ({
         title: item.title_english || item.title,
         year: item.year || item.aired?.prop?.from?.year || "",
         info: item.episodes ? `${item.episodes} eps` : item.type || "Anime",
-        poster: sanitizeImageUrl(item.images?.jpg?.image_url)
+        poster: sanitizeImageUrl(
+          item.images?.jpg?.image_url ||
+          item.images?.webp?.image_url ||
+          item.images?.jpg?.small_image_url
+        )
       }));
     } else if (category === "Movie") {
-      const res = await fetch(`https://apple.com{encodeURIComponent(query)}&entity=movie&limit=6`, { signal });
-      const data = await res.json();
+      const data = await fetchMoviesJSONP(query);
       results = (data.results || []).map(item => ({
         title: item.trackName,
         year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
         info: item.primaryGenreName || "Movie",
-        poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100", "300x450") : "")
+        poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
       }));
     } else {
       const res = await fetch(`https://tvmaze.com{encodeURIComponent(query)}`, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       results = (data || []).slice(0, 6).map(entry => ({
         title: entry.show.name,
         year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
-        info: entry.show.language || "Series",
-        poster: sanitizeImageUrl(entry.show.image?.medium)
+        info: entry.show.language || category,
+        poster: sanitizeImageUrl(entry.show.image?.medium || entry.show.image?.original)
       }));
     }
 
@@ -152,7 +188,9 @@ async function fetchSuggestions(query) {
 
     suggestionsBox.innerHTML = results.map((item, idx) => `
       <div class="suggestion-item" role="option" data-idx="${idx}">
-        ${item.poster ? `<img src="${escapeHTML(item.poster)}" alt="" />` : `<div class="suggestion-placeholder"></div>`}
+        ${item.poster
+          ? `<img src="${escapeHTML(item.poster)}" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'" />`
+          : `<div class="suggestion-placeholder"></div>`}
         <div class="suggestion-info">
           <span class="suggestion-title">${escapeHTML(item.title)}</span>
           <span class="suggestion-meta">${escapeHTML([item.year, item.info].filter(Boolean).join(" • "))}</span>
@@ -171,7 +209,7 @@ async function fetchSuggestions(query) {
     });
   } catch (err) {
     if (err.name === "AbortError") return;
-    suggestionsBox.innerHTML = `<div class="suggestion-status">Could not load suggestions. Type manually.</div>`;
+    suggestionsBox.innerHTML = `<div class="suggestion-status">Search unavailable (${escapeHTML(err.message)}). Type manually.</div>`;
   }
 }
 
@@ -332,7 +370,7 @@ function renderList() {
 
     const safePoster = sanitizeImageUrl(item.poster);
     const posterHTML = safePoster
-      ? `<img class="card-poster" src="${escapeHTML(safePoster)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=\\'card-poster-placeholder\\'>🎬</div>'" />`
+      ? `<img class="card-poster" src="${escapeHTML(safePoster)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=\\'card-poster-placeholder\\'>🎬</div>'" />`
       : `<div class="card-poster-placeholder">🎬</div>`;
 
     const statusSlug = String(item.status || "Watching").toLowerCase().replace(/\s+/g, "-");
