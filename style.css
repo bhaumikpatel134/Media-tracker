@@ -250,12 +250,8 @@ button, .file-label {
 }
 
 @media (max-width: 600px) {
-  .filter-inputs {
-    flex: 1 1 100%;
-  }
-  #searchInput {
-    max-width: 100%;
-  }
+  .filter-inputs { flex: 1 1 100%; }
+  #searchInput { max-width: 100%; }
 }
 
 .media-grid {
