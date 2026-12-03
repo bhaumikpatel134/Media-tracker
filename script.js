@@ -93,7 +93,7 @@ function setPosterPreview(url) {
 
 clearPosterBtn.addEventListener("click", () => setPosterPreview(""));
 
-// Safari-safe fetch with timeout (avoids iOS WebKit nested-AbortController "Load failed" bug)
+// Safari-safe fetch with timeout
 async function fetchJSON(url, signal, options = {}, ms = 7000) {
   let timer;
   const timeoutPromise = new Promise((_, reject) => {
@@ -112,14 +112,56 @@ async function fetchJSON(url, signal, options = {}, ms = 7000) {
   }
 }
 
-// 1. Anime Search (AniList -> Kitsu -> Jikan -> iTunes fallback)
+// iTunes Search via JSONP (works without CORS headers, on any browser)
+function itunesSearch(params, ms = 7000) {
+  return new Promise((resolve, reject) => {
+    const callbackName = "itunes_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+    const script = document.createElement("script");
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("request timed out"));
+    }, ms);
+
+    function cleanup() {
+      clearTimeout(timer);
+      delete window[callbackName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+
+    window[callbackName] = (data) => {
+      cleanup();
+      resolve(data);
+    };
+
+    script.onerror = () => {
+      cleanup();
+      reject(new Error("could not reach iTunes"));
+    };
+
+    script.src = `https://itunes.apple.com/search?${params}&callback=${callbackName}`;
+    document.body.appendChild(script);
+  });
+}
+
+function mapItunesResults(data, fallbackInfo, isMovie) {
+  return (data.results || []).map(item => ({
+    title: isMovie ? item.trackName : (item.artistName || item.collectionName),
+    year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
+    info: item.primaryGenreName || fallbackInfo,
+    poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
+  })).filter(r => r.title);
+}
+
+// 1. Anime Search (AniList -> Kitsu -> Jikan -> iTunes)
 async function searchAnime(query, signal) {
+  const q = encodeURIComponent(query);
+
   // Source A: AniList GraphQL
   try {
     const gql = `query($s:String){Page(perPage:6){media(search:$s,type:ANIME,isAdult:false){title{english romaji}seasonYear episodes format coverImage{large medium}}}}`;
-    const data = await fetchJSON("https://anilist.co", signal, {
+    const data = await fetchJSON("https://graphql.anilist.co", signal, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify({ query: gql, variables: { s: query } })
     });
     const list = data?.data?.Page?.media || [];
@@ -135,10 +177,10 @@ async function searchAnime(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  // Source B: Kitsu API (GET request, rarely blocked in India)
+  // Source B: Kitsu
   try {
     const data = await fetchJSON(
-      `https://kitsu.io[text]=${encodeURIComponent(query)}&page[limit]=6`,
+      `https://kitsu.io/api/edge/anime?filter%5Btext%5D=${q}&page%5Blimit%5D=6`,
       signal
     );
     const list = data?.data || [];
@@ -157,40 +199,46 @@ async function searchAnime(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  // Source C: iTunes TV/Anime fallback (works on every Indian ISP & iPhone)
-  const data = await fetchJSON(
-    `https://apple.com{encodeURIComponent(query)}&media=tvShow&entity=tvSeason&limit=6`,
-    signal
-  );
-  return (data.results || []).map(item => ({
-    title: item.artistName || item.collectionName,
-    year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
-    info: item.primaryGenreName || "Anime",
-    poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
-  }));
+  // Source C: Jikan (MyAnimeList)
+  try {
+    const data = await fetchJSON(
+      `https://api.jikan.moe/v4/anime?q=${q}&limit=6&sfw=true`,
+      signal
+    );
+    const list = data?.data || [];
+    if (list.length > 0) {
+      return list.map(item => ({
+        title: item.title_english || item.title,
+        year: item.year || item.aired?.prop?.from?.year || "",
+        info: item.episodes ? `${item.episodes} eps` : item.type || "Anime",
+        poster: sanitizeImageUrl(
+          item.images?.jpg?.image_url ||
+          item.images?.webp?.image_url ||
+          item.images?.jpg?.small_image_url
+        )
+      }));
+    }
+  } catch (err) {
+    if (signal.aborted) throw err;
+  }
+
+  // Source D: iTunes TV fallback
+  const data = await itunesSearch(`term=${q}&media=tvShow&entity=tvSeason&limit=6`);
+  return mapItunesResults(data, "Anime", false);
 }
 
 // 2. Movie Search (iTunes)
 async function searchMovies(query, signal) {
-  const data = await fetchJSON(
-    `https://apple.com{encodeURIComponent(query)}&media=movie&entity=movie&limit=6`,
-    signal
-  );
-  return (data.results || []).map(item => ({
-    title: item.trackName,
-    year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
-    info: item.primaryGenreName || "Movie",
-    poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
-  }));
+  const data = await itunesSearch(`term=${encodeURIComponent(query)}&media=movie&entity=movie&limit=6`);
+  return mapItunesResults(data, "Movie", true);
 }
 
 // 3. Series & K-Drama Search (TVMaze -> iTunes TV fallback)
 async function searchShows(query, category, signal) {
+  const q = encodeURIComponent(query);
+
   try {
-    const data = await fetchJSON(
-      `https://tvmaze.com{encodeURIComponent(query)}`,
-      signal
-    );
+    const data = await fetchJSON(`https://api.tvmaze.com/search/shows?q=${q}`, signal);
     if (Array.isArray(data) && data.length > 0) {
       return data.slice(0, 6).map(entry => ({
         title: entry.show.name,
@@ -203,16 +251,8 @@ async function searchShows(query, category, signal) {
     if (signal.aborted) throw err;
   }
 
-  const data = await fetchJSON(
-    `https://apple.com{encodeURIComponent(query)}&media=tvShow&entity=tvSeason&limit=6`,
-    signal
-  );
-  return (data.results || []).map(item => ({
-    title: item.artistName || item.collectionName,
-    year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
-    info: item.primaryGenreName || category,
-    poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
-  }));
+  const data = await itunesSearch(`term=${q}&media=tvShow&entity=tvSeason&limit=6`);
+  return mapItunesResults(data, category, false);
 }
 
 // Live Search Suggestions
@@ -265,13 +305,15 @@ async function fetchSuggestions(query) {
     `).join("");
 
     suggestionsBox.querySelectorAll(".suggestion-item").forEach(el => {
-      el.addEventListener("mousedown", (e) => {
+      const choose = (e) => {
         e.preventDefault();
         const chosen = results[Number(el.dataset.idx)];
         titleInput.value = chosen.title;
         setPosterPreview(chosen.poster);
         suggestionsBox.classList.add("hidden");
-      });
+      };
+      el.addEventListener("mousedown", choose);
+      el.addEventListener("touchstart", choose, { passive: false });
     });
   } catch (err) {
     if (err.name === "AbortError" || signal.aborted) return;
@@ -282,6 +324,7 @@ async function fetchSuggestions(query) {
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".autocomplete-wrapper")) suggestionsBox.classList.add("hidden");
 });
+
 timestampInput.addEventListener("input", (e) => {
   const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
   const parts = [];
