@@ -127,8 +127,11 @@ select:focus-visible,
   border: 1px solid var(--primary);
   border-radius: 8px;
   margin-top: 4px;
-  max-height: 260px;
+  max-height: min(260px, 40vh);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   z-index: 100;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
 }
@@ -140,6 +143,7 @@ select:focus-visible,
   padding: 8px 10px;
   cursor: pointer;
   border-bottom: 1px solid var(--border);
+  -webkit-tap-highlight-color: rgba(59, 130, 246, 0.2);
 }
 
 .suggestion-item:last-child { border-bottom: none; }
@@ -252,6 +256,9 @@ button, .file-label {
 @media (max-width: 600px) {
   .filter-inputs { flex: 1 1 100%; }
   #searchInput { max-width: 100%; }
+
+  /* 16px inputs stop iPhone Safari from zooming the page when you tap a field */
+  input, select, #statusFilter, #searchInput { font-size: 16px; }
 }
 
 .media-grid {

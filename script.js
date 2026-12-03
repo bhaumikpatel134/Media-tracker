@@ -169,7 +169,7 @@ async function searchAnime(query, signal) {
       return list.map(item => ({
         title: item.title.english || item.title.romaji,
         year: item.seasonYear || "",
-        info: item.episodes ? `${item.episodes} eps` : item.format || "Anime",
+        info: [item.format, item.episodes ? `${item.episodes} eps` : ""].filter(Boolean).join(" • ") || "Anime",
         poster: sanitizeImageUrl(item.coverImage?.large || item.coverImage?.medium)
       }));
     }
@@ -305,15 +305,14 @@ async function fetchSuggestions(query) {
     `).join("");
 
     suggestionsBox.querySelectorAll(".suggestion-item").forEach(el => {
-      const choose = (e) => {
+      // "click" only fires on a real tap, so swiping to scroll the list never selects an item
+      el.addEventListener("click", (e) => {
         e.preventDefault();
         const chosen = results[Number(el.dataset.idx)];
         titleInput.value = chosen.title;
         setPosterPreview(chosen.poster);
         suggestionsBox.classList.add("hidden");
-      };
-      el.addEventListener("mousedown", choose);
-      el.addEventListener("touchstart", choose, { passive: false });
+      });
     });
   } catch (err) {
     if (err.name === "AbortError" || signal.aborted) return;
