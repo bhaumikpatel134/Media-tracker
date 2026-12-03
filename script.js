@@ -39,6 +39,16 @@ const previewImg = document.getElementById("previewImg");
 const clearPosterBtn = document.getElementById("clearPosterBtn");
 const importInput = document.getElementById("importInput");
 
+// Known franchise spin-offs that don't share the exact starting title word
+const FRANCHISE_GROUPS = [
+  ["naruto", "boruto"],
+  ["dragon ball", "super dragon ball"],
+  ["breaking bad", "better call saul"],
+  ["game of thrones", "house of the dragon"],
+  ["the walking dead", "fear the walking dead"],
+  ["avatar the last airbender", "the legend of korra"]
+];
+
 // Helpers
 function escapeHTML(str) {
   return String(str).replace(/[&<>"']/g, m => ({
@@ -72,11 +82,10 @@ function parseTitleAndSeason(rawTitle) {
     };
   }
 
-  // 2. Named seasons used in the market: "Final Season", "The Final Season", "Last Season", "Final Season Part 2", "Final Arc"
+  // 2. Named seasons: "Final Season", "The Final Season", "Last Season", "Final Season Part 2", "Final Arc"
   const namedRegex = /^(.*?)[\s:\-–—]*((?:the\s+)?(?:final|last)\s+(?:season|arc|chapter)(?:\s*(?:part|cour)\s*\d+)?)$/i;
   const namedMatch = original.match(namedRegex);
   if (namedMatch && namedMatch[1].trim()) {
-    // Capitalize first letter cleanly while preserving extracted wording
     const extracted = namedMatch[2].trim();
     const formattedLabel = extracted.charAt(0).toUpperCase() + extracted.slice(1);
     return {
@@ -93,12 +102,41 @@ function normalizeForCompare(rawTitle) {
   const { cleanTitle } = parseTitleAndSeason(rawTitle);
   return cleanTitle
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+function getFranchiseRoots(normalizedTitle) {
+  const roots = new Set([normalizedTitle]);
+  for (const group of FRANCHISE_GROUPS) {
+    if (group.some(term => normalizedTitle === term || normalizedTitle.startsWith(term + " "))) {
+      group.forEach(term => roots.add(term));
+    }
+  }
+  return Array.from(roots);
+}
+
+function isRelatedTitle(titleA, titleB) {
+  if (!titleA || !titleB) return false;
+  if (titleA === titleB) return true;
+
+  // Whole-word prefix match (e.g. "naruto" <-> "naruto shippuden", "dragon ball" <-> "dragon ball z")
+  const checkPrefix = (shorter, longer) =>
+    shorter.length >= 4 && longer.startsWith(shorter + " ");
+
+  if (checkPrefix(titleA, titleB) || checkPrefix(titleB, titleA)) return true;
+
+  // Check known spin-off franchise groups (e.g. "naruto" <-> "boruto")
+  const rootsA = getFranchiseRoots(titleA);
+  const rootsB = getFranchiseRoots(titleB);
+  return rootsA.some(rA =>
+    rootsB.some(rB => rA === rB || checkPrefix(rA, rB) || checkPrefix(rB, rA))
+  );
+}
+
 function setSeasonLabelState(label) {
+  if (!seasonLabelInput) return;
   const cleanLabel = String(label || "").trim();
   seasonLabelInput.value = cleanLabel;
   if (cleanLabel) {
@@ -112,7 +150,6 @@ function setSeasonLabelState(label) {
   }
 }
 
-// If user manually edits the title and removes/changes it, re-enable numeric season if needed
 titleInput.addEventListener("change", () => {
   if (categorySelect.value === "Movie") return;
   const parsed = parseTitleAndSeason(titleInput.value);
@@ -346,7 +383,6 @@ async function searchShows(query, category, signal) {
 // Live Search Suggestions
 titleInput.addEventListener("input", () => {
   const query = titleInput.value.trim();
-  // Reset named season lock if user clears or types a fresh title
   if (!query) setSeasonLabelState("");
   clearTimeout(searchTimeout);
   if (query.length < 2) {
@@ -456,7 +492,7 @@ form.addEventListener("submit", (e) => {
   const editId = editIdInput.value ? Number(editIdInput.value) : null;
 
   let finalTitle = titleInput.value.trim();
-  let finalSeasonLabel = isMovie ? "" : seasonLabelInput.value.trim();
+  let finalSeasonLabel = isMovie || !seasonLabelInput ? "" : seasonLabelInput.value.trim();
   let finalSeason = isMovie || finalSeasonLabel ? null : Math.max(1, Number(seasonInput.value) || 1);
 
   if (!isMovie) {
@@ -474,12 +510,12 @@ form.addEventListener("submit", (e) => {
     }
   }
 
-  // Duplicate check: offer Overwrite vs Keep Existing (Cancel)
+  // Exact or franchise/sequel match check
   const incomingKey = normalizeForCompare(finalTitle);
   const existingIndex = mediaItems.findIndex(item =>
     item.id !== editId &&
     item.category === categorySelect.value &&
-    normalizeForCompare(item.title) === incomingKey
+    isRelatedTitle(normalizeForCompare(item.title), incomingKey)
   );
 
   let targetIndex = editId ? mediaItems.findIndex(item => item.id === editId) : -1;
@@ -487,27 +523,52 @@ form.addEventListener("submit", (e) => {
 
   if (existingIndex !== -1) {
     const existingItem = mediaItems[existingIndex];
+    const isExactMatch = normalizeForCompare(existingItem.title) === incomingKey;
     const existingProgress = existingItem.category === "Movie"
       ? (existingItem.part ? `Part ${existingItem.part}` : "Full Movie")
       : existingItem.seasonLabel
         ? `${existingItem.seasonLabel} • E${String(existingItem.episode || 1).padStart(2, "0")}`
         : `S${String(existingItem.season || 1).padStart(2, "0")} • E${String(existingItem.episode || 1).padStart(2, "0")}`;
 
-    const overwrite = confirm(
-      `"${existingItem.title}" (${existingItem.category}) is already in your list!\n` +
-      `Saved progress: ${existingProgress} [${existingItem.status}]\n\n` +
-      `Click OK to OVERWRITE the old entry with this new one, or Cancel to keep your existing entry.`
-    );
+    if (isExactMatch) {
+      const overwrite = confirm(
+        `"${existingItem.title}" (${existingItem.category}) is already in your list!\n` +
+        `Saved progress: ${existingProgress} [${existingItem.status}]\n\n` +
+        `Click OK to OVERWRITE the old entry with this new one, or Cancel to keep your existing entry.`
+      );
+      if (!overwrite) return;
 
-    if (!overwrite) return;
-
-    // Overwrite existing entry (and remove the other if we were editing a separate entry)
-    entryId = existingItem.id;
-    if (targetIndex !== -1 && targetIndex !== existingIndex) {
-      mediaItems.splice(targetIndex, 1);
-      targetIndex = mediaItems.findIndex(item => item.id === entryId);
+      entryId = existingItem.id;
+      if (targetIndex !== -1 && targetIndex !== existingIndex) {
+        mediaItems.splice(targetIndex, 1);
+        targetIndex = mediaItems.findIndex(item => item.id === entryId);
+      } else {
+        targetIndex = existingIndex;
+      }
     } else {
-      targetIndex = existingIndex;
+      // Related franchise/sequel found (e.g., "Naruto" exists and adding "Naruto Shippuden" or "Boruto")
+      const choice = prompt(
+        `Related title found: "${existingItem.title}" (${existingProgress} • ${existingItem.status})\n\n` +
+        `Type 1 to OVERWRITE "${existingItem.title}" with "${finalTitle}"\n` +
+        `Type 2 to ADD "${finalTitle}" as a separate entry\n` +
+        `Press Cancel to abort`,
+        "1"
+      );
+
+      if (choice === null) return;
+      const trimmedChoice = choice.trim();
+
+      if (trimmedChoice === "1") {
+        entryId = existingItem.id;
+        if (targetIndex !== -1 && targetIndex !== existingIndex) {
+          mediaItems.splice(targetIndex, 1);
+          targetIndex = mediaItems.findIndex(item => item.id === entryId);
+        } else {
+          targetIndex = existingIndex;
+        }
+      } else if (trimmedChoice !== "2") {
+        return;
+      }
     }
   }
 
@@ -554,20 +615,6 @@ window.nextEpisode = function(id) {
   const item = mediaItems.find(i => i.id === id);
   if (!item || item.category === "Movie") return;
   item.episode = (item.episode || 1) + 1;
-  item.timestamp = "00:00:00";
-  item.updatedAt = Date.now();
-  saveData();
-};
-
-window.nextSeason = function(id) {
-  const item = mediaItems.find(i => i.id === id);
-  if (!item || item.category === "Movie" || item.seasonLabel) return;
-
-  const parsed = parseTitleAndSeason(item.title);
-  if (parsed.season) item.title = parsed.cleanTitle;
-
-  item.season = (item.season || 1) + 1;
-  item.episode = 1;
   item.timestamp = "00:00:00";
   item.updatedAt = Date.now();
   saveData();
@@ -678,7 +725,6 @@ function renderList() {
         </div>
         ${item.notes ? `<p class="notes">📝 ${escapeHTML(item.notes)}</p>` : ""}
         <div class="card-actions">
-          ${!isMovie && !hasNamedSeason ? `<button type="button" class="btn-sm btn-season" onclick="nextSeason(${item.id})">+1 Season</button>` : ""}
           ${!isMovie ? `<button type="button" class="btn-sm btn-ep" onclick="nextEpisode(${item.id})">+1 Ep</button>` : ""}
           <button type="button" class="btn-sm btn-secondary" onclick="editItem(${item.id})">Edit</button>
           <button type="button" class="btn-sm btn-delete" onclick="deleteItem(${item.id})">Delete</button>
