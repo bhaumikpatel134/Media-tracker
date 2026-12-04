@@ -606,7 +606,7 @@ form.addEventListener("submit", async (e) => {
     }
   }
 
-  // Exact or franchise/sequel match check (prefer exact match or non-completed season first)
+// Exact or franchise/sequel match check
   const incomingKey = normalizeForCompare(finalTitle);
   const incomingRawLower = finalTitle.toLowerCase().trim();
 
@@ -618,12 +618,18 @@ form.addEventListener("submit", async (e) => {
       isRelatedTitle(normalizeForCompare(item.title), incomingKey)
     )
     .sort((a, b) => {
+      // 1. Exact title match first (e.g., saving "Dune" when "Dune" already exists)
       const aExact = a.item.title.toLowerCase().trim() === incomingRawLower ? 0 : 1;
       const bExact = b.item.title.toLowerCase().trim() === incomingRawLower ? 0 : 1;
       if (aExact !== bExact) return aExact - bExact;
+
+      // 2. Active (non-Completed) entries before Completed ones (e.g., "Dune: Part Two" Watching before "Dune" Completed)
       const aDone = a.item.status === "Completed" ? 1 : 0;
       const bDone = b.item.status === "Completed" ? 1 : 0;
-      return aDone - bDone;
+      if (aDone !== bDone) return aDone - bDone;
+
+      // 3. Most recently updated entry first
+      return (b.item.updatedAt || 0) - (a.item.updatedAt || 0);
     });
 
   const existingIndex = relatedCandidates.length > 0 ? relatedCandidates[0].index : -1;
@@ -634,7 +640,10 @@ form.addEventListener("submit", async (e) => {
   if (existingIndex !== -1) {
     const existingItem = mediaItems[existingIndex];
     const isExactMatch = existingItem.title.toLowerCase().trim() === incomingRawLower;
-    const existingSummary = `${formatItemProgressSummary(existingItem)} • ${existingItem.status}`;
+    const isAlreadyCompleted = existingItem.status === "Completed";
+    const existingSummary = isAlreadyCompleted
+      ? "Completed"
+      : `${formatItemProgressSummary(existingItem)} • ${existingItem.status}`;
 
     if (isExactMatch) {
       const action = await showChoiceModal(
@@ -656,15 +665,24 @@ form.addEventListener("submit", async (e) => {
         targetIndex = existingIndex;
       }
     } else {
+      const modalOptions = [];
+      if (!isAlreadyCompleted) {
+        modalOptions.push({
+          label: `Mark "${existingItem.title}" Completed & Add New`,
+          value: "complete_and_add",
+          className: "btn-success"
+        });
+      }
+      modalOptions.push(
+        { label: "Add as Separate Entry (Keep Both)", value: "keep_both", className: "btn-secondary" },
+        { label: `Overwrite "${existingItem.title}"`, value: "overwrite", className: "btn-primary" },
+        { label: "Cancel", value: "cancel", className: "btn-secondary" }
+      );
+
       const action = await showChoiceModal(
         "Related Title Found",
         `You already have "${existingItem.title}" (${existingSummary}).\nHow do you want to save "${finalTitle}"?`,
-        [
-          { label: `Mark "${existingItem.title}" Completed & Add New`, value: "complete_and_add", className: "btn-success" },
-          { label: "Add as Separate Entry (Keep Both)", value: "keep_both", className: "btn-secondary" },
-          { label: `Overwrite "${existingItem.title}"`, value: "overwrite", className: "btn-primary" },
-          { label: "Cancel", value: "cancel", className: "btn-secondary" }
-        ]
+        modalOptions
       );
 
       if (action === "cancel") return;
