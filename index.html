@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>My Media Tracker</title>
-  <link rel="stylesheet" href="style.css?v=1.0" />
+  <link rel="stylesheet" href="style.css?v=2.0" />
 </head>
 <body>
   <div class="container">
@@ -22,9 +22,13 @@
       </div>
     </header>
 
-    <!-- Add / Edit Form -->
-    <section class="card form-section">
-      <h2 id="formTitle">Add New Title</h2>
+    <!-- Collapsible Add / Edit Form -->
+    <section class="card form-section" id="formCard">
+      <div class="form-header" id="formToggleHeader" role="button" tabindex="0" aria-expanded="true">
+        <h2 id="formTitle">Add New Title</h2>
+        <span class="collapse-indicator" id="collapseIndicator">Hide ▲</span>
+      </div>
+
       <form id="mediaForm" autocomplete="off">
         <input type="hidden" id="editId" name="editId" />
         <input type="hidden" id="posterUrl" name="posterUrl" />
@@ -97,6 +101,23 @@
           </div>
 
           <div class="form-group">
+            <label for="rating">Rating (optional)</label>
+            <select id="rating" name="rating">
+              <option value="0">No Rating</option>
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="rewatchCount">Rewatches</label>
+            <input type="number" id="rewatchCount" name="rewatchCount" min="0" value="0" />
+          </div>
+
+          <div class="form-group span-2">
             <label for="notes">Platform / Notes</label>
             <input type="text" id="notes" name="notes" placeholder="e.g. Netflix, Crunchyroll" />
           </div>
@@ -117,6 +138,26 @@
       </form>
     </section>
 
+    <!-- Compact Stats Strip -->
+    <section class="stats-bar" id="statsBar" aria-label="Watchlist summary">
+      <div class="stat-pill">
+        <span class="stat-value" id="statTotal">0</span>
+        <span class="stat-label">Total</span>
+      </div>
+      <div class="stat-pill stat-watching">
+        <span class="stat-value" id="statWatching">0</span>
+        <span class="stat-label">Watching</span>
+      </div>
+      <div class="stat-pill stat-completed">
+        <span class="stat-value" id="statCompleted">0</span>
+        <span class="stat-label">Completed</span>
+      </div>
+      <div class="stat-pill stat-episodes">
+        <span class="stat-value" id="statEpisodes">0</span>
+        <span class="stat-label">Episodes</span>
+      </div>
+    </section>
+
     <!-- Filters & Search -->
     <section class="controls">
       <div class="tabs" id="categoryTabs">
@@ -128,14 +169,24 @@
       </div>
 
       <div class="filter-inputs">
-        <select id="statusFilter" aria-label="Filter by status">
-          <option value="All">All Statuses</option>
-          <option value="Watching">Watching</option>
-          <option value="Plan to Watch">Plan to Watch</option>
-          <option value="On Hold">On Hold</option>
-          <option value="Completed">Completed</option>
-          <option value="Dropped">Dropped</option>
-        </select>
+        <div class="filter-selects">
+          <select id="statusFilter" aria-label="Filter by status">
+            <option value="All">All Statuses</option>
+            <option value="Watching">Watching</option>
+            <option value="Plan to Watch">Plan to Watch</option>
+            <option value="On Hold">On Hold</option>
+            <option value="Completed">Completed</option>
+            <option value="Dropped">Dropped</option>
+          </select>
+
+          <select id="sortSelect" aria-label="Sort entries">
+            <option value="recent">Recent</option>
+            <option value="title">Title A–Z</option>
+            <option value="rating">Top Rated</option>
+            <option value="category">Category</option>
+          </select>
+        </div>
+
         <input type="search" id="searchInput" placeholder="Filter your saved list..." />
       </div>
     </section>
@@ -157,6 +208,6 @@
     </div>
   </div>
 
-  <script src="script.js?v=1.0"></script>
+  <script src="script.js?v=2.0"></script>
 </body>
 </html>
