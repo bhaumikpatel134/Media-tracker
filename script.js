@@ -323,82 +323,81 @@ async function searchAnime(query, signal) {
   }));
 }
 
-// 2. Movie Search (Wikipedia Search + Infobox Poster Lookup -> Wikidata Fallback)
+// Helper: Load IMDb JSONP suggestions without CORS restrictions
+function fetchImdbJSONP(query, signal) {
+  return new Promise((resolve, reject) => {
+    const clean = query.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!clean) return resolve([]);
+
+    const firstChar = clean[0];
+    const callbackName = `imdb$${clean}`;
+    const script = document.createElement("script");
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (script.parentNode) script.parentNode.removeChild(script);
+      try { delete window[callbackName]; } catch { window[callbackName] = undefined; }
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error("IMDb timeout"));
+    }, 6000);
+
+    if (signal) {
+      signal.addEventListener("abort", () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new DOMException("Aborted", "AbortError"));
+      }, { once: true });
+    }
+
+    window[callbackName] = (data) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(Array.isArray(data?.d) ? data.d : []);
+    };
+
+    script.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error("IMDb script error"));
+    };
+
+    script.src = `https://sg.media-imdb.com/suggests/${firstChar}/${encodeURIComponent(clean)}.json`;
+    document.head.appendChild(script);
+  });
+}
+
+// 2. Movie Search (IMDb JSONP with Posters -> Filtered Wikipedia Fallback)
 async function searchMovies(query, signal) {
   const cleanQ = query.trim();
 
+  // Source 1: IMDb JSONP (bypasses CORS, includes Amazon CloudFront movie posters & exact years)
   try {
-    const wikiApi = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanQ + " film")}&gsrlimit=10&prop=pageimages|description|images&piprop=thumbnail&pithumbsize=300&imlimit=10&format=json&origin=*`;
-    const data = await fetchJSON(wikiApi, signal);
-    const pages = Object.values(data?.query?.pages || {})
-      .sort((a, b) => (a.index || 99) - (b.index || 99));
+    const items = await fetchImdbJSONP(cleanQ, signal);
+    const movies = items.filter(item =>
+      item.q === "feature" || item.qid === "movie"
+    );
 
-    const moviePages = pages.filter(p => {
-      const desc = (p.description || "").toLowerCase();
-      const title = (p.title || "").toLowerCase();
-      const combined = `${title} ${desc}`;
-
-      // Block characters, franchises, film series, books, games, and soundtracks
-      if (/\(character\)|protagonist|fictional|film series|franchise|universe|trilogy|duology|saga|soundtrack|video game|novel|list of|discography|cast of|awards/.test(combined)) {
-        return false;
-      }
-      return /film|movie/.test(desc) || /\(\d{4}\s+film\)/.test(title);
-    }).slice(0, 6);
-
-    if (moviePages.length > 0) {
-      // Find poster filenames for movies where PageImages hid the fair-use poster
-      const posterFileTitles = [];
-      const pagePosterMap = {};
-
-      for (const p of moviePages) {
-        if (p.thumbnail?.source) {
-          pagePosterMap[p.pageid] = { direct: p.thumbnail.source };
-        } else if (Array.isArray(p.images)) {
-          const posterFile = p.images.find(img =>
-            /poster|theatrical|cover|title_card/i.test(img.title) &&
-            /\.(jpg|jpeg|png|webp)$/i.test(img.title)
-          ) || p.images.find(img =>
-            /\.(jpg|jpeg|png|webp)$/i.test(img.title) &&
-            !/commons-logo|wiki|ambox|lock|padlock|edit-clear|question_book|symbol|flag_of/i.test(img.title)
-          );
-
-          if (posterFile) {
-            pagePosterMap[p.pageid] = { fileTitle: posterFile.title };
-            posterFileTitles.push(posterFile.title);
-          }
-        }
-      }
-
-      // Batch-fetch actual thumbnail URLs for those poster files in 1 request
-      const fileUrlMap = {};
-      if (posterFileTitles.length > 0) {
-        try {
-          const imgApi = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(posterFileTitles.join("|"))}&prop=imageinfo&iiprop=url&iiurlwidth=300&format=json&origin=*`;
-          const imgData = await fetchJSON(imgApi, signal);
-          const imgPages = Object.values(imgData?.query?.pages || {});
-          for (const ip of imgPages) {
-            const info = ip.imageinfo?.[0];
-            if (info) {
-              fileUrlMap[ip.title] = info.thumburl || info.url || "";
-            }
-          }
-        } catch (err) {
-          if (signal.aborted) throw err;
-        }
-      }
-
-      return moviePages.map(p => {
-        const desc = p.description || "Movie";
-        const yearMatch = (p.title + " " + desc).match(/\b(19|20)\d{2}\b/);
-        const cleanTitle = p.title.replace(/\s*\((?:\d{4}\s+)?film\)$/i, "").trim();
-        const posterEntry = pagePosterMap[p.pageid];
-        const resolvedPoster = posterEntry?.direct || (posterEntry?.fileTitle ? fileUrlMap[posterEntry.fileTitle] : "") || "";
+    if (movies.length > 0) {
+      return movies.slice(0, 6).map(m => {
+        const rawImg = Array.isArray(m.i) ? m.i[0] : (m.i?.imageUrl || "");
+        const thumbUrl = rawImg
+          ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_UX300_.jpg")
+          : "";
 
         return {
-          title: cleanTitle,
-          year: yearMatch ? yearMatch[0] : "",
-          info: desc,
-          poster: sanitizeImageUrl(resolvedPoster)
+          title: m.l,
+          year: m.y ? String(m.y) : "",
+          info: m.s || "Movie",
+          poster: sanitizeImageUrl(thumbUrl)
         };
       });
     }
@@ -406,24 +405,31 @@ async function searchMovies(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  // Fallback: Wikidata
-  const wikiUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(cleanQ)}&language=en&format=json&origin=*&limit=8`;
-  const wikiData = await fetchJSON(wikiUrl, signal);
-  const filmHits = (wikiData?.search || []).filter(item => {
-    const combined = `${item.label || ""} ${item.description || ""}`.toLowerCase();
-    return /film|movie/.test(combined) &&
-      !/character|protagonist|fictional|film series|franchise|soundtrack|game|novel/.test(combined);
-  });
+  // Source 2: Wikipedia Search Fallback (filters out film scores, soundtracks, characters, etc.)
+  const wikiApi = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanQ + " film")}&gsrlimit=8&prop=description&format=json&origin=*`;
+  const data = await fetchJSON(wikiApi, signal);
+  const pages = Object.values(data?.query?.pages || {})
+    .sort((a, b) => (a.index || 99) - (b.index || 99));
 
-  return filmHits.slice(0, 6).map(item => {
-    const yearMatch = (item.description || "").match(/\b(19|20)\d{2}\b/);
-    return {
-      title: item.label,
-      year: yearMatch ? yearMatch[0] : "",
-      info: item.description || "Movie",
-      poster: ""
-    };
-  });
+  return pages
+    .filter(p => {
+      const combined = `${p.title || ""} ${p.description || ""}`.toLowerCase();
+      if (/\(character\)|protagonist|fictional|film series|franchise|universe|trilogy|saga|soundtrack|film score|album by|score by|video game|novel|list of|discography/.test(combined)) {
+        return false;
+      }
+      return /film|movie/.test(combined);
+    })
+    .slice(0, 6)
+    .map(p => {
+      const desc = p.description || "Movie";
+      const yearMatch = (p.title + " " + desc).match(/\b(19|20)\d{2}\b/);
+      return {
+        title: p.title.replace(/\s*\((?:\d{4}\s+)?film\)$/i, "").trim(),
+        year: yearMatch ? yearMatch[0] : "",
+        info: desc,
+        poster: ""
+      };
+    });
 }
 
 // 3. Series & K-Drama Search (TVMaze filtered by Korean vs non-Korean)
