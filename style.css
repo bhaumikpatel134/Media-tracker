@@ -38,7 +38,7 @@ header {
   align-items: center;
   flex-wrap: wrap;
   gap: 15px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 h1 { font-size: 1.7rem; }
@@ -65,18 +65,44 @@ h1 { font-size: 1.7rem; }
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 18px;
-  margin-bottom: 22px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
 }
 
-.form-section h2 {
-  font-size: 1.1rem;
-  margin-bottom: 14px;
+.form-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.form-header h2 {
+  font-size: 1.08rem;
+  margin: 0;
+}
+
+.collapse-indicator {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.form-section form {
+  margin-top: 14px;
+}
+
+.form-section.collapsed form {
+  display: none;
 }
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
 }
 
@@ -112,7 +138,8 @@ input:focus, select:focus { border-color: var(--primary); }
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-.file-label:focus-visible {
+.file-label:focus-visible,
+.form-header:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -215,6 +242,43 @@ button, .file-label {
   color: #052e16;
 }
 
+/* Compact Stats Strip */
+.stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.stat-pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: center;
+}
+
+.stat-value {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.stat-watching .stat-value { color: #93c5fd; }
+.stat-completed .stat-value { color: #6ee7b7; }
+.stat-episodes .stat-value { color: #c4b5fd; }
+
+.stat-label {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
 .controls {
   display: flex;
   justify-content: space-between;
@@ -240,13 +304,20 @@ button, .file-label {
 .filter-inputs {
   display: flex;
   gap: 8px;
-  flex: 1 1 320px;
+  flex: 1 1 360px;
   justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
-#statusFilter {
+.filter-selects {
+  display: flex;
+  gap: 8px;
+}
+
+#statusFilter,
+#sortSelect {
   width: auto;
-  min-width: 145px;
+  min-width: 130px;
   padding: 8px 10px;
   font-size: 0.88rem;
 }
@@ -260,10 +331,12 @@ button, .file-label {
 
 @media (max-width: 600px) {
   .filter-inputs { flex: 1 1 100%; }
+  .filter-selects { width: 100%; }
+  #statusFilter, #sortSelect { flex: 1; min-width: 0; }
   #searchInput { max-width: 100%; }
 
   /* 16px inputs stop iPhone Safari from zooming the page when you tap a field */
-  input, select, #statusFilter, #searchInput { font-size: 16px; }
+  input, select, #statusFilter, #sortSelect, #searchInput { font-size: 16px; }
 
   /* Keep card status badge compact on mobile despite 16px rule above */
   .status-select-badge { font-size: 0.72rem; }
@@ -347,6 +420,8 @@ button, .file-label {
 .badge-completed { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
 .badge-on-hold { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
 .badge-dropped { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+.badge-rating { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+.badge-rewatch { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
 
 /* Card Quick Status Select */
 .status-select-badge {
@@ -378,6 +453,7 @@ button, .file-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   font-family: monospace;
   font-size: 0.9rem;
   margin-top: 8px;
@@ -390,7 +466,33 @@ button, .file-label {
   font-size: 0.85rem;
 }
 
-.timestamp-tag { color: var(--success); font-weight: bold; }
+.timestamp-tag {
+  color: var(--success);
+  font-weight: bold;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px dashed rgba(16, 185, 129, 0.35);
+  transition: background 0.15s;
+}
+
+.timestamp-tag:hover {
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.inline-ts-input {
+  width: 96px;
+  padding: 2px 6px;
+  font-family: monospace;
+  font-size: 0.9rem;
+  font-weight: bold;
+  color: var(--success);
+  background: var(--card);
+  border: 1px solid var(--primary);
+  border-radius: 5px;
+  text-align: center;
+}
+
 .notes { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
 
 .card-actions {
