@@ -16,6 +16,9 @@ let searchTimeout = null;
 let currentFetchController = null;
 
 // DOM Elements
+const formCard = document.getElementById("formCard");
+const formToggleHeader = document.getElementById("formToggleHeader");
+const collapseIndicator = document.getElementById("collapseIndicator");
 const form = document.getElementById("mediaForm");
 const formTitle = document.getElementById("formTitle");
 const editIdInput = document.getElementById("editId");
@@ -29,10 +32,13 @@ const seasonInput = document.getElementById("season");
 const episodeInput = document.getElementById("episode");
 const partInput = document.getElementById("part");
 const timestampInput = document.getElementById("timestamp");
+const ratingSelect = document.getElementById("rating");
+const rewatchInput = document.getElementById("rewatchCount");
 const notesInput = document.getElementById("notes");
 const cancelEditBtn = document.getElementById("cancelEditBtn");
 const mediaList = document.getElementById("mediaList");
 const statusFilter = document.getElementById("statusFilter");
+const sortSelect = document.getElementById("sortSelect");
 const searchInput = document.getElementById("searchInput");
 const selectedPosterPreview = document.getElementById("selectedPosterPreview");
 const previewImg = document.getElementById("previewImg");
@@ -42,6 +48,12 @@ const actionModal = document.getElementById("actionModal");
 const modalTitle = document.getElementById("modalTitle");
 const modalMessage = document.getElementById("modalMessage");
 const modalButtons = document.getElementById("modalButtons");
+
+// Stats Elements
+const statTotal = document.getElementById("statTotal");
+const statWatching = document.getElementById("statWatching");
+const statCompleted = document.getElementById("statCompleted");
+const statEpisodes = document.getElementById("statEpisodes");
 
 const STATUS_OPTIONS = ["Watching", "Plan to Watch", "On Hold", "Completed", "Dropped"];
 
@@ -54,6 +66,26 @@ const FRANCHISE_GROUPS = [
   ["the walking dead", "fear the walking dead"],
   ["avatar the last airbender", "the legend of korra"]
 ];
+
+// Collapsible Form Controls
+function setFormCollapsed(collapsed) {
+  if (!formCard) return;
+  formCard.classList.toggle("collapsed", collapsed);
+  if (formToggleHeader) formToggleHeader.setAttribute("aria-expanded", String(!collapsed));
+  if (collapseIndicator) collapseIndicator.textContent = collapsed ? "Show ▼" : "Hide ▲";
+}
+
+if (formToggleHeader) {
+  formToggleHeader.addEventListener("click", () => {
+    setFormCollapsed(!formCard.classList.contains("collapsed"));
+  });
+  formToggleHeader.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setFormCollapsed(!formCard.classList.contains("collapsed"));
+    }
+  });
+}
 
 // Custom mobile-friendly modal helper
 function showChoiceModal(title, message, buttons) {
@@ -196,6 +228,15 @@ titleInput.addEventListener("change", () => {
     setSeasonLabelState(parsed.seasonLabel);
   }
 });
+
+function formatTimestampDigits(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
+  const parts = [];
+  if (digits.length > 0) parts.push(digits.slice(0, 2));
+  if (digits.length > 2) parts.push(digits.slice(2, 4));
+  if (digits.length > 4) parts.push(digits.slice(4, 6));
+  return parts.join(":");
+}
 
 function normalizeTimestamp(raw) {
   const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
@@ -379,7 +420,6 @@ function fetchImdbJSONP(query, signal) {
 async function searchMovies(query, signal) {
   const cleanQ = query.trim();
 
-  // Source 1: IMDb JSONP (bypasses CORS, includes Amazon CloudFront movie posters & exact years)
   try {
     const items = await fetchImdbJSONP(cleanQ, signal);
     const movies = items.filter(item =>
@@ -405,7 +445,6 @@ async function searchMovies(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  // Source 2: Wikipedia Search Fallback (filters out film scores, soundtracks, characters, etc.)
   const wikiApi = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanQ + " film")}&gsrlimit=8&prop=description&format=json&origin=*`;
   const data = await fetchJSON(wikiApi, signal);
   const pages = Object.values(data?.query?.pages || {})
@@ -550,17 +589,32 @@ document.addEventListener("click", (e) => {
 });
 
 timestampInput.addEventListener("input", (e) => {
-  const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
-  const parts = [];
-  if (digits.length > 0) parts.push(digits.slice(0, 2));
-  if (digits.length > 2) parts.push(digits.slice(2, 4));
-  if (digits.length > 4) parts.push(digits.slice(4, 6));
-  e.target.value = parts.join(":");
+  e.target.value = formatTimestampDigits(e.target.value);
 });
 
 timestampInput.addEventListener("blur", (e) => {
   if (e.target.value.trim()) e.target.value = normalizeTimestamp(e.target.value);
 });
+
+function updateStatsBar() {
+  if (!statTotal) return;
+  let watching = 0;
+  let completed = 0;
+  let episodes = 0;
+
+  for (const item of mediaItems) {
+    if (item.status === "Watching") watching++;
+    if (item.status === "Completed") completed++;
+    if (item.category !== "Movie" && item.episode) {
+      episodes += Math.max(0, Number(item.episode) || 0);
+    }
+  }
+
+  statTotal.textContent = String(mediaItems.length);
+  statWatching.textContent = String(watching);
+  statCompleted.textContent = String(completed);
+  statEpisodes.textContent = String(episodes);
+}
 
 function persistStorage() {
   try {
@@ -568,6 +622,7 @@ function persistStorage() {
   } catch {
     alert("Storage limit reached! Export a JSON backup and remove older entries.");
   }
+  updateStatsBar();
 }
 
 function saveData() {
@@ -575,11 +630,35 @@ function saveData() {
   renderList();
 }
 
+function buildBadgesHTML(item) {
+  const statusSlug = String(item.status || "Watching").toLowerCase().replace(/\s+/g, "-");
+  const statusOptionsHTML = STATUS_OPTIONS.map(st =>
+    `<option value="${st}" ${item.status === st ? "selected" : ""}>${st}</option>`
+  ).join("");
+
+  const ratingVal = Number(item.rating) || 0;
+  const rewatchVal = Number(item.rewatchCount) || 0;
+
+  return `
+    <span class="badge badge-cat">${escapeHTML(item.category)}</span>
+    <select
+      class="status-select-badge badge-${escapeHTML(statusSlug)}"
+      aria-label="Change status for ${escapeHTML(item.title)}"
+      onchange="changeStatus(${item.id}, this.value)"
+    >
+      ${statusOptionsHTML}
+    </select>
+    ${ratingVal > 0 ? `<span class="badge badge-rating">★ ${ratingVal}/5</span>` : ""}
+    ${rewatchVal > 0 ? `<span class="badge badge-rewatch">↻ ${rewatchVal}x</span>` : ""}
+  `;
+}
+
 function buildProgressHTML(item) {
   const isMovie = item.category === "Movie";
   const isAnime = item.category === "Anime";
   const isCompleted = item.status === "Completed";
   const hasNamedSeason = !isMovie && !isAnime && Boolean(item.seasonLabel);
+  const ts = escapeHTML(item.timestamp || "00:00:00");
 
   if (isCompleted) {
     return `<span class="completed-banner">✓ Finished</span>`;
@@ -588,13 +667,13 @@ function buildProgressHTML(item) {
     const partText = item.part ? `Part ${item.part}` : "Full Movie";
     return `
       <span>${partText}</span>
-      <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+      <span class="timestamp-tag" title="Tap to edit timestamp" onclick="editCardTimestamp(${item.id}, this)">⏱ ${ts}</span>
     `;
   }
   if (isAnime) {
     return `
       <span>Ep ${String(item.episode || 1).padStart(2, "0")}</span>
-      <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+      <span class="timestamp-tag" title="Tap to edit timestamp" onclick="editCardTimestamp(${item.id}, this)">⏱ ${ts}</span>
     `;
   }
   const seasonEp = hasNamedSeason
@@ -602,52 +681,144 @@ function buildProgressHTML(item) {
     : `S${String(item.season || 1).padStart(2, "0")} • E${String(item.episode || 1).padStart(2, "0")}`;
   return `
     <span>${seasonEp}</span>
-    <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+    <span class="timestamp-tag" title="Tap to edit timestamp" onclick="editCardTimestamp(${item.id}, this)">⏱ ${ts}</span>
   `;
 }
 
-function updateCardInPlace(item) {
+function buildCardActionsHTML(item) {
+  const isMovie = item.category === "Movie";
+  const isAnime = item.category === "Anime";
+  const isCompleted = item.status === "Completed";
+  const hasNumberedSeason = !isMovie && !isAnime && !item.seasonLabel;
+
+  return `
+    ${!isMovie && !isCompleted ? `<button type="button" class="btn-sm btn-ep" onclick="nextEpisode(${item.id})">+1 Ep</button>` : ""}
+    ${hasNumberedSeason && !isCompleted ? `<button type="button" class="btn-sm btn-season" onclick="nextSeason(${item.id})">+1 S</button>` : ""}
+    <button type="button" class="btn-sm btn-secondary" onclick="editItem(${item.id})">Edit</button>
+    <button type="button" class="btn-sm btn-delete" onclick="deleteItem(${item.id})">Delete</button>
+  `;
+}
+
+function matchesCurrentFilters(item) {
+  const query = searchInput.value.toLowerCase().trim();
+  const selectedStatus = statusFilter.value;
+  const matchesCategory = currentCategoryFilter === "All" || item.category === currentCategoryFilter;
+  const matchesStatus = selectedStatus === "All" || item.status === selectedStatus;
+  const matchesSearch = !query ||
+    item.title.toLowerCase().includes(query) ||
+    (item.seasonLabel && item.seasonLabel.toLowerCase().includes(query)) ||
+    (item.notes && item.notes.toLowerCase().includes(query));
+  return matchesCategory && matchesStatus && matchesSearch;
+}
+
+function updateCardInPlace(item, { moveToTop = false } = {}) {
   const card = mediaList.querySelector(`.media-card[data-id="${item.id}"]`);
   if (!card) {
     renderList();
     return;
   }
 
-  // If a status filter is active and this card no longer matches, re-render list
-  const selectedStatus = statusFilter.value;
-  if (selectedStatus !== "All" && item.status !== selectedStatus) {
+  if (!matchesCurrentFilters(item)) {
     renderList();
     return;
   }
 
-  const isMovie = item.category === "Movie";
-  const isCompleted = item.status === "Completed";
-  const statusSlug = String(item.status || "Watching").toLowerCase().replace(/\s+/g, "-");
+  // Update title
+  const titleEl = card.querySelector(".card-title");
+  if (titleEl) titleEl.textContent = item.title;
 
-  const statusSelectEl = card.querySelector(".status-select-badge");
-  if (statusSelectEl) {
-    statusSelectEl.value = item.status;
-    statusSelectEl.className = `status-select-badge badge-${statusSlug}`;
+  // Update poster ONLY if URL actually changed (prevents thumbnail reload on edit)
+  const cardTop = card.querySelector(".card-top");
+  const safePoster = sanitizeImageUrl(item.poster);
+  const existingImg = cardTop?.querySelector("img.card-poster");
+  const existingPlaceholder = cardTop?.querySelector(".card-poster-placeholder");
+
+  if (safePoster) {
+    if (existingImg) {
+      if (existingImg.getAttribute("src") !== safePoster) {
+        existingImg.setAttribute("src", safePoster);
+      }
+    } else if (existingPlaceholder) {
+      existingPlaceholder.outerHTML = `<img class="card-poster" src="${escapeHTML(safePoster)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=\\'card-poster-placeholder\\'>🎬</div>'" />`;
+    }
+  } else if (existingImg) {
+    existingImg.outerHTML = `<div class="card-poster-placeholder">🎬</div>`;
   }
 
+  // Update badges (category, status dropdown, rating, rewatch)
+  const badgesEl = card.querySelector(".badges");
+  if (badgesEl) badgesEl.innerHTML = buildBadgesHTML(item);
+
+  // Update progress box
   const progressBox = card.querySelector(".progress-box");
-  if (progressBox) {
-    progressBox.innerHTML = buildProgressHTML(item);
+  if (progressBox) progressBox.innerHTML = buildProgressHTML(item);
+
+  // Update notes
+  let notesEl = card.querySelector(".notes");
+  if (item.notes) {
+    if (!notesEl && cardTop) {
+      notesEl = document.createElement("p");
+      notesEl.className = "notes";
+      cardTop.insertAdjacentElement("afterend", notesEl);
+    }
+    if (notesEl) notesEl.textContent = `📝 ${item.notes}`;
+  } else if (notesEl) {
+    notesEl.remove();
   }
 
+  // Update action buttons
   const actionsBox = card.querySelector(".card-actions");
-  const epBtn = actionsBox?.querySelector(".btn-ep");
-  if (!isMovie && !isCompleted && !epBtn && actionsBox) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn-sm btn-ep";
-    btn.textContent = "+1 Ep";
-    btn.setAttribute("onclick", `nextEpisode(${item.id})`);
-    actionsBox.prepend(btn);
-  } else if ((isMovie || isCompleted) && epBtn) {
-    epBtn.remove();
+  if (actionsBox) actionsBox.innerHTML = buildCardActionsHTML(item);
+
+  // Move edited card to top without recreating its DOM node
+  if (moveToTop && sortSelect.value === "recent" && mediaList.firstElementChild !== card) {
+    mediaList.prepend(card);
   }
 }
+
+// Inline Tap-to-Edit Timestamp on Card
+window.editCardTimestamp = function(id, tagEl) {
+  const item = mediaItems.find(i => i.id === id);
+  if (!item || item.status === "Completed") return;
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "inline-ts-input";
+  input.inputMode = "numeric";
+  input.maxLength = 8;
+  input.value = item.timestamp || "00:00:00";
+  input.setAttribute("aria-label", "Edit timestamp");
+
+  let committed = false;
+  const commit = () => {
+    if (committed) return;
+    committed = true;
+    item.timestamp = normalizeTimestamp(input.value);
+    item.updatedAt = Date.now();
+    persistStorage();
+    updateCardInPlace(item);
+  };
+
+  input.addEventListener("input", () => {
+    input.value = formatTimestampDigits(input.value);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commit();
+    } else if (e.key === "Escape") {
+      committed = true;
+      updateCardInPlace(item);
+    }
+  });
+
+  input.addEventListener("blur", commit);
+
+  tagEl.replaceWith(input);
+  input.focus();
+  input.select();
+};
 
 function formatItemProgressSummary(item) {
   if (item.status === "Completed") return "Completed";
@@ -692,24 +863,20 @@ form.addEventListener("submit", async (e) => {
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => {
       if (item.id === editId || item.category !== cat) return false;
-      // When editing an existing entry, only warn if renamed to an exact duplicate of another item
       if (editId) {
         return item.title.toLowerCase().trim() === incomingRawLower;
       }
       return isRelatedTitle(normalizeForCompare(item.title), incomingKey);
     })
     .sort((a, b) => {
-      // 1. Exact title match first
       const aExact = a.item.title.toLowerCase().trim() === incomingRawLower ? 0 : 1;
       const bExact = b.item.title.toLowerCase().trim() === incomingRawLower ? 0 : 1;
       if (aExact !== bExact) return aExact - bExact;
 
-      // 2. Active (non-Completed) entries before Completed ones
       const aDone = a.item.status === "Completed" ? 1 : 0;
       const bDone = b.item.status === "Completed" ? 1 : 0;
       if (aDone !== bDone) return aDone - bDone;
 
-      // 3. Most recently updated entry first
       return (b.item.updatedAt || 0) - (a.item.updatedAt || 0);
     });
 
@@ -717,6 +884,7 @@ form.addEventListener("submit", async (e) => {
 
   let targetIndex = editId ? mediaItems.findIndex(item => item.id === editId) : -1;
   let entryId = editId || Date.now();
+  let removedMergedCardId = null;
 
   if (existingIndex !== -1) {
     const existingItem = mediaItems[existingIndex];
@@ -740,6 +908,7 @@ form.addEventListener("submit", async (e) => {
 
       entryId = existingItem.id;
       if (targetIndex !== -1 && targetIndex !== existingIndex) {
+        removedMergedCardId = mediaItems[targetIndex].id;
         mediaItems.splice(targetIndex, 1);
         targetIndex = mediaItems.findIndex(item => item.id === entryId);
       } else {
@@ -772,9 +941,11 @@ form.addEventListener("submit", async (e) => {
         existingItem.status = "Completed";
         existingItem.timestamp = "00:00:00";
         existingItem.updatedAt = Date.now() - 1;
+        updateCardInPlace(existingItem);
       } else if (action === "overwrite") {
         entryId = existingItem.id;
         if (targetIndex !== -1 && targetIndex !== existingIndex) {
+          removedMergedCardId = mediaItems[targetIndex].id;
           mediaItems.splice(targetIndex, 1);
           targetIndex = mediaItems.findIndex(item => item.id === entryId);
         } else {
@@ -794,6 +965,8 @@ form.addEventListener("submit", async (e) => {
     episode: isMovie ? null : Math.max(1, Number(episodeInput.value) || 1),
     part: isMovie && partInput.value ? Math.max(1, Number(partInput.value)) : null,
     timestamp: statusSelect.value === "Completed" ? "00:00:00" : normalizeTimestamp(timestampInput.value),
+    rating: Math.min(5, Math.max(0, Number(ratingSelect?.value) || 0)),
+    rewatchCount: Math.max(0, Number(rewatchInput?.value) || 0),
     notes: notesInput.value.trim(),
     poster: sanitizeImageUrl(posterUrlInput.value),
     updatedAt: Date.now()
@@ -801,12 +974,18 @@ form.addEventListener("submit", async (e) => {
 
   if (targetIndex !== -1) {
     mediaItems[targetIndex] = entry;
+    resetForm();
+    persistStorage();
+    if (removedMergedCardId !== null) {
+      const staleCard = mediaList.querySelector(`.media-card[data-id="${removedMergedCardId}"]`);
+      if (staleCard) staleCard.remove();
+    }
+    updateCardInPlace(entry, { moveToTop: true });
   } else {
     mediaItems.unshift(entry);
+    resetForm();
+    saveData();
   }
-
-  resetForm();
-  saveData();
 });
 
 function resetForm() {
@@ -820,6 +999,8 @@ function resetForm() {
   cancelEditBtn.classList.add("hidden");
   seasonInput.value = 1;
   episodeInput.value = 1;
+  if (ratingSelect) ratingSelect.value = "0";
+  if (rewatchInput) rewatchInput.value = 0;
   toggleCategoryFields();
 }
 
@@ -829,6 +1010,18 @@ window.nextEpisode = function(id) {
   const item = mediaItems.find(i => i.id === id);
   if (!item || item.category === "Movie") return;
   item.episode = (item.episode || 1) + 1;
+  item.timestamp = "00:00:00";
+  if (item.status === "Plan to Watch") item.status = "Watching";
+  item.updatedAt = Date.now();
+  persistStorage();
+  updateCardInPlace(item);
+};
+
+window.nextSeason = function(id) {
+  const item = mediaItems.find(i => i.id === id);
+  if (!item || item.category === "Movie" || item.category === "Anime" || item.seasonLabel) return;
+  item.season = (item.season || 1) + 1;
+  item.episode = 1;
   item.timestamp = "00:00:00";
   if (item.status === "Plan to Watch") item.status = "Watching";
   item.updatedAt = Date.now();
@@ -849,6 +1042,8 @@ window.changeStatus = function(id, newStatus) {
 window.editItem = function(id) {
   const item = mediaItems.find(i => i.id === id);
   if (!item) return;
+
+  setFormCollapsed(false);
 
   editIdInput.value = item.id;
   titleInput.value = item.title;
@@ -873,6 +1068,8 @@ window.editItem = function(id) {
   }
 
   timestampInput.value = item.timestamp || "00:00:00";
+  if (ratingSelect) ratingSelect.value = String(Number(item.rating) || 0);
+  if (rewatchInput) rewatchInput.value = Number(item.rewatchCount) || 0;
   notesInput.value = item.notes || "";
 
   formTitle.textContent = `Editing: ${item.title}`;
@@ -908,23 +1105,28 @@ document.getElementById("categoryTabs").addEventListener("click", (e) => {
 });
 
 statusFilter.addEventListener("change", renderList);
+if (sortSelect) sortSelect.addEventListener("change", renderList);
 searchInput.addEventListener("input", renderList);
 
 function renderList() {
-  const query = searchInput.value.toLowerCase().trim();
-  const selectedStatus = statusFilter.value;
+  const sortMode = sortSelect ? sortSelect.value : "recent";
 
   const filtered = mediaItems
-    .filter(item => {
-      const matchesCategory = currentCategoryFilter === "All" || item.category === currentCategoryFilter;
-      const matchesStatus = selectedStatus === "All" || item.status === selectedStatus;
-      const matchesSearch = !query ||
-        item.title.toLowerCase().includes(query) ||
-        (item.seasonLabel && item.seasonLabel.toLowerCase().includes(query)) ||
-        (item.notes && item.notes.toLowerCase().includes(query));
-      return matchesCategory && matchesStatus && matchesSearch;
-    })
-    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    .filter(matchesCurrentFilters)
+    .sort((a, b) => {
+      if (sortMode === "title") {
+        return a.title.localeCompare(b.title);
+      }
+      if (sortMode === "rating") {
+        const diff = (Number(b.rating) || 0) - (Number(a.rating) || 0);
+        return diff !== 0 ? diff : (b.updatedAt || 0) - (a.updatedAt || 0);
+      }
+      if (sortMode === "category") {
+        const catDiff = a.category.localeCompare(b.category);
+        return catDiff !== 0 ? catDiff : a.title.localeCompare(b.title);
+      }
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
 
   if (filtered.length === 0) {
     mediaList.innerHTML = `<div class="empty-state">No entries found. Add a movie, anime, series, or K-drama above!</div>`;
@@ -932,19 +1134,10 @@ function renderList() {
   }
 
   mediaList.innerHTML = filtered.map(item => {
-    const isMovie = item.category === "Movie";
-    const isCompleted = item.status === "Completed";
-    const progressHTML = buildProgressHTML(item);
-
     const safePoster = sanitizeImageUrl(item.poster);
     const posterHTML = safePoster
       ? `<img class="card-poster" src="${escapeHTML(safePoster)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=\\'card-poster-placeholder\\'>🎬</div>'" />`
       : `<div class="card-poster-placeholder">🎬</div>`;
-
-    const statusSlug = String(item.status || "Watching").toLowerCase().replace(/\s+/g, "-");
-    const statusOptionsHTML = STATUS_OPTIONS.map(st =>
-      `<option value="${st}" ${item.status === st ? "selected" : ""}>${st}</option>`
-    ).join("");
 
     return `
       <div class="media-card" data-id="${item.id}">
@@ -953,25 +1146,16 @@ function renderList() {
           <div class="card-details">
             <h3 class="card-title">${escapeHTML(item.title)}</h3>
             <div class="badges">
-              <span class="badge badge-cat">${escapeHTML(item.category)}</span>
-              <select
-                class="status-select-badge badge-${escapeHTML(statusSlug)}"
-                aria-label="Change status for ${escapeHTML(item.title)}"
-                onchange="changeStatus(${item.id}, this.value)"
-              >
-                ${statusOptionsHTML}
-              </select>
+              ${buildBadgesHTML(item)}
             </div>
             <div class="progress-box">
-              ${progressHTML}
+              ${buildProgressHTML(item)}
             </div>
           </div>
         </div>
         ${item.notes ? `<p class="notes">📝 ${escapeHTML(item.notes)}</p>` : ""}
         <div class="card-actions">
-          ${!isMovie && !isCompleted ? `<button type="button" class="btn-sm btn-ep" onclick="nextEpisode(${item.id})">+1 Ep</button>` : ""}
-          <button type="button" class="btn-sm btn-secondary" onclick="editItem(${item.id})">Edit</button>
-          <button type="button" class="btn-sm btn-delete" onclick="deleteItem(${item.id})">Delete</button>
+          ${buildCardActionsHTML(item)}
         </div>
       </div>
     `;
@@ -1022,6 +1206,8 @@ importInput.addEventListener("change", (e) => {
             episode: isMovie ? null : Math.max(1, Number(item.episode) || 1),
             part: isMovie && item.part ? Math.max(1, Number(item.part)) : null,
             timestamp: normalizeTimestamp(item.timestamp),
+            rating: Math.min(5, Math.max(0, Number(item.rating) || 0)),
+            rewatchCount: Math.max(0, Number(item.rewatchCount) || 0),
             notes: typeof item.notes === "string" ? item.notes.trim() : "",
             poster: sanitizeImageUrl(item.poster),
             updatedAt: Number(item.updatedAt) || Date.now()
@@ -1041,4 +1227,5 @@ importInput.addEventListener("change", (e) => {
 });
 
 toggleCategoryFields();
+updateStatsBar();
 renderList();
