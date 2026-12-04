@@ -261,21 +261,7 @@ async function fetchJSON(url, signal, options = {}, ms = 7000) {
   }
 }
 
-// iTunes Search via standard CORS fetch
-async function itunesFetch(params, signal) {
-  return await fetchJSON(`https://itunes.apple.com/search?${params}`, signal);
-}
-
-function mapItunesResults(data, fallbackInfo, isMovie) {
-  return (data.results || []).map(item => ({
-    title: isMovie ? (item.trackName || item.collectionName) : (item.artistName || item.collectionName),
-    year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
-    info: item.primaryGenreName || fallbackInfo,
-    poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
-  })).filter(r => r.title);
-}
-
-// 1. Anime Search (AniList -> Kitsu -> Jikan -> iTunes)
+// 1. Anime Search (AniList -> Kitsu -> Jikan)
 async function searchAnime(query, signal) {
   const q = encodeURIComponent(query);
 
@@ -320,69 +306,64 @@ async function searchAnime(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  try {
-    const data = await fetchJSON(
-      `https://api.jikan.moe/v4/anime?q=${q}&limit=6&sfw=true`,
-      signal
-    );
-    const list = data?.data || [];
-    if (list.length > 0) {
-      return list.map(item => ({
-        title: item.title_english || item.title,
-        year: item.year || item.aired?.prop?.from?.year || "",
-        info: item.episodes ? `${item.episodes} eps` : item.type || "Anime",
-        poster: sanitizeImageUrl(
-          item.images?.jpg?.image_url ||
-          item.images?.webp?.image_url ||
-          item.images?.jpg?.small_image_url
-        )
-      }));
-    }
-  } catch (err) {
-    if (signal.aborted) throw err;
-  }
-
-  const data = await itunesFetch(`term=${q}&country=US&media=tvShow&entity=tvSeason&limit=6`, signal);
-  return mapItunesResults(data, "Anime", false);
+  const data = await fetchJSON(
+    `https://api.jikan.moe/v4/anime?q=${q}&limit=6&sfw=true`,
+    signal
+  );
+  const list = data?.data || [];
+  return list.map(item => ({
+    title: item.title_english || item.title,
+    year: item.year || item.aired?.prop?.from?.year || "",
+    info: item.episodes ? `${item.episodes} eps` : item.type || "Anime",
+    poster: sanitizeImageUrl(
+      item.images?.jpg?.image_url ||
+      item.images?.webp?.image_url ||
+      item.images?.jpg?.small_image_url
+    )
+  }));
 }
 
-// 2. Movie Search (YTS CORS API -> iTunes CORS Fetch -> Wikidata Global Fallback)
+// 2. Movie Search (Wikipedia MediaWiki CORS API -> Wikidata Fallback)
 async function searchMovies(query, signal) {
-  const q = encodeURIComponent(query.trim());
+  const cleanQ = query.trim();
 
-  // Source 1: YTS Public Movie API (full CORS support, posters & years)
+  // Source 1: Wikipedia Search + PageImages API (full CORS via origin=*, works globally on any network)
   try {
-    const data = await fetchJSON(
-      `https://yts.mx/api/v2/list_movies.json?query_term=${q}&limit=6&sort_by=download_count`,
-      signal
-    );
-    const movies = data?.data?.movies || [];
-    if (movies.length > 0) {
-      return movies.map(m => ({
-        title: m.title_english || m.title,
-        year: m.year ? String(m.year) : "",
-        info: Array.isArray(m.genres) && m.genres.length > 0 ? m.genres.slice(0, 2).join(", ") : "Movie",
-        poster: sanitizeImageUrl(m.medium_cover_image || m.small_cover_image)
-      }));
+    const wikiApi = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanQ + " film")}&gsrlimit=8&prop=pageimages|description&piprop=thumbnail&pithumbsize=300&format=json&origin=*`;
+    const data = await fetchJSON(wikiApi, signal);
+    const pages = Object.values(data?.query?.pages || {})
+      .sort((a, b) => (a.index || 99) - (b.index || 99));
+
+    const moviePages = pages.filter(p => {
+      const desc = (p.description || "").toLowerCase();
+      const title = (p.title || "").toLowerCase();
+      if (/soundtrack|character|video game|novel|list of|discography/.test(desc)) return false;
+      return /film|movie/.test(desc) || /\(\d{4}\s+film\)/.test(title);
+    });
+
+    if (moviePages.length > 0) {
+      return moviePages.slice(0, 6).map(p => {
+        const desc = p.description || "Movie";
+        const yearMatch = (p.title + " " + desc).match(/\b(19|20)\d{2}\b/);
+        const cleanTitle = p.title.replace(/\s*\((?:\d{4}\s+)?film\)$/i, "").trim();
+        return {
+          title: cleanTitle,
+          year: yearMatch ? yearMatch[0] : "",
+          info: desc,
+          poster: sanitizeImageUrl(p.thumbnail?.source || "")
+        };
+      });
     }
   } catch (err) {
     if (signal.aborted) throw err;
   }
 
-  // Source 2: iTunes US Movie Store via standard fetch()
-  try {
-    const data = await itunesFetch(`term=${q}&country=US&media=movie&entity=movie&limit=6`, signal);
-    const mapped = mapItunesResults(data, "Movie", true);
-    if (mapped.length > 0) return mapped;
-  } catch (err) {
-    if (signal.aborted) throw err;
-  }
-
-  // Source 3: Wikidata Search API (supports CORS via origin=*, covers Bollywood & global films)
-  const wikiUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${q}&language=en&format=json&origin=*&limit=8`;
+  // Source 2: Wikidata Global Fallback
+  const wikiUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(cleanQ)}&language=en&format=json&origin=*&limit=8`;
   const wikiData = await fetchJSON(wikiUrl, signal);
   const filmHits = (wikiData?.search || []).filter(item =>
-    /film|movie/i.test(item.description || "")
+    /film|movie/i.test(item.description || "") &&
+    !/character|series|soundtrack|game/.test((item.description || "").toLowerCase())
   );
 
   return filmHits.slice(0, 6).map(item => {
@@ -396,51 +377,36 @@ async function searchMovies(query, signal) {
   });
 }
 
-// 3. Series & K-Drama Search (TVMaze filtered by Korean vs non-Korean -> iTunes TV fallback)
+// 3. Series & K-Drama Search (TVMaze filtered by Korean vs non-Korean)
 async function searchShows(query, category, signal) {
   const q = encodeURIComponent(query);
   const isKDrama = category === "K-Drama";
 
-  try {
-    const data = await fetchJSON(`https://api.tvmaze.com/search/shows?q=${q}`, signal);
-    if (Array.isArray(data) && data.length > 0) {
-      const isKoreanShow = (show) => {
-        const lang = (show.language || "").toLowerCase();
-        const country = (
-          show.network?.country?.code ||
-          show.webChannel?.country?.code ||
-          ""
-        ).toUpperCase();
-        return lang === "korean" || country === "KR";
-      };
+  const data = await fetchJSON(`https://api.tvmaze.com/search/shows?q=${q}`, signal);
+  if (!Array.isArray(data) || data.length === 0) return [];
 
-      const filtered = data.filter(entry =>
-        isKDrama ? isKoreanShow(entry.show) : !isKoreanShow(entry.show)
-      );
+  const isKoreanShow = (show) => {
+    const lang = (show.language || "").toLowerCase();
+    const country = (
+      show.network?.country?.code ||
+      show.webChannel?.country?.code ||
+      ""
+    ).toUpperCase();
+    return lang === "korean" || country === "KR";
+  };
 
-      if (filtered.length > 0) {
-        return filtered.slice(0, 6).map(entry => ({
-          title: entry.show.name,
-          year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
-          info: [entry.show.language, entry.show.network?.name || entry.show.webChannel?.name]
-            .filter(Boolean)
-            .join(" • ") || category,
-          poster: sanitizeImageUrl(entry.show.image?.medium || entry.show.image?.original)
-        }));
-      }
-    }
-  } catch (err) {
-    if (signal.aborted) throw err;
-  }
+  const filtered = data.filter(entry =>
+    isKDrama ? isKoreanShow(entry.show) : !isKoreanShow(entry.show)
+  );
 
-  const fallbackTerm = isKDrama ? `${query} korean` : query;
-  const data = await itunesFetch(`term=${encodeURIComponent(fallbackTerm)}&country=US&media=tvShow&entity=tvSeason&limit=8`, signal);
-  const mapped = mapItunesResults(data, category, false);
-
-  if (!isKDrama) {
-    return mapped.filter(item => !/korean|k-drama/i.test(item.info)).slice(0, 6);
-  }
-  return mapped.slice(0, 6);
+  return filtered.slice(0, 6).map(entry => ({
+    title: entry.show.name,
+    year: entry.show.premiered ? entry.show.premiered.slice(0, 4) : "",
+    info: [entry.show.language, entry.show.network?.name || entry.show.webChannel?.name]
+      .filter(Boolean)
+      .join(" • ") || category,
+    poster: sanitizeImageUrl(entry.show.image?.medium || entry.show.image?.original)
+  }));
 }
 
 // Live Search Suggestions
@@ -635,7 +601,6 @@ form.addEventListener("submit", async (e) => {
         targetIndex = existingIndex;
       }
     } else {
-      // Related franchise/sequel found (e.g. "Kuroko's Basketball 3" -> "Kuroko's Basketball" or "Naruto" -> "Naruto: Shippuden")
       const action = await showChoiceModal(
         "Related Title Found",
         `You already have "${existingItem.title}" (${existingSummary}).\nHow do you want to save "${finalTitle}"?`,
