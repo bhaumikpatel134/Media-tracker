@@ -127,7 +127,7 @@ function parseTitleAndSeason(rawTitle) {
   return { cleanTitle: original, season: null, seasonLabel: "" };
 }
 
-// Strips season tags AND trailing sequel numbers ("2", "3", "II", "III", "Part 2")
+// Strips season tags AND trailing sequel numbers/words ("2", "3", "II", "III", "Part 2", "Part Two")
 function normalizeForCompare(rawTitle) {
   const { cleanTitle } = parseTitleAndSeason(rawTitle);
   let normalized = cleanTitle
@@ -138,7 +138,7 @@ function normalizeForCompare(rawTitle) {
     .trim();
 
   normalized = normalized
-    .replace(/\s+(?:part|cour|vol|volume)\s*(?:\d{1,2}|i{1,3}|iv|v|vi{0,3})$/i, "")
+    .replace(/\s+(?:part|pt|cour|vol|volume|chapter|ch|book)\s*(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|i{1,3}|iv|v|vi{0,3}|ix|x)$/i, "")
     .replace(/\s+(?:ii|iii|iv|v|vi|vii|viii)$/i, "")
     .replace(/\s+(?:[1-9]|1\d|20)$/, "")
     .trim();
