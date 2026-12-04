@@ -45,19 +45,20 @@
             </select>
           </div>
 
-          <div class="form-group span-2 autocomplete-wrapper">
-            <label for="title">Title (type to see suggestions)</label>
-            <input
-              type="text"
-              id="title"
-              name="title"
-              placeholder="Start typing title..."
-              aria-autocomplete="list"
-              aria-controls="suggestionsBox"
-              required
-            />
-            <div id="suggestionsBox" class="suggestions-box hidden" role="listbox"></div>
-          </div>
+          <!-- Title field -->
+<div class="form-group span-2 autocomplete-wrapper">
+  <label for="title">Title</label>
+  <input
+    type="text"
+    id="title"
+    name="title"
+    placeholder="Start typing title..."
+    aria-autocomplete="list"
+    aria-controls="suggestionsBox"
+    required
+  />
+  <div id="suggestionsBox" class="suggestions-box hidden" role="listbox"></div>
+</div>
 
           <div class="form-group">
             <label for="status">Status</label>
@@ -117,11 +118,11 @@
             <input type="number" id="rewatchCount" name="rewatchCount" min="0" value="0" />
           </div>
 
-          <div class="form-group span-2">
-            <label for="notes">Platform / Notes</label>
-            <input type="text" id="notes" name="notes" placeholder="e.g. Netflix, Crunchyroll" />
-          </div>
-        </div>
+          <!-- Platform / Notes field -->
+<div class="form-group full-width">
+  <label for="notes">Platform / Notes</label>
+  <input type="text" id="notes" name="notes" placeholder="e.g. Netflix, Crunchyroll" />
+</div>
 
         <div id="selectedPosterPreview" class="poster-preview hidden">
           <img id="previewImg" alt="Poster preview" referrerpolicy="no-referrer" />
