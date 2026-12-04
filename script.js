@@ -711,7 +711,9 @@ form.addEventListener("submit", async (e) => {
 });
 
 function resetForm() {
+  const currentCategory = categorySelect.value;
   form.reset();
+  categorySelect.value = currentCategory;
   editIdInput.value = "";
   setPosterPreview("");
   setSeasonLabelState("");
