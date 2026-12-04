@@ -562,13 +562,91 @@ timestampInput.addEventListener("blur", (e) => {
   if (e.target.value.trim()) e.target.value = normalizeTimestamp(e.target.value);
 });
 
-function saveData() {
+function persistStorage() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(mediaItems));
   } catch {
     alert("Storage limit reached! Export a JSON backup and remove older entries.");
   }
+}
+
+function saveData() {
+  persistStorage();
   renderList();
+}
+
+function buildProgressHTML(item) {
+  const isMovie = item.category === "Movie";
+  const isAnime = item.category === "Anime";
+  const isCompleted = item.status === "Completed";
+  const hasNamedSeason = !isMovie && !isAnime && Boolean(item.seasonLabel);
+
+  if (isCompleted) {
+    return `<span class="completed-banner">✓ Finished</span>`;
+  }
+  if (isMovie) {
+    const partText = item.part ? `Part ${item.part}` : "Full Movie";
+    return `
+      <span>${partText}</span>
+      <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+    `;
+  }
+  if (isAnime) {
+    return `
+      <span>Ep ${String(item.episode || 1).padStart(2, "0")}</span>
+      <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+    `;
+  }
+  const seasonEp = hasNamedSeason
+    ? `${escapeHTML(item.seasonLabel)} • E${String(item.episode || 1).padStart(2, "0")}`
+    : `S${String(item.season || 1).padStart(2, "0")} • E${String(item.episode || 1).padStart(2, "0")}`;
+  return `
+    <span>${seasonEp}</span>
+    <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
+  `;
+}
+
+function updateCardInPlace(item) {
+  const card = mediaList.querySelector(`.media-card[data-id="${item.id}"]`);
+  if (!card) {
+    renderList();
+    return;
+  }
+
+  // If a status filter is active and this card no longer matches, re-render list
+  const selectedStatus = statusFilter.value;
+  if (selectedStatus !== "All" && item.status !== selectedStatus) {
+    renderList();
+    return;
+  }
+
+  const isMovie = item.category === "Movie";
+  const isCompleted = item.status === "Completed";
+  const statusSlug = String(item.status || "Watching").toLowerCase().replace(/\s+/g, "-");
+
+  const statusSelectEl = card.querySelector(".status-select-badge");
+  if (statusSelectEl) {
+    statusSelectEl.value = item.status;
+    statusSelectEl.className = `status-select-badge badge-${statusSlug}`;
+  }
+
+  const progressBox = card.querySelector(".progress-box");
+  if (progressBox) {
+    progressBox.innerHTML = buildProgressHTML(item);
+  }
+
+  const actionsBox = card.querySelector(".card-actions");
+  const epBtn = actionsBox?.querySelector(".btn-ep");
+  if (!isMovie && !isCompleted && !epBtn && actionsBox) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-sm btn-ep";
+    btn.textContent = "+1 Ep";
+    btn.setAttribute("onclick", `nextEpisode(${item.id})`);
+    actionsBox.prepend(btn);
+  } else if ((isMovie || isCompleted) && epBtn) {
+    epBtn.remove();
+  }
 }
 
 function formatItemProgressSummary(item) {
@@ -754,7 +832,8 @@ window.nextEpisode = function(id) {
   item.timestamp = "00:00:00";
   if (item.status === "Plan to Watch") item.status = "Watching";
   item.updatedAt = Date.now();
-  saveData();
+  persistStorage();
+  updateCardInPlace(item);
 };
 
 window.changeStatus = function(id, newStatus) {
@@ -763,7 +842,8 @@ window.changeStatus = function(id, newStatus) {
   item.status = newStatus;
   if (newStatus === "Completed") item.timestamp = "00:00:00";
   item.updatedAt = Date.now();
-  saveData();
+  persistStorage();
+  updateCardInPlace(item);
 };
 
 window.editItem = function(id) {
@@ -853,33 +933,8 @@ function renderList() {
 
   mediaList.innerHTML = filtered.map(item => {
     const isMovie = item.category === "Movie";
-    const isAnime = item.category === "Anime";
     const isCompleted = item.status === "Completed";
-    const hasNamedSeason = !isMovie && !isAnime && Boolean(item.seasonLabel);
-
-    let progressHTML = "";
-    if (isCompleted) {
-      progressHTML = `<span class="completed-banner">✓ Finished</span>`;
-    } else if (isMovie) {
-      const partText = item.part ? `Part ${item.part}` : "Full Movie";
-      progressHTML = `
-        <span>${partText}</span>
-        <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
-      `;
-    } else if (isAnime) {
-      progressHTML = `
-        <span>Ep ${String(item.episode || 1).padStart(2, "0")}</span>
-        <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
-      `;
-    } else {
-      const seasonEp = hasNamedSeason
-        ? `${escapeHTML(item.seasonLabel)} • E${String(item.episode || 1).padStart(2, "0")}`
-        : `S${String(item.season || 1).padStart(2, "0")} • E${String(item.episode || 1).padStart(2, "0")}`;
-      progressHTML = `
-        <span>${seasonEp}</span>
-        <span class="timestamp-tag">⏱ ${escapeHTML(item.timestamp || "00:00:00")}</span>
-      `;
-    }
+    const progressHTML = buildProgressHTML(item);
 
     const safePoster = sanitizeImageUrl(item.poster);
     const posterHTML = safePoster
@@ -892,7 +947,7 @@ function renderList() {
     ).join("");
 
     return `
-      <div class="media-card">
+      <div class="media-card" data-id="${item.id}">
         <div class="card-top">
           ${posterHTML}
           <div class="card-details">
