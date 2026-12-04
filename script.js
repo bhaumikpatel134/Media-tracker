@@ -606,24 +606,27 @@ form.addEventListener("submit", async (e) => {
     }
   }
 
-// Exact or franchise/sequel match check
+  // Exact or franchise/sequel match check
   const incomingKey = normalizeForCompare(finalTitle);
   const incomingRawLower = finalTitle.toLowerCase().trim();
 
   const relatedCandidates = mediaItems
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) =>
-      item.id !== editId &&
-      item.category === cat &&
-      isRelatedTitle(normalizeForCompare(item.title), incomingKey)
-    )
+    .filter(({ item }) => {
+      if (item.id === editId || item.category !== cat) return false;
+      // When editing an existing entry, only warn if renamed to an exact duplicate of another item
+      if (editId) {
+        return item.title.toLowerCase().trim() === incomingRawLower;
+      }
+      return isRelatedTitle(normalizeForCompare(item.title), incomingKey);
+    })
     .sort((a, b) => {
-      // 1. Exact title match first (e.g., saving "Dune" when "Dune" already exists)
+      // 1. Exact title match first
       const aExact = a.item.title.toLowerCase().trim() === incomingRawLower ? 0 : 1;
       const bExact = b.item.title.toLowerCase().trim() === incomingRawLower ? 0 : 1;
       if (aExact !== bExact) return aExact - bExact;
 
-      // 2. Active (non-Completed) entries before Completed ones (e.g., "Dune: Part Two" Watching before "Dune" Completed)
+      // 2. Active (non-Completed) entries before Completed ones
       const aDone = a.item.status === "Completed" ? 1 : 0;
       const bDone = b.item.status === "Completed" ? 1 : 0;
       if (aDone !== bDone) return aDone - bDone;
