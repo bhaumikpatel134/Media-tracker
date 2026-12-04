@@ -55,7 +55,7 @@ const FRANCHISE_GROUPS = [
   ["avatar the last airbender", "the legend of korra"]
 ];
 
-// Custom mobile-friendly modal helper (replaces ugly native prompt/confirm)
+// Custom mobile-friendly modal helper
 function showChoiceModal(title, message, buttons) {
   return new Promise((resolve) => {
     modalTitle.textContent = title;
@@ -97,7 +97,7 @@ function sanitizeImageUrl(url) {
   }
 }
 
-// Used for Series & K-Drama only (Anime keeps its full title like "My Hero Academia Final Season")
+// Used for Series & K-Drama only
 function parseTitleAndSeason(rawTitle) {
   const original = String(rawTitle || "").trim();
 
@@ -127,13 +127,24 @@ function parseTitleAndSeason(rawTitle) {
   return { cleanTitle: original, season: null, seasonLabel: "" };
 }
 
+// Strips season tags AND trailing sequel numbers ("2", "3", "II", "III", "Part 2") so "Kuroko's Basketball 2" matches "Kuroko's Basketball 3"
 function normalizeForCompare(rawTitle) {
   const { cleanTitle } = parseTitleAndSeason(rawTitle);
-  return cleanTitle
+  let normalized = cleanTitle
     .toLowerCase()
+    .replace(/['’]/g, "")
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+  // Strip trailing sequel indicators like "part 2", "cour 2", roman numerals ("ii"-"viii"), or numbers 1-20 (keeps 4-digit years like "2049")
+  normalized = normalized
+    .replace(/\s+(?:part|cour|vol|volume)\s*(?:\d{1,2}|i{1,3}|iv|v|vi{0,3})$/i, "")
+    .replace(/\s+(?:ii|iii|iv|v|vi|vii|viii)$/i, "")
+    .replace(/\s+(?:[1-9]|1\d|20)$/, "")
+    .trim();
+
+  return normalized;
 }
 
 function getFranchiseRoots(normalizedTitle) {
@@ -251,7 +262,7 @@ async function fetchJSON(url, signal, options = {}, ms = 7000) {
   }
 }
 
-// iTunes Search via JSONP
+// iTunes Search via JSONP (with country fallback)
 function itunesSearch(params, ms = 7000) {
   return new Promise((resolve, reject) => {
     const callbackName = "itunes_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
@@ -284,7 +295,7 @@ function itunesSearch(params, ms = 7000) {
 
 function mapItunesResults(data, fallbackInfo, isMovie) {
   return (data.results || []).map(item => ({
-    title: isMovie ? item.trackName : (item.artistName || item.collectionName),
+    title: isMovie ? (item.trackName || item.collectionName) : (item.artistName || item.collectionName),
     year: item.releaseDate ? item.releaseDate.slice(0, 4) : "",
     info: item.primaryGenreName || fallbackInfo,
     poster: sanitizeImageUrl(item.artworkUrl100 ? item.artworkUrl100.replace("100x100bb", "300x450bb") : "")
@@ -362,10 +373,50 @@ async function searchAnime(query, signal) {
   return mapItunesResults(data, "Anime", false);
 }
 
-// 2. Movie Search (iTunes)
+// 2. Movie Search (IMDb Suggestion API -> iTunes IN/US fallback)
 async function searchMovies(query, signal) {
-  const data = await itunesSearch(`term=${encodeURIComponent(query)}&media=movie&entity=movie&limit=6`);
-  return mapItunesResults(data, "Movie", true);
+  const cleanQ = query.trim().toLowerCase();
+  const firstChar = cleanQ.replace(/[^a-z0-9]/g, "")[0] || "a";
+
+  // Primary: IMDb Public Suggestion Endpoint (fast, works in all regions including India, includes posters)
+  try {
+    const imdbUrl = `https://v3.sg.media-imdb.com/suggestion/${firstChar}/${encodeURIComponent(cleanQ)}.json`;
+    const data = await fetchJSON(imdbUrl, signal);
+    const list = (data?.d || []).filter(item =>
+      item.l && (item.qid === "movie" || item.qid === "tvMovie" || item.q === "feature")
+    );
+
+    if (list.length > 0) {
+      return list.slice(0, 6).map(item => {
+        // Resize IMDb poster thumbnail for crisp display
+        const rawPoster = item.i?.imageUrl || "";
+        const sizedPoster = rawPoster
+          ? rawPoster.replace(/\._V1_.*\.jpg$/i, "._V1_UX300_.jpg")
+          : "";
+        return {
+          title: item.l,
+          year: item.y ? String(item.y) : "",
+          info: item.s ? item.s.split(",").slice(0, 2).join(", ") : "Movie",
+          poster: sanitizeImageUrl(sizedPoster)
+        };
+      });
+    }
+  } catch (err) {
+    if (signal.aborted) throw err;
+  }
+
+  // Fallback 1: iTunes India storefront
+  try {
+    const dataIN = await itunesSearch(`term=${encodeURIComponent(query)}&country=IN&media=movie&limit=6`);
+    const mappedIN = mapItunesResults(dataIN, "Movie", true);
+    if (mappedIN.length > 0) return mappedIN;
+  } catch (err) {
+    if (signal.aborted) throw err;
+  }
+
+  // Fallback 2: iTunes US storefront
+  const dataUS = await itunesSearch(`term=${encodeURIComponent(query)}&country=US&media=movie&limit=6`);
+  return mapItunesResults(dataUS, "Movie", true);
 }
 
 // 3. Series & K-Drama Search (TVMaze filtered by Korean vs non-Korean -> iTunes TV fallback)
@@ -406,7 +457,7 @@ async function searchShows(query, category, signal) {
   }
 
   const fallbackTerm = isKDrama ? `${query} korean` : query;
-  const data = await itunesSearch(`term=${encodeURIComponent(fallbackTerm)}&media=tvShow&entity=tvSeason&limit=8`);
+  const data = await itunesSearch(`term=${encodeURIComponent(fallbackTerm)}&country=US&media=tvShow&entity=tvSeason&limit=8`);
   const mapped = mapItunesResults(data, category, false);
 
   if (!isKDrama) {
@@ -471,7 +522,6 @@ async function fetchSuggestions(query) {
         const chosen = results[Number(el.dataset.idx)];
         const cat = categorySelect.value;
 
-        // Only parse season numbers for Series & K-Drama; Anime keeps its full title
         if (cat === "Series" || cat === "K-Drama") {
           const parsed = parseTitleAndSeason(chosen.title);
           titleInput.value = parsed.cleanTitle;
@@ -558,20 +608,34 @@ form.addEventListener("submit", async (e) => {
     }
   }
 
-  // Exact or franchise/sequel match check
+  // Exact or franchise/sequel match check (prefer exact match or non-completed season first)
   const incomingKey = normalizeForCompare(finalTitle);
-  const existingIndex = mediaItems.findIndex(item =>
-    item.id !== editId &&
-    item.category === cat &&
-    isRelatedTitle(normalizeForCompare(item.title), incomingKey)
-  );
+  const incomingRawLower = finalTitle.toLowerCase().trim();
+
+  const relatedCandidates = mediaItems
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) =>
+      item.id !== editId &&
+      item.category === cat &&
+      isRelatedTitle(normalizeForCompare(item.title), incomingKey)
+    )
+    .sort((a, b) => {
+      const aExact = a.item.title.toLowerCase().trim() === incomingRawLower ? 0 : 1;
+      const bExact = b.item.title.toLowerCase().trim() === incomingRawLower ? 0 : 1;
+      if (aExact !== bExact) return aExact - bExact;
+      const aDone = a.item.status === "Completed" ? 1 : 0;
+      const bDone = b.item.status === "Completed" ? 1 : 0;
+      return aDone - bDone;
+    });
+
+  const existingIndex = relatedCandidates.length > 0 ? relatedCandidates[0].index : -1;
 
   let targetIndex = editId ? mediaItems.findIndex(item => item.id === editId) : -1;
   let entryId = editId || Date.now();
 
   if (existingIndex !== -1) {
     const existingItem = mediaItems[existingIndex];
-    const isExactMatch = normalizeForCompare(existingItem.title) === incomingKey;
+    const isExactMatch = existingItem.title.toLowerCase().trim() === incomingRawLower;
     const existingSummary = `${formatItemProgressSummary(existingItem)} • ${existingItem.status}`;
 
     if (isExactMatch) {
@@ -594,7 +658,7 @@ form.addEventListener("submit", async (e) => {
         targetIndex = existingIndex;
       }
     } else {
-      // Related franchise/sequel found (e.g. "Naruto" exists -> adding "Naruto: Shippuden" or "Boruto")
+      // Related franchise/sequel found (e.g. "Kuroko's Basketball 2" -> "Kuroko's Basketball 3" or "Naruto" -> "Naruto: Shippuden")
       const action = await showChoiceModal(
         "Related Title Found",
         `You already have "${existingItem.title}" (${existingSummary}).\nHow do you want to save "${finalTitle}"?`,
@@ -610,7 +674,7 @@ form.addEventListener("submit", async (e) => {
       if (action === "complete_and_add") {
         existingItem.status = "Completed";
         existingItem.timestamp = "00:00:00";
-        existingItem.updatedAt = Date.now() - 1; // Keep new entry right above it
+        existingItem.updatedAt = Date.now() - 1;
       } else if (action === "overwrite") {
         entryId = existingItem.id;
         if (targetIndex !== -1 && targetIndex !== existingIndex) {
