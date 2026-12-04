@@ -127,7 +127,7 @@ function parseTitleAndSeason(rawTitle) {
   return { cleanTitle: original, season: null, seasonLabel: "" };
 }
 
-// Strips season tags AND trailing sequel numbers ("2", "3", "II", "III", "Part 2") so "Kuroko's Basketball 2" matches "Kuroko's Basketball 3"
+// Strips season tags AND trailing sequel numbers ("2", "3", "II", "III", "Part 2")
 function normalizeForCompare(rawTitle) {
   const { cleanTitle } = parseTitleAndSeason(rawTitle);
   let normalized = cleanTitle
@@ -137,7 +137,6 @@ function normalizeForCompare(rawTitle) {
     .replace(/\s+/g, " ")
     .trim();
 
-  // Strip trailing sequel indicators like "part 2", "cour 2", roman numerals ("ii"-"viii"), or numbers 1-20 (keeps 4-digit years like "2049")
   normalized = normalized
     .replace(/\s+(?:part|cour|vol|volume)\s*(?:\d{1,2}|i{1,3}|iv|v|vi{0,3})$/i, "")
     .replace(/\s+(?:ii|iii|iv|v|vi|vii|viii)$/i, "")
@@ -262,35 +261,9 @@ async function fetchJSON(url, signal, options = {}, ms = 7000) {
   }
 }
 
-// iTunes Search via JSONP (with country fallback)
-function itunesSearch(params, ms = 7000) {
-  return new Promise((resolve, reject) => {
-    const callbackName = "itunes_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
-    const script = document.createElement("script");
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error("request timed out"));
-    }, ms);
-
-    function cleanup() {
-      clearTimeout(timer);
-      delete window[callbackName];
-      if (script.parentNode) script.parentNode.removeChild(script);
-    }
-
-    window[callbackName] = (data) => {
-      cleanup();
-      resolve(data);
-    };
-
-    script.onerror = () => {
-      cleanup();
-      reject(new Error("could not reach iTunes"));
-    };
-
-    script.src = `https://itunes.apple.com/search?${params}&callback=${callbackName}`;
-    document.body.appendChild(script);
-  });
+// iTunes Search via standard CORS fetch
+async function itunesFetch(params, signal) {
+  return await fetchJSON(`https://itunes.apple.com/search?${params}`, signal);
 }
 
 function mapItunesResults(data, fallbackInfo, isMovie) {
@@ -369,54 +342,58 @@ async function searchAnime(query, signal) {
     if (signal.aborted) throw err;
   }
 
-  const data = await itunesSearch(`term=${q}&media=tvShow&entity=tvSeason&limit=6`);
+  const data = await itunesFetch(`term=${q}&country=US&media=tvShow&entity=tvSeason&limit=6`, signal);
   return mapItunesResults(data, "Anime", false);
 }
 
-// 2. Movie Search (IMDb Suggestion API -> iTunes IN/US fallback)
+// 2. Movie Search (YTS CORS API -> iTunes CORS Fetch -> Wikidata Global Fallback)
 async function searchMovies(query, signal) {
-  const cleanQ = query.trim().toLowerCase();
-  const firstChar = cleanQ.replace(/[^a-z0-9]/g, "")[0] || "a";
+  const q = encodeURIComponent(query.trim());
 
-  // Primary: IMDb Public Suggestion Endpoint (fast, works in all regions including India, includes posters)
+  // Source 1: YTS Public Movie API (full CORS support, posters & years)
   try {
-    const imdbUrl = `https://v3.sg.media-imdb.com/suggestion/${firstChar}/${encodeURIComponent(cleanQ)}.json`;
-    const data = await fetchJSON(imdbUrl, signal);
-    const list = (data?.d || []).filter(item =>
-      item.l && (item.qid === "movie" || item.qid === "tvMovie" || item.q === "feature")
+    const data = await fetchJSON(
+      `https://yts.mx/api/v2/list_movies.json?query_term=${q}&limit=6&sort_by=download_count`,
+      signal
     );
-
-    if (list.length > 0) {
-      return list.slice(0, 6).map(item => {
-        // Resize IMDb poster thumbnail for crisp display
-        const rawPoster = item.i?.imageUrl || "";
-        const sizedPoster = rawPoster
-          ? rawPoster.replace(/\._V1_.*\.jpg$/i, "._V1_UX300_.jpg")
-          : "";
-        return {
-          title: item.l,
-          year: item.y ? String(item.y) : "",
-          info: item.s ? item.s.split(",").slice(0, 2).join(", ") : "Movie",
-          poster: sanitizeImageUrl(sizedPoster)
-        };
-      });
+    const movies = data?.data?.movies || [];
+    if (movies.length > 0) {
+      return movies.map(m => ({
+        title: m.title_english || m.title,
+        year: m.year ? String(m.year) : "",
+        info: Array.isArray(m.genres) && m.genres.length > 0 ? m.genres.slice(0, 2).join(", ") : "Movie",
+        poster: sanitizeImageUrl(m.medium_cover_image || m.small_cover_image)
+      }));
     }
   } catch (err) {
     if (signal.aborted) throw err;
   }
 
-  // Fallback 1: iTunes India storefront
+  // Source 2: iTunes US Movie Store via standard fetch()
   try {
-    const dataIN = await itunesSearch(`term=${encodeURIComponent(query)}&country=IN&media=movie&limit=6`);
-    const mappedIN = mapItunesResults(dataIN, "Movie", true);
-    if (mappedIN.length > 0) return mappedIN;
+    const data = await itunesFetch(`term=${q}&country=US&media=movie&entity=movie&limit=6`, signal);
+    const mapped = mapItunesResults(data, "Movie", true);
+    if (mapped.length > 0) return mapped;
   } catch (err) {
     if (signal.aborted) throw err;
   }
 
-  // Fallback 2: iTunes US storefront
-  const dataUS = await itunesSearch(`term=${encodeURIComponent(query)}&country=US&media=movie&limit=6`);
-  return mapItunesResults(dataUS, "Movie", true);
+  // Source 3: Wikidata Search API (supports CORS via origin=*, covers Bollywood & global films)
+  const wikiUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${q}&language=en&format=json&origin=*&limit=8`;
+  const wikiData = await fetchJSON(wikiUrl, signal);
+  const filmHits = (wikiData?.search || []).filter(item =>
+    /film|movie/i.test(item.description || "")
+  );
+
+  return filmHits.slice(0, 6).map(item => {
+    const yearMatch = (item.description || "").match(/\b(19|20)\d{2}\b/);
+    return {
+      title: item.label,
+      year: yearMatch ? yearMatch[0] : "",
+      info: item.description || "Movie",
+      poster: ""
+    };
+  });
 }
 
 // 3. Series & K-Drama Search (TVMaze filtered by Korean vs non-Korean -> iTunes TV fallback)
@@ -457,7 +434,7 @@ async function searchShows(query, category, signal) {
   }
 
   const fallbackTerm = isKDrama ? `${query} korean` : query;
-  const data = await itunesSearch(`term=${encodeURIComponent(fallbackTerm)}&country=US&media=tvShow&entity=tvSeason&limit=8`);
+  const data = await itunesFetch(`term=${encodeURIComponent(fallbackTerm)}&country=US&media=tvShow&entity=tvSeason&limit=8`, signal);
   const mapped = mapItunesResults(data, category, false);
 
   if (!isKDrama) {
@@ -658,12 +635,13 @@ form.addEventListener("submit", async (e) => {
         targetIndex = existingIndex;
       }
     } else {
-      // Related franchise/sequel found (e.g. "Kuroko's Basketball 2" -> "Kuroko's Basketball 3" or "Naruto" -> "Naruto: Shippuden")
+      // Related franchise/sequel found (e.g. "Kuroko's Basketball 3" -> "Kuroko's Basketball" or "Naruto" -> "Naruto: Shippuden")
       const action = await showChoiceModal(
         "Related Title Found",
         `You already have "${existingItem.title}" (${existingSummary}).\nHow do you want to save "${finalTitle}"?`,
         [
           { label: `Mark "${existingItem.title}" Completed & Add New`, value: "complete_and_add", className: "btn-success" },
+          { label: "Add as Separate Entry (Keep Both)", value: "keep_both", className: "btn-secondary" },
           { label: `Overwrite "${existingItem.title}"`, value: "overwrite", className: "btn-primary" },
           { label: "Cancel", value: "cancel", className: "btn-secondary" }
         ]
