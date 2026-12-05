@@ -45,7 +45,6 @@ try {
 // 2. STATE & CONSTANTS
 // ==========================================
 const LOCAL_STORAGE_KEY = "personal_media_tracker_v1";
-const CLOUD_CACHE_PREFIX = "personal_media_tracker_cloud_";
 const INTERNAL_EMAIL_DOMAIN = "mediatracker.local";
 
 const VIDEO_STATUSES = ["Watching", "Plan to Watch", "Completed", "On Hold", "Dropped"];
@@ -65,8 +64,6 @@ let activeCategory = "Anime";
 let currentUser = null;
 let currentUsername = "";
 let isCreateAccountMode = false;
-let isSigningUp = false;
-let pendingSignupGuestItems = null;
 
 // Autocomplete state
 let debounceTimer = null;
@@ -305,13 +302,9 @@ timestampInput.addEventListener("blur", (e) => {
 // ==========================================
 // 6. STORAGE & CLOUD SYNC (LOCAL + FIRESTORE)
 // ==========================================
-function getCloudCacheKey(uid) {
-  return `${CLOUD_CACHE_PREFIX}${uid}`;
-}
-
-function loadEntriesFromKey(storageKey) {
+function loadLocalEntries() {
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -319,131 +312,16 @@ function loadEntriesFromKey(storageKey) {
   }
 }
 
-function saveEntriesToKey(storageKey, list) {
+function saveLocalEntries(list) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(list));
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list));
   } catch (err) {
     console.warn("Local storage save error:", err);
   }
 }
 
-function loadLocalEntries() {
-  return loadEntriesFromKey(LOCAL_STORAGE_KEY);
-}
-
-function saveLocalEntries(list) {
-  saveEntriesToKey(LOCAL_STORAGE_KEY, list);
-}
-
-function loadCloudCache(uid) {
-  return uid ? loadEntriesFromKey(getCloudCacheKey(uid)) : [];
-}
-
-function saveCloudCache(uid, list) {
-  if (uid) saveEntriesToKey(getCloudCacheKey(uid), list);
-}
-
-function getEntryMergeKey(item) {
-  return `${item.category}::${normalizeTitle(item.title)}`;
-}
-
-function entriesHaveProgressDiff(existing, incoming) {
-  const existingEp = Number(existing.episode ?? 1);
-  const incomingEp = Number(incoming.episode ?? 1);
-  const existingSeason = Number(existing.season || 1);
-  const incomingSeason = Number(incoming.season || 1);
-  const existingStatus = normalizeStatusForCategory(existing.status, existing.category);
-  const incomingStatus = normalizeStatusForCategory(incoming.status, incoming.category);
-  const existingTs =
-    existing.category === "Comic"
-      ? ""
-      : normalizeTimestamp(existing.timestamp || "");
-  const incomingTs =
-    incoming.category === "Comic"
-      ? ""
-      : normalizeTimestamp(incoming.timestamp || "");
-
-  return (
-    existingEp !== incomingEp ||
-    existingSeason !== incomingSeason ||
-    existingStatus !== incomingStatus ||
-    existingTs !== incomingTs
-  );
-}
-
-async function mergeGuestWithCloudEntries(cloudList, guestList) {
-  if (!guestList.length) {
-    return { merged: [...cloudList], mergedCount: 0, didChange: false };
-  }
-
-  const working = [...cloudList];
-  let mergedCount = 0;
-  let didChange = false;
-  let authConflictPolicy = null;
-
-  for (const guestItem of guestList) {
-    if (!guestItem || !guestItem.title) continue;
-    const key = getEntryMergeKey(guestItem);
-    const existingIdx = working.findIndex((x) => getEntryMergeKey(x) === key);
-
-    if (existingIdx === -1) {
-      working.unshift(guestItem);
-      mergedCount++;
-      didChange = true;
-      continue;
-    }
-
-    const existing = working[existingIdx];
-    if (!entriesHaveProgressDiff(existing, guestItem)) {
-      continue;
-    }
-
-    if (!authConflictPolicy) {
-      const existingTs = existing.category === "Comic" ? "" : normalizeTimestamp(existing.timestamp || "");
-      const incomingTs = guestItem.category === "Comic" ? "" : normalizeTimestamp(guestItem.timestamp || "");
-      const cloudDetail = [`Ep ${existing.episode}`, existingTs, existing.status].filter(Boolean).join(", ");
-      const guestDetail = [`Ep ${guestItem.episode}`, incomingTs, guestItem.status].filter(Boolean).join(", ");
-
-      authConflictPolicy = await showDarkDialog({
-        title: "Account Sync Conflict",
-        message: `"${guestItem.title}" exists in both your Account (${cloudDetail}) and Guest list (${guestDetail}). How should conflicts be handled?`,
-        buttons: [
-          { label: "Keep Account", value: "keep_cloud", variant: "btn-secondary" },
-          { label: "Keep Both", value: "keep_both", variant: "btn-secondary" },
-          { label: "Use Guest Progress", value: "use_guest", variant: "btn-primary" }
-        ]
-      });
-      if (!authConflictPolicy) authConflictPolicy = "keep_cloud";
-    }
-
-    if (authConflictPolicy === "use_guest") {
-      working[existingIdx] = {
-        ...existing,
-        ...guestItem,
-        id: existing.id,
-        poster: guestItem.poster || existing.poster || "",
-        externalId: guestItem.externalId || existing.externalId || "",
-        updatedAt: Date.now()
-      };
-      mergedCount++;
-      didChange = true;
-    } else if (authConflictPolicy === "keep_both") {
-      working.unshift({
-        ...guestItem,
-        id: `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        updatedAt: Date.now()
-      });
-      mergedCount++;
-      didChange = true;
-    }
-  }
-
-  return { merged: working, mergedCount, didChange };
-}
-
 async function persistEntries() {
   if (currentUser && firebaseReady && db) {
-    saveCloudCache(currentUser.uid, entries);
     try {
       await setDoc(
         doc(db, "users", currentUser.uid),
@@ -456,7 +334,8 @@ async function persistEntries() {
       );
     } catch (err) {
       console.error("Firestore save failed:", err);
-      showToast("Cloud sync delayed—cached locally");
+      showToast("Cloud sync failed—saved locally");
+      saveLocalEntries(entries);
     }
   } else {
     saveLocalEntries(entries);
@@ -478,8 +357,8 @@ function normalizeTitle(str) {
 function extractFranchiseBase(str) {
   let base = normalizeTitle(str);
   base = base
-    .replace(/ (part|pt|season|s|vol|volume|chapter|ch|movie|film|arc)\s*\d+ /g, "")
-    .replace(/ (ii|iii|iv|v|2nd|3rd|4th|final) /g, "")
+    .replace(/(part|pt|season|s|vol|volume|chapter|ch|movie|film|arc)\s*\d+/g, "")
+    .replace(/(ii|iii|iv|v|2nd|3rd|4th|final)/g, "")
     .replace(/\s+\d+$/, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -955,12 +834,12 @@ async function searchMoviesWikipedia(query, signal) {
       if (/\(character\)|protagonist|fictional|film series|franchise|universe|trilogy|saga|soundtrack|film score|album by|score by|video game|novel|list of|discography/.test(combined)) {
         return false;
       }
-      return / (film|movie) /.test(combined);
+      return /(film|movie)/.test(combined);
     })
     .slice(0, 8)
     .map((p) => {
       const desc = p.description || "Film";
-      const yearMatch = (p.title + " " + desc).match(/ (?:18|19|20)\d{2} /);
+      const yearMatch = (p.title + " " + desc).match(/(?:18|19|20)\d{2}/);
       return {
         title: p.title.replace(/\s*\((?:\d{4}\s+)?film\)\s*$/i, "").trim(),
         poster: secureUrl(p.thumbnail?.source),
@@ -1714,7 +1593,7 @@ importFileInput.addEventListener("change", async (e) => {
           existingSeason !== incomingSeason ||
           existingStatus !== incomingStatus ||
           existingTs !== incomingTs;
-
+          
         if (!differs) continue;
 
         if (!conflictPolicy) {
@@ -1861,10 +1740,6 @@ authForm.addEventListener("submit", async (e) => {
         ? optionalEmail
         : `${cleanUser}@${INTERNAL_EMAIL_DOMAIN}`;
 
-      // Snapshot guest entries BEFORE createUserWithEmailAndPassword triggers onAuthStateChanged
-      pendingSignupGuestItems = loadLocalEntries();
-      isSigningUp = true;
-
       const cred = await createUserWithEmailAndPassword(auth, authEmailToUse, password);
 
       await setDoc(usernameDocRef, {
@@ -1873,33 +1748,23 @@ authForm.addEventListener("submit", async (e) => {
         hasRealEmail
       });
 
-      const initialEntries = Array.isArray(pendingSignupGuestItems) ? pendingSignupGuestItems : [];
+      const localGuestItems = loadLocalEntries();
       await setDoc(doc(db, "users", cred.user.uid), {
         username: cleanUser,
         hasRealEmail,
-        entries: initialEntries,
+        entries: localGuestItems,
         updatedAt: Date.now()
       });
 
-      entries = initialEntries;
-      currentUsername = cleanUser;
-      saveCloudCache(cred.user.uid, entries);
-      isSigningUp = false;
-      pendingSignupGuestItems = null;
-
-      signedOutView.classList.add("hidden");
-      signedInView.classList.remove("hidden");
-      accountDisplayName.textContent = currentUsername;
-      accountDisplayEmail.textContent = hasRealEmail
-        ? authEmailToUse
-        : "Username-only account (no email linked)";
-      renderList();
+      if (localGuestItems.length) {
+        localStorage.removeItem(LOCAL_STORAGE_KEY);
+      }
 
       authModal.classList.add("hidden");
       syncModalScrollState();
       showToast(
-        initialEntries.length
-          ? `Account created! Synced ${initialEntries.length} local titles.`
+        localGuestItems.length
+          ? `Account created! Synced ${localGuestItems.length} local titles.`
           : "Account created & cloud synced!"
       );
     } else {
@@ -1919,8 +1784,6 @@ authForm.addEventListener("submit", async (e) => {
       showToast("Signed in & synced!");
     }
   } catch (err) {
-    isSigningUp = false;
-    pendingSignupGuestItems = null;
     const msg =
       err.code === "auth/invalid-credential" || err.code === "auth/wrong-password"
         ? "Incorrect username/email or password."
@@ -1969,7 +1832,6 @@ forgotPasswordBtn.addEventListener("click", async () => {
 
 signOutBtn.addEventListener("click", async () => {
   if (!auth) return;
-  if (editEntryId.value) resetForm();
   await signOut(auth);
   authModal.classList.add("hidden");
   syncModalScrollState();
@@ -1984,43 +1846,26 @@ if (firebaseReady && auth && db) {
       syncStatusBadge.className = "sync-badge synced";
       openAuthBtn.textContent = "Account";
 
-      // If sign-up flow is actively initializing the new user document, avoid racing with an empty read
-      if (isSigningUp) {
-        if (Array.isArray(pendingSignupGuestItems)) {
-          entries = [...pendingSignupGuestItems];
-          renderList();
-        }
-        return;
-      }
-
       const userRef = doc(db, "users", user.uid);
       const snap = await getDoc(userRef);
       const data = snap.exists() ? snap.data() : {};
       currentUsername = data.username || user.email.split("@")[0];
 
-      const cloudList = Array.isArray(data.entries)
-        ? data.entries
-        : loadCloudCache(user.uid);
+      const cloudList = Array.isArray(data.entries) ? data.entries : [];
       const guestList = loadLocalEntries();
 
-      const { merged, mergedCount, didChange } = await mergeGuestWithCloudEntries(
-        cloudList,
-        guestList
-      );
-
-      entries = merged;
-      saveCloudCache(user.uid, entries);
-
-      if (didChange) {
-        await setDoc(
-          userRef,
-          { username: currentUsername, entries, updatedAt: Date.now() },
-          { merge: true }
+      if (guestList.length) {
+        const existingKeys = new Set(
+          cloudList.map((x) => `${x.category}::${normalizeTitle(x.title)}`)
         );
-      }
-
-      if (mergedCount > 0) {
-        showToast(`Synced ${mergedCount} guest title(s) into your account`);
+        const newFromGuest = guestList.filter(
+          (g) => !existingKeys.has(`${g.category}::${normalizeTitle(g.title)}`)
+        );
+        entries = [...newFromGuest, ...cloudList];
+        localStorage.removeItem(LOCAL_STORAGE_KEY);
+        await setDoc(userRef, { username: currentUsername, entries, updatedAt: Date.now() }, { merge: true });
+      } else {
+        entries = cloudList;
       }
 
       signedOutView.classList.add("hidden");
@@ -2031,7 +1876,6 @@ if (firebaseReady && auth && db) {
         : user.email;
     } else {
       currentUsername = "";
-      if (editEntryId.value) resetForm();
       syncStatusBadge.textContent = "Guest Mode";
       syncStatusBadge.className = "sync-badge guest";
       openAuthBtn.textContent = "Sign In / Sync";
