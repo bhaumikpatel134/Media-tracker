@@ -1597,9 +1597,24 @@ importFileInput.addEventListener("change", async (e) => {
         if (!differs) continue;
 
         if (!conflictPolicy) {
+          const currentDetail = [
+            `Ep ${existing.episode}`,
+            existingTs,
+            existing.status
+          ]
+            .filter(Boolean)
+            .join(", ");
+          const jsonDetail = [
+            `Ep ${cleanItem.episode}`,
+            incomingTs,
+            cleanItem.status
+          ]
+            .filter(Boolean)
+            .join(", ");
+
           conflictPolicy = await showDarkDialog({
             title: "Import Progress Conflict",
-            message: `"${cleanItem.title}" already exists with different progress (Current: Ep ${existing.episode}, ${existing.status} vs. JSON: Ep ${cleanItem.episode}, ${cleanItem.status}). How should conflicts be handled?`,
+            message: `"${cleanItem.title}" already exists with different progress (Current: ${currentDetail} vs. JSON: ${jsonDetail}). How should conflicts be handled?`,
             buttons: [
               { label: "Keep Current", value: "keep", variant: "btn-secondary" },
               { label: "Import as Separate", value: "separate", variant: "btn-secondary" },
