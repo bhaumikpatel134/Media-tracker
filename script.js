@@ -1427,7 +1427,62 @@ function renderList() {
   });
 }
 
-filterCategory.addEventListener("change", renderList);
+const FILTER_ALL_STATUSES = [
+  "All",
+  "Watching",
+  "Reading",
+  "Plan to Watch",
+  "Plan to Read",
+  "Completed",
+  "On Hold",
+  "Dropped"
+];
+const FILTER_VIDEO_STATUSES = [
+  "All",
+  "Watching",
+  "Plan to Watch",
+  "Completed",
+  "On Hold",
+  "Dropped"
+];
+const FILTER_COMIC_STATUSES = [
+  "All",
+  "Reading",
+  "Plan to Read",
+  "Completed",
+  "On Hold",
+  "Dropped"
+];
+
+function syncFilterStatusOptions() {
+  const cat = filterCategory.value;
+  const current = filterStatus.value;
+  const list =
+    cat === "All"
+      ? FILTER_ALL_STATUSES
+      : cat === "Comic"
+      ? FILTER_COMIC_STATUSES
+      : FILTER_VIDEO_STATUSES;
+
+  const mapped =
+    cat === "All" || current === "All"
+      ? current
+      : normalizeStatusForCategory(current, cat);
+
+  filterStatus.innerHTML = "";
+  list.forEach((st) => {
+    const opt = document.createElement("option");
+    opt.value = st;
+    opt.textContent = st === "All" ? "All Statuses" : st;
+    if (st === mapped) opt.selected = true;
+    filterStatus.appendChild(opt);
+  });
+}
+
+filterCategory.addEventListener("change", () => {
+  syncFilterStatusOptions();
+  renderList();
+});
 filterStatus.addEventListener("change", renderList);
 searchFilterInput.addEventListener("input", renderList);
 
