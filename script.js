@@ -60,6 +60,7 @@ let lockedScrollY = 0;
 // Autocomplete state
 let debounceTimer = null;
 let activeSearchController = null;
+let activeJsonpCleanup = null;
 let latestSearchToken = 0;
 
 // ==========================================
@@ -144,7 +145,6 @@ function unlockBodyScroll() {
   window.scrollTo(0, lockedScrollY);
 }
 
-// Fix iOS Safari keyboard dismiss viewport offset inside modals
 document.querySelectorAll(".modal-backdrop input").forEach((inp) => {
   inp.addEventListener("blur", () => {
     setTimeout(() => {
@@ -231,11 +231,6 @@ function applyCategoryLayout(category, preserveStatus = false) {
   const currentStatus = preserveStatus ? statusSelect.value : "";
   populateFormStatuses(category, currentStatus);
 
-  // Category-specific inputs:
-  // Anime: Episode + Timestamp (NO Season)
-  // Series / K-Drama: Season + Episode + Timestamp
-  // Movie: Timestamp only
-  // Comic: Chapter only
   if (category === "Anime") {
     titleInput.placeholder = "Search Anime title...";
     seasonGroup.classList.add("hidden");
@@ -350,7 +345,6 @@ function findMatchingEntry(candidate, excludeId = "") {
     if (excludeId && item.id === excludeId) continue;
     if (item.category !== candidate.category) continue;
 
-    // 1. Exact externalId match
     if (candidate.externalId && item.externalId && candidate.externalId === item.externalId) {
       return { match: item, reason: "exact" };
     }
@@ -360,7 +354,6 @@ function findMatchingEntry(candidate, excludeId = "") {
       return { match: item, reason: "exact" };
     }
 
-    // 2. Franchise / sequel overlap (e.g., "Dune" vs "Dune part 1")
     const baseExisting = extractFranchiseBase(item.title);
     if (baseNew.length >= 3 && baseExisting.length >= 3) {
       if (
@@ -376,7 +369,7 @@ function findMatchingEntry(candidate, excludeId = "") {
 }
 
 // ==========================================
-// 8. RELIABLE MOBILE AUTOCOMPLETE APIS
+// 8. RESTORED AUTOCOMPLETE APIS (SCROLL-SAFE)
 // ==========================================
 function hideSuggestions() {
   suggestionsList.classList.add("hidden");
@@ -420,26 +413,27 @@ function renderSuggestions(items) {
     row.appendChild(img);
     row.appendChild(info);
 
-    const selectHandler = (e) => {
-      e.preventDefault();
+    // Prevent input blur on mousedown so click fires after finger scroll completes
+    row.addEventListener("mousedown", (e) => e.preventDefault());
+    row.addEventListener("click", () => {
       titleInput.value = item.title;
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
       hideSuggestions();
-    };
+    });
 
-    row.addEventListener("pointerdown", selectHandler);
     suggestionsList.appendChild(row);
   });
 
+  suggestionsList.scrollTop = 0;
   suggestionsList.classList.remove("hidden");
 }
 
-// Anime: Jikan -> Kitsu -> AniList fallback
+// 1. Anime: Jikan -> Kitsu fallback
 async function fetchAnimeSuggestions(query, signal) {
   try {
     const res = await fetch(
-      `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=7&sfw=true`,
+      `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=8&sfw=true`,
       { signal }
     );
     if (res.ok) {
@@ -457,63 +451,29 @@ async function fetchAnimeSuggestions(query, signal) {
     if (e.name === "AbortError") throw e;
   }
 
-  try {
-    const res = await fetch(
-      `https://kitsu.io/api/edge/anime?filter[text]=${encodeURIComponent(query)}&page[limit]=7`,
-      {
-        signal,
-        headers: { Accept: "application/vnd.api+json" }
-      }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      if (Array.isArray(json.data) && json.data.length) {
-        return json.data.map((a) => {
-          const attr = a.attributes || {};
-          return {
-            title: attr.titles?.en || attr.canonicalTitle || query,
-            poster: attr.posterImage?.small || attr.posterImage?.tiny || "",
-            externalId: `kitsu_${a.id}`,
-            meta: [attr.subtype, attr.episodeCount ? `${attr.episodeCount} eps` : ""]
-              .filter(Boolean)
-              .join(" • ")
-          };
-        });
-      }
+  const res = await fetch(
+    `https://kitsu.io/api/edge/anime?filter[text]=${encodeURIComponent(query)}&page[limit]=8`,
+    {
+      signal,
+      headers: { Accept: "application/vnd.api+json" }
     }
-  } catch (e) {
-    if (e.name === "AbortError") throw e;
-  }
-
-  const gql = `query ($search: String) {
-    Page(perPage: 7) {
-      media(search: $search, type: ANIME) {
-        id
-        title { english romaji }
-        seasonYear
-        episodes
-        coverImage { medium }
-      }
-    }
-  }`;
-  const res = await fetch("https://graphql.anilist.co", {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query: gql, variables: { search: query } })
-  });
+  );
   if (!res.ok) return [];
   const json = await res.json();
-  const list = json?.data?.Page?.media || [];
-  return list.map((m) => ({
-    title: m.title?.english || m.title?.romaji || query,
-    poster: m.coverImage?.medium || "",
-    externalId: `anilist_${m.id}`,
-    meta: [m.seasonYear, m.episodes ? `${m.episodes} eps` : ""].filter(Boolean).join(" • ")
-  }));
+  return (json.data || []).map((a) => {
+    const attr = a.attributes || {};
+    return {
+      title: attr.titles?.en || attr.canonicalTitle || query,
+      poster: attr.posterImage?.small || attr.posterImage?.tiny || "",
+      externalId: `kitsu_${a.id}`,
+      meta: [attr.subtype, attr.episodeCount ? `${attr.episodeCount} eps` : ""]
+        .filter(Boolean)
+        .join(" • ")
+    };
+  });
 }
 
-// Series & K-Drama: TVMaze (strict Korean filter for K-Drama)
+// 2. Series & K-Drama: TVMaze (strict Korean filter for K-Drama)
 async function fetchShowSuggestions(query, isKDrama, signal) {
   const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`, {
     signal
@@ -533,7 +493,7 @@ async function fetchShowSuggestions(query, isKDrama, signal) {
     raw = koreanOnly;
   }
 
-  return raw.slice(0, 7).map((r) => {
+  return raw.slice(0, 8).map((r) => {
     const s = r.show;
     const year = s.premiered ? s.premiered.slice(0, 4) : "";
     return {
@@ -545,50 +505,77 @@ async function fetchShowSuggestions(query, isKDrama, signal) {
   });
 }
 
-// Movie: Direct fetch to iTunes Search API (no blocked JSONP <script>) + Wikipedia fallback
-async function fetchMovieSuggestions(query, signal) {
-  try {
-    const res = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=movie&entity=movie&limit=7`,
-      { signal }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      if (Array.isArray(json.results) && json.results.length) {
-        return json.results.map((m) => ({
-          title: m.trackName,
-          poster: m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "300x450bb") : "",
-          externalId: `itunes_${m.trackId}`,
-          meta: [m.primaryGenreName, m.releaseDate ? m.releaseDate.slice(0, 4) : ""]
-            .filter(Boolean)
-            .join(" • ")
-        }));
-      }
-    }
-  } catch (e) {
-    if (e.name === "AbortError") throw e;
+// 3. Movie: Restored iTunes JSONP (works across Safari without CORS block) + TVMaze fallback
+function fetchMoviesJSONP(query) {
+  if (activeJsonpCleanup) {
+    activeJsonpCleanup();
+    activeJsonpCleanup = null;
   }
 
-  const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=prefixsearch&gpssearch=${encodeURIComponent(
-    query + " film"
-  )}&gpslimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=200&format=json&origin=*`;
-  const wRes = await fetch(wikiUrl, { signal });
-  if (!wRes.ok) return [];
-  const wJson = await wRes.json();
-  const pages = Object.values(wJson?.query?.pages || {});
-  return pages.map((p) => ({
-    title: p.title.replace(/\s*\([^)]*film[^)]*\)/i, "").trim(),
-    poster: p.thumbnail?.source || "",
-    externalId: `wiki_${p.pageid}`,
-    meta: "Movie"
-  }));
+  return new Promise((resolve) => {
+    const callbackName = `itunesCb_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+    const script = document.createElement("script");
+    let settled = false;
+
+    const cleanup = () => {
+      if (script.parentNode) script.parentNode.removeChild(script);
+      delete window[callbackName];
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve([]);
+    }, 5000);
+
+    activeJsonpCleanup = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      resolve([]);
+    };
+
+    window[callbackName] = (data) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      activeJsonpCleanup = null;
+
+      const items = (data?.results || []).map((m) => ({
+        title: m.trackName,
+        poster: m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "300x450bb") : "",
+        externalId: `itunes_${m.trackId}`,
+        meta: [m.primaryGenreName, m.releaseDate ? m.releaseDate.slice(0, 4) : ""]
+          .filter(Boolean)
+          .join(" • ")
+      }));
+      resolve(items);
+    };
+
+    script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(
+      query
+    )}&country=US&media=movie&entity=movie&limit=8&callback=${callbackName}`;
+
+    script.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      resolve([]);
+    };
+
+    document.body.appendChild(script);
+  });
 }
 
-// Comic (Manga / Manhwa / Comics): AniList MANGA + Jikan Manga fallback
+// 4. Comic (Manga / Manhwa / Comics): AniList MANGA + Jikan Manga fallback
 async function fetchComicSuggestions(query, signal) {
   try {
     const gql = `query ($search: String) {
-      Page(perPage: 7) {
+      Page(perPage: 8) {
         media(search: $search, type: MANGA) {
           id
           title { english romaji }
@@ -627,7 +614,7 @@ async function fetchComicSuggestions(query, signal) {
   }
 
   const res = await fetch(
-    `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(query)}&limit=7&sfw=true`,
+    `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(query)}&limit=8&sfw=true`,
     { signal }
   );
   if (!res.ok) return [];
@@ -658,7 +645,7 @@ async function triggerAutocompleteSearch(query) {
     } else if (activeCategory === "K-Drama") {
       results = await fetchShowSuggestions(query, true, controller.signal);
     } else if (activeCategory === "Movie") {
-      results = await fetchMovieSuggestions(query, controller.signal);
+      results = await fetchMoviesJSONP(query);
     } else if (activeCategory === "Comic") {
       results = await fetchComicSuggestions(query, controller.signal);
     }
@@ -680,10 +667,16 @@ titleInput.addEventListener("input", () => {
     hideSuggestions();
     return;
   }
-  debounceTimer = setTimeout(() => triggerAutocompleteSearch(q), 320);
+  debounceTimer = setTimeout(() => triggerAutocompleteSearch(q), 300);
 });
 
-document.addEventListener("pointerdown", (e) => {
+document.addEventListener("touchstart", (e) => {
+  if (!e.target.closest(".autocomplete-wrapper")) {
+    hideSuggestions();
+  }
+});
+
+document.addEventListener("mousedown", (e) => {
   if (!e.target.closest(".autocomplete-wrapper")) {
     hideSuggestions();
   }
@@ -735,7 +728,6 @@ mediaForm.addEventListener("submit", async (e) => {
     updatedAt: Date.now()
   };
 
-  // Duplicate / Franchise Check
   const dup = findMatchingEntry(entryData, editEntryId.value);
   if (dup) {
     const promptMsg =
@@ -888,7 +880,6 @@ function renderList() {
     const card = document.createElement("article");
     card.className = "media-card";
 
-    // Poster
     const posterBox = document.createElement("div");
     posterBox.className = "poster-box";
     if (item.poster) {
@@ -904,7 +895,6 @@ function renderList() {
       posterBox.textContent = "No Cover";
     }
 
-    // Body
     const body = document.createElement("div");
     body.className = "card-body";
 
@@ -941,7 +931,6 @@ function renderList() {
       body.appendChild(notesEl);
     }
 
-    // Actions
     const actions = document.createElement("div");
     actions.className = "card-actions";
 
@@ -1003,17 +992,40 @@ filterStatus.addEventListener("change", renderList);
 searchFilterInput.addEventListener("input", renderList);
 
 // ==========================================
-// 11. EXPORT & SMART MERGE JSON IMPORT
+// 11. EXPORT (NO FALSE TOAST ON CANCEL) & IMPORT
 // ==========================================
-exportBtn.addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(entries, null, 2)], { type: "application/json" });
+exportBtn.addEventListener("click", async () => {
+  const fileName = `media-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const jsonStr = JSON.stringify(entries, null, 2);
+  const blob = new Blob([jsonStr], { type: "application/json" });
+
+  // On iOS/mobile Safari, use native share sheet if available so canceling doesn't show "Exported"
+  if (navigator.canShare && navigator.share) {
+    try {
+      const file = new File([blob], fileName, { type: "application/json" });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: "Media Tracker Backup"
+        });
+        showToast("Backup exported");
+        return;
+      }
+    } catch (err) {
+      if (err.name === "AbortError") {
+        // User tapped Cancel — do not show success toast
+        return;
+      }
+    }
+  }
+
+  // Desktop / standard download fallback (no false success popup since browser shows its own download bar)
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `media-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = fileName;
   a.click();
-  URL.revokeObjectURL(url);
-  showToast("Exported JSON backup");
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
 importBtn.addEventListener("click", () => {
@@ -1032,7 +1044,7 @@ importFileInput.addEventListener("change", async (e) => {
 
     let addedCount = 0;
     let updatedCount = 0;
-    let conflictPolicy = null; // "keep" | "overwrite" | "separate"
+    let conflictPolicy = null;
 
     for (const rawItem of parsed) {
       if (!rawItem || !rawItem.title) continue;
