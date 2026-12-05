@@ -1,26 +1,24 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
-  onAuthStateChanged,
-  updateProfile
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore,
-  collection,
   doc,
-  setDoc,
-  deleteDoc,
   getDoc,
-  onSnapshot,
-  writeBatch
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  setDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// Firebase configuration (mediatracker-app)
+// ==========================================
+// 1. FIREBASE CONFIGURATION
+// ==========================================
 const firebaseConfig = {
-  apiKey: "AIzaSyB0WyRyW0uMRq0twQ4iYcA70DFqqHD7oSM",
+  apiKey: "AIzaSyB0WyRyW0uMRq0twQ4iYcA70DFqqHD7o5M",
   authDomain: "mediatracker-app.firebaseapp.com",
   projectId: "mediatracker-app",
   storageBucket: "mediatracker-app.firebasestorage.app",
@@ -28,49 +26,63 @@ const firebaseConfig = {
   appId: "1:940017312503:web:d5e1245680540ec03569f2"
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+let auth = null;
+let db = null;
+let firebaseReady = false;
 
-// App State
-const LOCAL_STORAGE_KEY = "personal_media_tracker_v2";
-const FALLBACK_POSTER =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='180'%3E%3Crect width='100%25' height='100%25' fill='%23222634'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2394a3b8' font-family='sans-serif' font-size='14'%3ENo Cover%3C/text%3E%3C/svg%3E";
+try {
+  if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "YOUR_API_KEY") {
+    const app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    firebaseReady = true;
+  }
+} catch (err) {
+  console.warn("Firebase init skipped:", err);
+}
 
-let currentCategory = "Anime";
-let mediaItems = [];
+// ==========================================
+// 2. STATE & CONSTANTS
+// ==========================================
+const LOCAL_STORAGE_KEY = "personal_media_tracker_v1";
+const INTERNAL_EMAIL_DOMAIN = "mediatracker.local";
+
+const VIDEO_STATUSES = ["Watching", "Plan to Watch", "Completed", "On Hold", "Dropped"];
+const READING_STATUSES = ["Reading", "Plan to Read", "Completed", "On Hold", "Dropped"];
+
+let entries = [];
+let activeCategory = "Anime";
 let currentUser = null;
-let unsubscribeFirestore = null;
-let searchDebounceTimer = null;
-let searchAbortController = null;
-let authMode = "login";
-let deferredInstallPrompt = null;
+let currentUsername = "";
+let isCreateAccountMode = false;
+let lockedScrollY = 0;
 
-// DOM Elements
-const syncStatus = document.getElementById("syncStatus");
-const authOpenBtn = document.getElementById("authOpenBtn");
-const userMenu = document.getElementById("userMenu");
-const userLabel = document.getElementById("userLabel");
-const logoutBtn = document.getElementById("logoutBtn");
-const installBtn = document.getElementById("installBtn");
+// Autocomplete state
+let debounceTimer = null;
+let activeSearchController = null;
+let latestSearchToken = 0;
 
-const catTabs = document.querySelectorAll(".cat-tab");
+// ==========================================
+// 3. DOM REFERENCES
+// ==========================================
+const syncStatusBadge = document.getElementById("syncStatusBadge");
+const openAuthBtn = document.getElementById("openAuthBtn");
+
+const categoryTabs = document.getElementById("categoryTabs");
 const mediaForm = document.getElementById("mediaForm");
-const editIdInput = document.getElementById("editId");
-const posterUrlInput = document.getElementById("posterUrl");
-const externalIdInput = document.getElementById("externalId");
+const editEntryId = document.getElementById("editEntryId");
+const selectedPoster = document.getElementById("selectedPoster");
+const selectedExternalId = document.getElementById("selectedExternalId");
+
 const titleInput = document.getElementById("titleInput");
 const suggestionsList = document.getElementById("suggestionsList");
-
 const statusSelect = document.getElementById("statusSelect");
-const seasonField = document.getElementById("seasonField");
-const seasonLabel = document.getElementById("seasonLabel");
+const seasonGroup = document.getElementById("seasonGroup");
 const seasonInput = document.getElementById("seasonInput");
-const episodeField = document.getElementById("episodeField");
+const episodeGroup = document.getElementById("episodeGroup");
 const episodeLabel = document.getElementById("episodeLabel");
 const episodeInput = document.getElementById("episodeInput");
-const timestampField = document.getElementById("timestampField");
-const timestampLabel = document.getElementById("timestampLabel");
+const timestampGroup = document.getElementById("timestampGroup");
 const timestampInput = document.getElementById("timestampInput");
 const notesInput = document.getElementById("notesInput");
 const submitBtn = document.getElementById("submitBtn");
@@ -78,426 +90,713 @@ const cancelEditBtn = document.getElementById("cancelEditBtn");
 
 const filterCategory = document.getElementById("filterCategory");
 const filterStatus = document.getElementById("filterStatus");
-const listSearchInput = document.getElementById("listSearchInput");
+const searchFilterInput = document.getElementById("searchFilterInput");
 const exportBtn = document.getElementById("exportBtn");
-const importInput = document.getElementById("importInput");
-const statsBar = document.getElementById("statsBar");
+const importBtn = document.getElementById("importBtn");
+const importFileInput = document.getElementById("importFileInput");
+const countSummary = document.getElementById("countSummary");
 const mediaList = document.getElementById("mediaList");
 
+// Auth Modal
 const authModal = document.getElementById("authModal");
-const authCloseBtn = document.getElementById("authCloseBtn");
-const tabLogin = document.getElementById("tabLogin");
-const tabSignup = document.getElementById("tabSignup");
+const closeAuthBtn = document.getElementById("closeAuthBtn");
+const signedOutView = document.getElementById("signedOutView");
+const signedInView = document.getElementById("signedInView");
+const tabSignIn = document.getElementById("tabSignIn");
+const tabCreateAccount = document.getElementById("tabCreateAccount");
 const authForm = document.getElementById("authForm");
-const authIdentifierLabel = document.getElementById("authIdentifierLabel");
-const authIdentifier = document.getElementById("authIdentifier");
-const signupEmailField = document.getElementById("signupEmailField");
-const signupEmail = document.getElementById("signupEmail");
-const authPassword = document.getElementById("authPassword");
-const authError = document.getElementById("authError");
+const authUsernameLabel = document.getElementById("authUsernameLabel");
+const authUsernameInput = document.getElementById("authUsernameInput");
+const authEmailGroup = document.getElementById("authEmailGroup");
+const authEmailInput = document.getElementById("authEmailInput");
+const authPasswordInput = document.getElementById("authPasswordInput");
+const forgotPasswordRow = document.getElementById("forgotPasswordRow");
+const forgotPasswordBtn = document.getElementById("forgotPasswordBtn");
+const authErrorMsg = document.getElementById("authErrorMsg");
+const authSuccessMsg = document.getElementById("authSuccessMsg");
 const authSubmitBtn = document.getElementById("authSubmitBtn");
-const toastEl = document.getElementById("toast");
+const accountDisplayName = document.getElementById("accountDisplayName");
+const accountDisplayEmail = document.getElementById("accountDisplayEmail");
+const signOutBtn = document.getElementById("signOutBtn");
 
-// Utility Helpers
+// Custom Dark Dialog Modal
+const dialogModal = document.getElementById("dialogModal");
+const dialogTitle = document.getElementById("dialogTitle");
+const dialogMessage = document.getElementById("dialogMessage");
+const dialogButtons = document.getElementById("dialogButtons");
+const dialogCloseBtn = document.getElementById("dialogCloseBtn");
+const toastBanner = document.getElementById("toastBanner");
+
+// ==========================================
+// 4. MODAL SCROLL LOCK & DARK DIALOG HELPERS
+// ==========================================
+function lockBodyScroll() {
+  if (document.body.classList.contains("modal-open")) return;
+  lockedScrollY = window.scrollY || 0;
+  document.body.style.top = `-${lockedScrollY}px`;
+  document.body.classList.add("modal-open");
+}
+
+function unlockBodyScroll() {
+  if (!document.body.classList.contains("modal-open")) return;
+  document.body.classList.remove("modal-open");
+  document.body.style.top = "";
+  window.scrollTo(0, lockedScrollY);
+}
+
+// Fix iOS Safari keyboard dismiss viewport offset inside modals
+document.querySelectorAll(".modal-backdrop input").forEach((inp) => {
+  inp.addEventListener("blur", () => {
+    setTimeout(() => {
+      if (document.body.classList.contains("modal-open")) {
+        window.scrollTo(0, 0);
+      }
+    }, 60);
+  });
+});
+
+let toastTimeout = null;
 function showToast(msg) {
-  toastEl.textContent = msg;
-  toastEl.classList.remove("hidden");
-  clearTimeout(toastEl._timer);
-  toastEl._timer = setTimeout(() => toastEl.classList.add("hidden"), 2600);
+  toastBanner.textContent = msg;
+  toastBanner.classList.remove("hidden");
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => toastBanner.classList.add("hidden"), 3000);
 }
 
-function normalizeTitle(str) {
-  return String(str || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+function showDarkDialog({ title, message, buttons }) {
+  return new Promise((resolve) => {
+    dialogTitle.textContent = title;
+    dialogMessage.textContent = message;
+    dialogButtons.innerHTML = "";
+
+    const cleanup = (val) => {
+      dialogModal.classList.add("hidden");
+      if (authModal.classList.contains("hidden")) {
+        unlockBodyScroll();
+      }
+      resolve(val);
+    };
+
+    buttons.forEach((btnCfg) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `btn btn-sm ${btnCfg.variant || "btn-secondary"}`;
+      btn.textContent = btnCfg.label;
+      btn.addEventListener("click", () => cleanup(btnCfg.value));
+      dialogButtons.appendChild(btn);
+    });
+
+    dialogCloseBtn.onclick = () => cleanup(null);
+    lockBodyScroll();
+    dialogModal.classList.remove("hidden");
+  });
 }
 
-function getLocalItems() {
+// ==========================================
+// 5. CATEGORY UI & STATUS SEPARATION
+// ==========================================
+function normalizeStatusForCategory(status, category) {
+  const isComic = category === "Comic";
+  if (isComic) {
+    if (status === "Watching") return "Reading";
+    if (status === "Plan to Watch") return "Plan to Read";
+    return READING_STATUSES.includes(status) ? status : "Reading";
+  } else {
+    if (status === "Reading") return "Watching";
+    if (status === "Plan to Read") return "Plan to Watch";
+    return VIDEO_STATUSES.includes(status) ? status : "Watching";
+  }
+}
+
+function populateFormStatuses(category, selectedVal = "") {
+  const list = category === "Comic" ? READING_STATUSES : VIDEO_STATUSES;
+  const normalizedSelected = normalizeStatusForCategory(selectedVal || list[0], category);
+  statusSelect.innerHTML = "";
+  list.forEach((st) => {
+    const opt = document.createElement("option");
+    opt.value = st;
+    opt.textContent = st;
+    if (st === normalizedSelected) opt.selected = true;
+    statusSelect.appendChild(opt);
+  });
+}
+
+function applyCategoryLayout(category, preserveStatus = false) {
+  activeCategory = category;
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.category === category);
+  });
+
+  const currentStatus = preserveStatus ? statusSelect.value : "";
+  populateFormStatuses(category, currentStatus);
+
+  // Category-specific inputs:
+  // Anime: Episode + Timestamp (NO Season)
+  // Series / K-Drama: Season + Episode + Timestamp
+  // Movie: Timestamp only
+  // Comic: Chapter only
+  if (category === "Anime") {
+    titleInput.placeholder = "Search Anime title...";
+    seasonGroup.classList.add("hidden");
+    episodeGroup.classList.remove("hidden");
+    episodeLabel.textContent = "Episode";
+    timestampGroup.classList.remove("hidden");
+    notesInput.placeholder = "Arc, sub/dub, platform, or reminder...";
+  } else if (category === "Series" || category === "K-Drama") {
+    titleInput.placeholder = `Search ${category} title...`;
+    seasonGroup.classList.remove("hidden");
+    episodeGroup.classList.remove("hidden");
+    episodeLabel.textContent = "Episode";
+    timestampGroup.classList.remove("hidden");
+    notesInput.placeholder = "Season notes, platform, or reminder...";
+  } else if (category === "Movie") {
+    titleInput.placeholder = "Search Movie title...";
+    seasonGroup.classList.add("hidden");
+    episodeGroup.classList.add("hidden");
+    timestampGroup.classList.remove("hidden");
+    notesInput.placeholder = "Language, platform, or reminder...";
+  } else if (category === "Comic") {
+    titleInput.placeholder = "Search Manga / Manhwa / Comic...";
+    seasonGroup.classList.add("hidden");
+    episodeGroup.classList.remove("hidden");
+    episodeLabel.textContent = "Chapter";
+    timestampGroup.classList.add("hidden");
+    notesInput.placeholder = "Site, translation group, or arc...";
+  }
+}
+
+categoryTabs.addEventListener("click", (e) => {
+  const btn = e.target.closest(".tab-btn");
+  if (!btn) return;
+  hideSuggestions();
+  applyCategoryLayout(btn.dataset.category, true);
+  if (titleInput.value.trim().length >= 2) {
+    triggerAutocompleteSearch(titleInput.value.trim());
+  }
+});
+
+// ==========================================
+// 6. STORAGE & CLOUD SYNC (LOCAL + FIRESTORE)
+// ==========================================
+function loadLocalEntries() {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
 
-function saveLocalItems(items) {
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(items));
-}
-
-// Category-aware form layout
-function updateFormForCategory(cat) {
-  currentCategory = cat;
-  catTabs.forEach((btn) => btn.classList.toggle("active", btn.dataset.cat === cat));
-
-  if (cat === "Movie") {
-    seasonField.classList.add("hidden");
-    episodeField.classList.add("hidden");
-    timestampField.classList.remove("hidden");
-    timestampLabel.textContent = "Timestamp (HH:MM:SS)";
-    timestampInput.placeholder = "00:42:15";
-    titleInput.placeholder = "Search Movie title...";
-  } else if (cat === "Comic") {
-    seasonField.classList.remove("hidden");
-    seasonLabel.textContent = "Volume (opt.)";
-    episodeField.classList.remove("hidden");
-    episodeLabel.textContent = "Chapter";
-    timestampField.classList.remove("hidden");
-    timestampLabel.textContent = "Page / Note";
-    timestampInput.placeholder = "Page 14";
-    titleInput.placeholder = "Search Manga, Manhwa, Manhua, or Comic...";
-  } else {
-    seasonField.classList.remove("hidden");
-    seasonLabel.textContent = "Season";
-    episodeField.classList.remove("hidden");
-    episodeLabel.textContent = "Episode";
-    timestampField.classList.remove("hidden");
-    timestampLabel.textContent = "Timestamp (HH:MM:SS)";
-    timestampInput.placeholder = "00:14:32";
-    titleInput.placeholder = `Search ${cat} title...`;
-  }
-}
-
-catTabs.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    updateFormForCategory(btn.dataset.cat);
-    suggestionsList.classList.add("hidden");
-    if (titleInput.value.trim().length >= 2) {
-      triggerAutocomplete(titleInput.value.trim());
-    }
-  });
-});
-
-// Autocomplete APIs (Jikan + Kitsu, TVMaze, iTunes JSONP, AniList + Open Library)
-async function fetchAnimeSuggestions(query, signal) {
+function saveLocalEntries(list) {
   try {
-    const res = await fetch(
-      `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=6&sfw=true`,
-      { signal }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      if (Array.isArray(json.data) && json.data.length) {
-        return json.data.map((item) => ({
-          id: `mal_${item.mal_id}`,
-          title: item.title_english || item.title,
-          subtitle: `${item.type || "Anime"} • ${item.year || "?"} • ${item.episodes || "?"} eps`,
-          poster: item.images?.jpg?.image_url || ""
-        }));
-      }
-    }
-  } catch (e) {
-    if (e.name === "AbortError") throw e;
-  }
-
-  // Fallback: Kitsu Anime API
-  const kitsuRes = await fetch(
-    `https://kitsu.io/api/edge/anime?filter[text]=${encodeURIComponent(query)}&page[limit]=6`,
-    { signal }
-  );
-  const kitsuJson = await kitsuRes.json();
-  return (kitsuJson.data || []).map((item) => ({
-    id: `kitsu_${item.id}`,
-    title: item.attributes?.canonicalTitle || "",
-    subtitle: `Anime • ${item.attributes?.startDate?.slice(0, 4) || "?"}`,
-    poster: item.attributes?.posterImage?.small || ""
-  }));
-}
-
-async function fetchSeriesSuggestions(query, category, signal) {
-  const res = await fetch(
-    `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`,
-    { signal }
-  );
-  const data = await res.json();
-  let shows = (data || []).map((entry) => entry.show);
-  if (category === "K-Drama") {
-    const korean = shows.filter((s) => s.language === "Korean");
-    if (korean.length) shows = korean;
-  }
-  return shows.slice(0, 6).map((s) => ({
-    id: `tvmaze_${s.id}`,
-    title: s.name,
-    subtitle: `${s.language || "Series"} • ${(s.premiered || "").slice(0, 4) || "?"}`,
-    poster: s.image?.medium || ""
-  }));
-}
-
-function fetchMoviesJSONP(query, signal) {
-  return new Promise((resolve, reject) => {
-    const cbName = `itunes_cb_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    const script = document.createElement("script");
-    let finished = false;
-
-    const cleanup = () => {
-      if (finished) return;
-      finished = true;
-      delete window[cbName];
-      script.remove();
-    };
-
-    if (signal) {
-      signal.addEventListener("abort", () => {
-        cleanup();
-        reject(new DOMException("Aborted", "AbortError"));
-      });
-    }
-
-    window[cbName] = (data) => {
-      cleanup();
-      const results = (data?.results || []).slice(0, 6).map((m) => ({
-        id: `itunes_${m.trackId}`,
-        title: m.trackName,
-        subtitle: `Movie • ${(m.releaseDate || "").slice(0, 4) || "?"}`,
-        poster: (m.artworkUrl100 || "").replace("100x100bb", "300x300bb")
-      }));
-      resolve(results);
-    };
-
-    script.onerror = () => {
-      cleanup();
-      resolve([]);
-    };
-
-    script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(
-      query
-    )}&media=movie&limit=6&callback=${cbName}`;
-    document.body.appendChild(script);
-  });
-}
-
-async function fetchComicSuggestions(query, signal) {
-  // Primary: AniList GraphQL (Manga, Manhwa, Manhua)
-  try {
-    const gql = `
-      query ($search: String) {
-        Page(perPage: 6) {
-          media(search: $search, type: MANGA, isAdult: false) {
-            id
-            countryOfOrigin
-            chapters
-            startDate { year }
-            title { romaji english }
-            coverImage { medium }
-          }
-        }
-      }
-    `;
-    const res = await fetch("https://graphql.anilist.co", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: gql, variables: { search: query } }),
-      signal
-    });
-    if (res.ok) {
-      const json = await res.json();
-      const list = json?.data?.Page?.media || [];
-      if (list.length) {
-        const originMap = { JP: "Manga", KR: "Manhwa", CN: "Manhua", TW: "Manhua" };
-        return list.map((m) => ({
-          id: `anilist_${m.id}`,
-          title: m.title?.english || m.title?.romaji,
-          subtitle: `${originMap[m.countryOfOrigin] || "Comic"} • ${m.startDate?.year || "?"} • ${
-            m.chapters ? `${m.chapters} ch` : "Ongoing"
-          }`,
-          poster: m.coverImage?.medium || ""
-        }));
-      }
-    }
-  } catch (e) {
-    if (e.name === "AbortError") throw e;
-  }
-
-  // Fallback: Open Library (Western Comics & Graphic Novels)
-  const olRes = await fetch(
-    `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=6`,
-    { signal }
-  );
-  const olJson = await olRes.json();
-  return (olJson.docs || []).map((docItem) => ({
-    id: `ol_${docItem.key}`,
-    title: docItem.title,
-    subtitle: `Comic / Book • ${docItem.first_publish_year || "?"}`,
-    poster: docItem.cover_i
-      ? `https://covers.openlibrary.org/b/id/${docItem.cover_i}-M.jpg`
-      : ""
-  }));
-}
-
-async function triggerAutocomplete(query) {
-  if (searchAbortController) searchAbortController.abort();
-  searchAbortController = new AbortController();
-  const { signal } = searchAbortController;
-
-  try {
-    let results = [];
-    if (currentCategory === "Anime") {
-      results = await fetchAnimeSuggestions(query, signal);
-    } else if (currentCategory === "Series" || currentCategory === "K-Drama") {
-      results = await fetchSeriesSuggestions(query, currentCategory, signal);
-    } else if (currentCategory === "Movie") {
-      results = await fetchMoviesJSONP(query, signal);
-    } else if (currentCategory === "Comic") {
-      results = await fetchComicSuggestions(query, signal);
-    }
-
-    renderSuggestions(results);
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list));
   } catch (err) {
-    if (err.name !== "AbortError") {
-      suggestionsList.classList.add("hidden");
+    console.warn("Local storage save error:", err);
+  }
+}
+
+async function persistEntries() {
+  if (currentUser && firebaseReady && db) {
+    try {
+      await setDoc(
+        doc(db, "users", currentUser.uid),
+        {
+          username: currentUsername || currentUser.email,
+          entries,
+          updatedAt: Date.now()
+        },
+        { merge: true }
+      );
+    } catch (err) {
+      console.error("Firestore save failed:", err);
+      showToast("Cloud sync failed—saved locally");
+      saveLocalEntries(entries);
+    }
+  } else {
+    saveLocalEntries(entries);
+  }
+}
+
+// ==========================================
+// 7. FRANCHISE-AWARE DUPLICATE DETECTION
+// ==========================================
+function normalizeTitle(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractFranchiseBase(str) {
+  let base = normalizeTitle(str);
+  base = base
+    .replace(/\b(part|pt|season|s|vol|volume|chapter|ch|movie|film|arc)\s*\d+\b/g, "")
+    .replace(/\b(ii|iii|iv|v|2nd|3rd|4th|final)\b/g, "")
+    .replace(/\s+\d+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return base || normalizeTitle(str);
+}
+
+function findMatchingEntry(candidate, excludeId = "") {
+  const normNew = normalizeTitle(candidate.title);
+  const baseNew = extractFranchiseBase(candidate.title);
+
+  for (const item of entries) {
+    if (excludeId && item.id === excludeId) continue;
+    if (item.category !== candidate.category) continue;
+
+    // 1. Exact externalId match
+    if (candidate.externalId && item.externalId && candidate.externalId === item.externalId) {
+      return { match: item, reason: "exact" };
+    }
+
+    const normExisting = normalizeTitle(item.title);
+    if (normExisting === normNew) {
+      return { match: item, reason: "exact" };
+    }
+
+    // 2. Franchise / sequel overlap (e.g., "Dune" vs "Dune part 1")
+    const baseExisting = extractFranchiseBase(item.title);
+    if (baseNew.length >= 3 && baseExisting.length >= 3) {
+      if (
+        baseNew === baseExisting ||
+        normNew.startsWith(baseExisting + " ") ||
+        normExisting.startsWith(baseNew + " ")
+      ) {
+        return { match: item, reason: "franchise" };
+      }
     }
   }
+  return null;
+}
+
+// ==========================================
+// 8. RELIABLE MOBILE AUTOCOMPLETE APIS
+// ==========================================
+function hideSuggestions() {
+  suggestionsList.classList.add("hidden");
+  suggestionsList.innerHTML = "";
 }
 
 function renderSuggestions(items) {
-  suggestionsList.innerHTML = "";
   if (!items.length) {
-    suggestionsList.classList.add("hidden");
+    suggestionsList.innerHTML = `<div class="suggestion-status">No matches found</div>`;
+    suggestionsList.classList.remove("hidden");
     return;
   }
 
+  suggestionsList.innerHTML = "";
   items.forEach((item) => {
-    const li = document.createElement("li");
-    li.className = "suggestion-item";
-    li.innerHTML = `
-      <img src="${item.poster || FALLBACK_POSTER}" alt="" onerror="this.src='${FALLBACK_POSTER}'" />
-      <div class="suggestion-meta">
-        <div class="suggestion-title">${escapeHtml(item.title)}</div>
-        <div class="suggestion-sub">${escapeHtml(item.subtitle)}</div>
-      </div>
-    `;
-    li.addEventListener("pointerdown", (e) => {
+    const row = document.createElement("div");
+    row.className = "suggestion-item";
+    row.setAttribute("role", "option");
+
+    const img = document.createElement("img");
+    img.className = "suggestion-thumb";
+    img.alt = "";
+    img.src = item.poster || "";
+    img.onerror = () => {
+      img.style.visibility = "hidden";
+    };
+
+    const info = document.createElement("div");
+    info.className = "suggestion-info";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "suggestion-title";
+    titleEl.textContent = item.title;
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "suggestion-meta";
+    metaEl.textContent = item.meta || activeCategory;
+
+    info.appendChild(titleEl);
+    info.appendChild(metaEl);
+    row.appendChild(img);
+    row.appendChild(info);
+
+    const selectHandler = (e) => {
       e.preventDefault();
       titleInput.value = item.title;
-      posterUrlInput.value = item.poster || "";
-      externalIdInput.value = item.id || "";
-      suggestionsList.classList.add("hidden");
-    });
-    suggestionsList.appendChild(li);
+      selectedPoster.value = item.poster || "";
+      selectedExternalId.value = item.externalId || "";
+      hideSuggestions();
+    };
+
+    row.addEventListener("pointerdown", selectHandler);
+    suggestionsList.appendChild(row);
   });
 
   suggestionsList.classList.remove("hidden");
 }
 
+// Anime: Jikan -> Kitsu -> AniList fallback
+async function fetchAnimeSuggestions(query, signal) {
+  try {
+    const res = await fetch(
+      `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=7&sfw=true`,
+      { signal }
+    );
+    if (res.ok) {
+      const json = await res.json();
+      if (Array.isArray(json.data) && json.data.length) {
+        return json.data.map((a) => ({
+          title: a.title_english || a.title,
+          poster: a.images?.jpg?.image_url || a.images?.webp?.image_url || "",
+          externalId: `mal_${a.mal_id}`,
+          meta: [a.type, a.year, a.episodes ? `${a.episodes} eps` : ""].filter(Boolean).join(" • ")
+        }));
+      }
+    }
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+  }
+
+  try {
+    const res = await fetch(
+      `https://kitsu.io/api/edge/anime?filter[text]=${encodeURIComponent(query)}&page[limit]=7`,
+      {
+        signal,
+        headers: { Accept: "application/vnd.api+json" }
+      }
+    );
+    if (res.ok) {
+      const json = await res.json();
+      if (Array.isArray(json.data) && json.data.length) {
+        return json.data.map((a) => {
+          const attr = a.attributes || {};
+          return {
+            title: attr.titles?.en || attr.canonicalTitle || query,
+            poster: attr.posterImage?.small || attr.posterImage?.tiny || "",
+            externalId: `kitsu_${a.id}`,
+            meta: [attr.subtype, attr.episodeCount ? `${attr.episodeCount} eps` : ""]
+              .filter(Boolean)
+              .join(" • ")
+          };
+        });
+      }
+    }
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+  }
+
+  const gql = `query ($search: String) {
+    Page(perPage: 7) {
+      media(search: $search, type: ANIME) {
+        id
+        title { english romaji }
+        seasonYear
+        episodes
+        coverImage { medium }
+      }
+    }
+  }`;
+  const res = await fetch("https://graphql.anilist.co", {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query: gql, variables: { search: query } })
+  });
+  if (!res.ok) return [];
+  const json = await res.json();
+  const list = json?.data?.Page?.media || [];
+  return list.map((m) => ({
+    title: m.title?.english || m.title?.romaji || query,
+    poster: m.coverImage?.medium || "",
+    externalId: `anilist_${m.id}`,
+    meta: [m.seasonYear, m.episodes ? `${m.episodes} eps` : ""].filter(Boolean).join(" • ")
+  }));
+}
+
+// Series & K-Drama: TVMaze (strict Korean filter for K-Drama)
+async function fetchShowSuggestions(query, isKDrama, signal) {
+  const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`, {
+    signal
+  });
+  let raw = res.ok ? await res.json() : [];
+
+  if (isKDrama) {
+    let koreanOnly = raw.filter((r) => r.show?.language === "Korean");
+    if (!koreanOnly.length) {
+      const res2 = await fetch(
+        `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query + " korean")}`,
+        { signal }
+      );
+      const raw2 = res2.ok ? await res2.json() : [];
+      koreanOnly = raw2.filter((r) => r.show?.language === "Korean");
+    }
+    raw = koreanOnly;
+  }
+
+  return raw.slice(0, 7).map((r) => {
+    const s = r.show;
+    const year = s.premiered ? s.premiered.slice(0, 4) : "";
+    return {
+      title: s.name,
+      poster: s.image?.medium || s.image?.original || "",
+      externalId: `tvmaze_${s.id}`,
+      meta: [s.language, year].filter(Boolean).join(" • ")
+    };
+  });
+}
+
+// Movie: Direct fetch to iTunes Search API (no blocked JSONP <script>) + Wikipedia fallback
+async function fetchMovieSuggestions(query, signal) {
+  try {
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=movie&entity=movie&limit=7`,
+      { signal }
+    );
+    if (res.ok) {
+      const json = await res.json();
+      if (Array.isArray(json.results) && json.results.length) {
+        return json.results.map((m) => ({
+          title: m.trackName,
+          poster: m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "300x450bb") : "",
+          externalId: `itunes_${m.trackId}`,
+          meta: [m.primaryGenreName, m.releaseDate ? m.releaseDate.slice(0, 4) : ""]
+            .filter(Boolean)
+            .join(" • ")
+        }));
+      }
+    }
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+  }
+
+  const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=prefixsearch&gpssearch=${encodeURIComponent(
+    query + " film"
+  )}&gpslimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=200&format=json&origin=*`;
+  const wRes = await fetch(wikiUrl, { signal });
+  if (!wRes.ok) return [];
+  const wJson = await wRes.json();
+  const pages = Object.values(wJson?.query?.pages || {});
+  return pages.map((p) => ({
+    title: p.title.replace(/\s*\([^)]*film[^)]*\)/i, "").trim(),
+    poster: p.thumbnail?.source || "",
+    externalId: `wiki_${p.pageid}`,
+    meta: "Movie"
+  }));
+}
+
+// Comic (Manga / Manhwa / Comics): AniList MANGA + Jikan Manga fallback
+async function fetchComicSuggestions(query, signal) {
+  try {
+    const gql = `query ($search: String) {
+      Page(perPage: 7) {
+        media(search: $search, type: MANGA) {
+          id
+          title { english romaji }
+          countryOfOrigin
+          chapters
+          coverImage { medium }
+        }
+      }
+    }`;
+    const res = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: gql, variables: { search: query } })
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const list = json?.data?.Page?.media || [];
+      if (list.length) {
+        const originLabel = { KR: "Manhwa", JP: "Manga", CN: "Manhua" };
+        return list.map((m) => ({
+          title: m.title?.english || m.title?.romaji || query,
+          poster: m.coverImage?.medium || "",
+          externalId: `anilist_manga_${m.id}`,
+          meta: [
+            originLabel[m.countryOfOrigin] || "Comic",
+            m.chapters ? `${m.chapters} ch` : ""
+          ]
+            .filter(Boolean)
+            .join(" • ")
+        }));
+      }
+    }
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+  }
+
+  const res = await fetch(
+    `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(query)}&limit=7&sfw=true`,
+    { signal }
+  );
+  if (!res.ok) return [];
+  const json = await res.json();
+  return (json.data || []).map((m) => ({
+    title: m.title_english || m.title,
+    poster: m.images?.jpg?.image_url || "",
+    externalId: `mal_manga_${m.mal_id}`,
+    meta: [m.type, m.chapters ? `${m.chapters} ch` : ""].filter(Boolean).join(" • ")
+  }));
+}
+
+async function triggerAutocompleteSearch(query) {
+  if (activeSearchController) activeSearchController.abort();
+  const controller = new AbortController();
+  activeSearchController = controller;
+  const token = ++latestSearchToken;
+
+  suggestionsList.innerHTML = `<div class="suggestion-status">Searching...</div>`;
+  suggestionsList.classList.remove("hidden");
+
+  try {
+    let results = [];
+    if (activeCategory === "Anime") {
+      results = await fetchAnimeSuggestions(query, controller.signal);
+    } else if (activeCategory === "Series") {
+      results = await fetchShowSuggestions(query, false, controller.signal);
+    } else if (activeCategory === "K-Drama") {
+      results = await fetchShowSuggestions(query, true, controller.signal);
+    } else if (activeCategory === "Movie") {
+      results = await fetchMovieSuggestions(query, controller.signal);
+    } else if (activeCategory === "Comic") {
+      results = await fetchComicSuggestions(query, controller.signal);
+    }
+
+    if (token !== latestSearchToken) return;
+    renderSuggestions(results);
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    if (token === latestSearchToken) hideSuggestions();
+  }
+}
+
 titleInput.addEventListener("input", () => {
-  clearTimeout(searchDebounceTimer);
+  selectedPoster.value = "";
+  selectedExternalId.value = "";
   const q = titleInput.value.trim();
+  clearTimeout(debounceTimer);
   if (q.length < 2) {
-    suggestionsList.classList.add("hidden");
+    hideSuggestions();
     return;
   }
-  searchDebounceTimer = setTimeout(() => triggerAutocomplete(q), 320);
+  debounceTimer = setTimeout(() => triggerAutocompleteSearch(q), 320);
 });
 
 document.addEventListener("pointerdown", (e) => {
-  if (!e.target.closest(".search-wrapper")) {
-    suggestionsList.classList.add("hidden");
+  if (!e.target.closest(".autocomplete-wrapper")) {
+    hideSuggestions();
   }
 });
 
-// Franchise-Aware Duplicate Check
-function findDuplicateEntry(title, category, ignoreId = "") {
-  const norm = normalizeTitle(title);
-  return mediaItems.find(
-    (item) =>
-      item.id !== ignoreId &&
-      item.category === category &&
-      normalizeTitle(item.title) === norm
-  );
+// ==========================================
+// 9. ADD / EDIT / INCREMENT / DELETE ENTRIES
+// ==========================================
+function resetForm() {
+  editEntryId.value = "";
+  selectedPoster.value = "";
+  selectedExternalId.value = "";
+  titleInput.value = "";
+  seasonInput.value = "1";
+  episodeInput.value = "1";
+  timestampInput.value = "";
+  notesInput.value = "";
+  submitBtn.textContent = "Add to List";
+  cancelEditBtn.classList.add("hidden");
+  populateFormStatuses(activeCategory);
+  hideSuggestions();
 }
 
-// CRUD Operations (Cloud + Local Fallback)
-async function saveMediaItem(itemData) {
-  if (currentUser) {
-    const ref = doc(db, "users", currentUser.uid, "media", itemData.id);
-    await setDoc(ref, itemData, { merge: true });
-  } else {
-    const idx = mediaItems.findIndex((i) => i.id === itemData.id);
-    if (idx >= 0) {
-      mediaItems[idx] = itemData;
-    } else {
-      mediaItems.unshift(itemData);
-    }
-    saveLocalItems(mediaItems);
-    renderMediaList();
-  }
-}
-
-async function deleteMediaItem(id) {
-  if (currentUser) {
-    await deleteDoc(doc(db, "users", currentUser.uid, "media", id));
-  } else {
-    mediaItems = mediaItems.filter((i) => i.id !== id);
-    saveLocalItems(mediaItems);
-    renderMediaList();
-  }
-  showToast("Entry deleted");
-}
+cancelEditBtn.addEventListener("click", resetForm);
 
 mediaForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const title = titleInput.value.trim();
   if (!title) return;
 
-  const editId = editIdInput.value;
-  const dup = findDuplicateEntry(title, currentCategory, editId);
-  if (dup) {
-    const proceed = confirm(
-      `"${dup.title}" is already in your ${currentCategory} list. Save anyway?`
-    );
-    if (!proceed) return;
-  }
+  const isEditing = Boolean(editEntryId.value);
+  const existingItem = isEditing ? entries.find((x) => x.id === editEntryId.value) : null;
 
-  const now = Date.now();
-  const existing = editId ? mediaItems.find((i) => i.id === editId) : null;
-
-  const payload = {
-    id: editId || `media_${now}_${Math.random().toString(36).slice(2, 7)}`,
+  const entryData = {
+    id: isEditing ? editEntryId.value : `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    category: activeCategory,
     title,
-    category: currentCategory,
-    status: statusSelect.value,
-    season: currentCategory === "Movie" ? null : Number(seasonInput.value) || 1,
-    episode: currentCategory === "Movie" ? null : Number(episodeInput.value) || 0,
-    timestamp: timestampInput.value.trim(),
+    status: normalizeStatusForCategory(statusSelect.value, activeCategory),
+    season:
+      activeCategory === "Series" || activeCategory === "K-Drama"
+        ? Math.max(1, parseInt(seasonInput.value, 10) || 1)
+        : 1,
+    episode:
+      activeCategory === "Movie" ? 0 : Math.max(0, parseInt(episodeInput.value, 10) || 0),
+    timestamp: activeCategory === "Comic" ? "" : timestampInput.value.trim() || "00:00:00",
     notes: notesInput.value.trim(),
-    poster: posterUrlInput.value || existing?.poster || "",
-    externalId: externalIdInput.value || existing?.externalId || "",
-    createdAt: existing?.createdAt || now,
-    updatedAt: now
+    poster: selectedPoster.value || existingItem?.poster || "",
+    externalId: selectedExternalId.value || existingItem?.externalId || "",
+    updatedAt: Date.now()
   };
 
-  await saveMediaItem(payload);
+  // Duplicate / Franchise Check
+  const dup = findMatchingEntry(entryData, editEntryId.value);
+  if (dup) {
+    const promptMsg =
+      dup.reason === "exact"
+        ? `"${dup.match.title}" is already in your ${dup.match.category} list. Do you want to update that existing entry or add a separate one?`
+        : `Related title "${dup.match.title}" is already in your ${dup.match.category} list. Update that entry instead, or add "${entryData.title}" separately?`;
+
+    const choice = await showDarkDialog({
+      title: dup.reason === "exact" ? "Duplicate Title Found" : "Related Franchise Title Found",
+      message: promptMsg,
+      buttons: [
+        { label: "Cancel", value: "cancel", variant: "btn-secondary" },
+        { label: "Add Separately", value: "separate", variant: "btn-secondary" },
+        { label: "Update Existing", value: "update", variant: "btn-primary" }
+      ]
+    });
+
+    if (!choice || choice === "cancel") return;
+
+    if (choice === "update") {
+      const idx = entries.findIndex((x) => x.id === dup.match.id);
+      if (idx !== -1) {
+        entries[idx] = {
+          ...entries[idx],
+          ...entryData,
+          id: dup.match.id,
+          poster: entryData.poster || dup.match.poster || "",
+          externalId: entryData.externalId || dup.match.externalId || ""
+        };
+      }
+      resetForm();
+      renderList();
+      await persistEntries();
+      showToast(`Updated "${dup.match.title}"`);
+      return;
+    }
+  }
+
+  if (isEditing) {
+    const idx = entries.findIndex((x) => x.id === editEntryId.value);
+    if (idx !== -1) entries[idx] = entryData;
+    showToast("Entry updated");
+  } else {
+    entries.unshift(entryData);
+    showToast("Added to list");
+  }
+
   resetForm();
-  showToast(editId ? "Updated entry" : `Added "${title}"`);
+  renderList();
+  await persistEntries();
 });
 
-function resetForm() {
-  editIdInput.value = "";
-  posterUrlInput.value = "";
-  externalIdInput.value = "";
-  titleInput.value = "";
-  statusSelect.value = "Watching";
-  seasonInput.value = 1;
-  episodeInput.value = 1;
-  timestampInput.value = "";
-  notesInput.value = "";
-  submitBtn.textContent = "Add to List";
-  cancelEditBtn.classList.add("hidden");
-}
-
-cancelEditBtn.addEventListener("click", resetForm);
-
-function startEditItem(item) {
-  updateFormForCategory(item.category);
-  editIdInput.value = item.id;
-  posterUrlInput.value = item.poster || "";
-  externalIdInput.value = item.externalId || "";
+function startEditing(item) {
+  applyCategoryLayout(item.category, false);
+  editEntryId.value = item.id;
   titleInput.value = item.title;
-  statusSelect.value = item.status;
-  if (item.season != null) seasonInput.value = item.season;
-  if (item.episode != null) episodeInput.value = item.episode;
+  selectedPoster.value = item.poster || "";
+  selectedExternalId.value = item.externalId || "";
+  populateFormStatuses(item.category, item.status);
+  seasonInput.value = item.season || 1;
+  episodeInput.value = item.episode ?? 1;
   timestampInput.value = item.timestamp || "";
   notesInput.value = item.notes || "";
   submitBtn.textContent = "Save Changes";
@@ -505,309 +804,557 @@ function startEditItem(item) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async function incrementProgress(item, type) {
-  const updated = { ...item, updatedAt: Date.now() };
-  if (type === "episode") {
-    updated.episode = (Number(updated.episode) || 0) + 1;
-  } else if (type === "season") {
-    updated.season = (Number(updated.season) || 1) + 1;
-    updated.episode = 1;
+async function incrementProgress(id, field) {
+  const item = entries.find((x) => x.id === id);
+  if (!item) return;
+
+  if (field === "season") {
+    item.season = (parseInt(item.season, 10) || 1) + 1;
+    item.episode = 1;
+  } else if (field === "episode") {
+    item.episode = (parseInt(item.episode, 10) || 0) + 1;
   }
-  if (updated.status === "Plan to Watch") {
-    updated.status = "Watching";
-  }
-  await saveMediaItem(updated);
+
+  if (item.status === "Plan to Watch") item.status = "Watching";
+  if (item.status === "Plan to Read") item.status = "Reading";
+  item.updatedAt = Date.now();
+
+  renderList();
+  await persistEntries();
 }
 
-// Render Media Cards
-function escapeHtml(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+async function deleteEntry(item) {
+  const confirmed = await showDarkDialog({
+    title: "Delete Entry",
+    message: `Remove "${item.title}" from your ${item.category} list?`,
+    buttons: [
+      { label: "Cancel", value: false, variant: "btn-secondary" },
+      { label: "Delete", value: true, variant: "btn-danger" }
+    ]
+  });
+
+  if (!confirmed) return;
+  entries = entries.filter((x) => x.id !== item.id);
+  if (editEntryId.value === item.id) resetForm();
+  renderList();
+  await persistEntries();
+  showToast(`Deleted "${item.title}"`);
 }
 
-function renderMediaList() {
+// ==========================================
+// 10. RENDER LIST
+// ==========================================
+function formatProgressLine(item) {
+  if (item.category === "Anime") {
+    return `Ep ${item.episode || 1} • ⏱ ${item.timestamp || "00:00:00"}`;
+  }
+  if (item.category === "Series" || item.category === "K-Drama") {
+    return `S${item.season || 1} • Ep ${item.episode || 1} • ⏱ ${item.timestamp || "00:00:00"}`;
+  }
+  if (item.category === "Movie") {
+    return `⏱ ${item.timestamp || "00:00:00"}`;
+  }
+  if (item.category === "Comic") {
+    return `Chapter ${item.episode || 1}`;
+  }
+  return "";
+}
+
+function renderList() {
   const catFilter = filterCategory.value;
   const statFilter = filterStatus.value;
-  const query = listSearchInput.value.trim().toLowerCase();
+  const query = searchFilterInput.value.trim().toLowerCase();
 
-  const filtered = mediaItems
-    .filter((item) => {
-      if (catFilter !== "All" && item.category !== catFilter) return false;
-      if (statFilter !== "All" && item.status !== statFilter) return false;
-      if (query && !item.title.toLowerCase().includes(query)) return false;
-      return true;
-    })
-    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const filtered = entries.filter((item) => {
+    const normalizedStat = normalizeStatusForCategory(item.status, item.category);
+    if (catFilter !== "All" && item.category !== catFilter) return false;
+    if (statFilter !== "All" && normalizedStat !== statFilter) return false;
+    if (query && !item.title.toLowerCase().includes(query)) return false;
+    return true;
+  });
 
-  statsBar.textContent = `Showing ${filtered.length} of ${mediaItems.length} titles`;
+  countSummary.textContent = `Showing ${filtered.length} of ${entries.length} titles`;
   mediaList.innerHTML = "";
 
   if (!filtered.length) {
-    mediaList.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted);">No entries match your filter. Add a title above to start tracking!</div>`;
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "No entries match your filter. Add a title above to start tracking!";
+    mediaList.appendChild(empty);
     return;
   }
 
   filtered.forEach((item) => {
-    const isComic = item.category === "Comic";
-    const isMovie = item.category === "Movie";
-    let progressText = "";
-
-    if (isMovie) {
-      progressText = item.timestamp ? `⏱ ${escapeHtml(item.timestamp)}` : "Movie";
-    } else if (isComic) {
-      const vol = item.season ? `Vol ${item.season} • ` : "";
-      const page = item.timestamp ? ` (${escapeHtml(item.timestamp)})` : "";
-      progressText = `${vol}Ch ${item.episode ?? 0}${page}`;
-    } else {
-      const ts = item.timestamp ? ` • ⏱ ${escapeHtml(item.timestamp)}` : "";
-      progressText = `S${item.season ?? 1} • Ep ${item.episode ?? 0}${ts}`;
-    }
-
-    const statusClass = `status-${item.status.replace(/\s+/g, "-")}`;
     const card = document.createElement("article");
     card.className = "media-card";
-    card.innerHTML = `
-      <img class="media-poster" src="${item.poster || FALLBACK_POSTER}" alt="" onerror="this.src='${FALLBACK_POSTER}'" />
-      <div class="media-body">
-        <div>
-          <div class="media-top">
-            <h3 class="media-title">${escapeHtml(item.title)}</h3>
-          </div>
-          <div class="badge-row">
-            <span class="badge">${escapeHtml(item.category)}</span>
-            <span class="badge ${statusClass}">${escapeHtml(item.status)}</span>
-          </div>
-          <div class="progress-line">${progressText}</div>
-          ${item.notes ? `<div class="notes-line">${escapeHtml(item.notes)}</div>` : ""}
-        </div>
-        <div class="card-actions">
-          ${
-            !isMovie
-              ? `<button type="button" class="btn btn-secondary btn-sm act-ep">+1 ${
-                  isComic ? "Ch" : "Ep"
-                }</button>`
-              : ""
-          }
-          ${
-            !isMovie && !isComic
-              ? `<button type="button" class="btn btn-secondary btn-sm act-season">+1 S</button>`
-              : ""
-          }
-          <button type="button" class="btn btn-secondary btn-sm act-edit">Edit</button>
-          <button type="button" class="btn btn-danger btn-sm act-del">Delete</button>
-        </div>
-      </div>
-    `;
 
-    const epBtn = card.querySelector(".act-ep");
-    if (epBtn) epBtn.addEventListener("click", () => incrementProgress(item, "episode"));
+    // Poster
+    const posterBox = document.createElement("div");
+    posterBox.className = "poster-box";
+    if (item.poster) {
+      const img = document.createElement("img");
+      img.src = item.poster;
+      img.alt = `${item.title} cover`;
+      img.loading = "lazy";
+      img.onerror = () => {
+        posterBox.innerHTML = "No Cover";
+      };
+      posterBox.appendChild(img);
+    } else {
+      posterBox.textContent = "No Cover";
+    }
 
-    const sBtn = card.querySelector(".act-season");
-    if (sBtn) sBtn.addEventListener("click", () => incrementProgress(item, "season"));
+    // Body
+    const body = document.createElement("div");
+    body.className = "card-body";
 
-    card.querySelector(".act-edit").addEventListener("click", () => startEditItem(item));
-    card.querySelector(".act-del").addEventListener("click", () => {
-      if (confirm(`Delete "${item.title}"?`)) deleteMediaItem(item.id);
-    });
+    const titleEl = document.createElement("h3");
+    titleEl.className = "card-title";
+    titleEl.textContent = item.title;
 
+    const badges = document.createElement("div");
+    badges.className = "badges-row";
+
+    const catBadge = document.createElement("span");
+    catBadge.className = "badge";
+    catBadge.textContent = item.category;
+
+    const statBadge = document.createElement("span");
+    statBadge.className = "badge badge-status";
+    statBadge.textContent = normalizeStatusForCategory(item.status, item.category);
+
+    badges.appendChild(catBadge);
+    badges.appendChild(statBadge);
+
+    const progress = document.createElement("div");
+    progress.className = "progress-line";
+    progress.textContent = formatProgressLine(item);
+
+    body.appendChild(titleEl);
+    body.appendChild(badges);
+    body.appendChild(progress);
+
+    if (item.notes) {
+      const notesEl = document.createElement("div");
+      notesEl.className = "notes-line";
+      notesEl.textContent = item.notes;
+      body.appendChild(notesEl);
+    }
+
+    // Actions
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+
+    if (item.category === "Anime") {
+      const epBtn = document.createElement("button");
+      epBtn.type = "button";
+      epBtn.className = "btn btn-secondary";
+      epBtn.textContent = "+1 Ep";
+      epBtn.onclick = () => incrementProgress(item.id, "episode");
+      actions.appendChild(epBtn);
+    } else if (item.category === "Series" || item.category === "K-Drama") {
+      const epBtn = document.createElement("button");
+      epBtn.type = "button";
+      epBtn.className = "btn btn-secondary";
+      epBtn.textContent = "+1 Ep";
+      epBtn.onclick = () => incrementProgress(item.id, "episode");
+
+      const sBtn = document.createElement("button");
+      sBtn.type = "button";
+      sBtn.className = "btn btn-secondary";
+      sBtn.textContent = "+1 S";
+      sBtn.onclick = () => incrementProgress(item.id, "season");
+
+      actions.appendChild(epBtn);
+      actions.appendChild(sBtn);
+    } else if (item.category === "Comic") {
+      const chBtn = document.createElement("button");
+      chBtn.type = "button";
+      chBtn.className = "btn btn-secondary";
+      chBtn.textContent = "+1 Ch";
+      chBtn.onclick = () => incrementProgress(item.id, "episode");
+      actions.appendChild(chBtn);
+    }
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn btn-secondary";
+    editBtn.textContent = "Edit";
+    editBtn.onclick = () => startEditing(item);
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-danger";
+    delBtn.textContent = "Delete";
+    delBtn.onclick = () => deleteEntry(item);
+
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+    body.appendChild(actions);
+
+    card.appendChild(posterBox);
+    card.appendChild(body);
     mediaList.appendChild(card);
   });
 }
 
-[filterCategory, filterStatus].forEach((el) => el.addEventListener("change", renderMediaList));
-listSearchInput.addEventListener("input", renderMediaList);
+filterCategory.addEventListener("change", renderList);
+filterStatus.addEventListener("change", renderList);
+searchFilterInput.addEventListener("input", renderList);
 
-// JSON Export & Import
+// ==========================================
+// 11. EXPORT & SMART MERGE JSON IMPORT
+// ==========================================
 exportBtn.addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(mediaItems, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(entries, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = `media-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
+  showToast("Exported JSON backup");
 });
 
-importInput.addEventListener("change", async (e) => {
+importBtn.addEventListener("click", () => {
+  importFileInput.value = "";
+  importFileInput.click();
+});
+
+importFileInput.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
+
   try {
     const text = await file.text();
-    const imported = JSON.parse(text);
-    if (!Array.isArray(imported)) throw new Error("Invalid JSON array");
+    const parsed = JSON.parse(text);
+    if (!Array.isArray(parsed)) throw new Error("Invalid JSON array");
 
-    if (currentUser) {
-      const batch = writeBatch(db);
-      imported.forEach((item) => {
-        const id = item.id || `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const ref = doc(db, "users", currentUser.uid, "media", id);
-        batch.set(ref, { ...item, id, updatedAt: item.updatedAt || Date.now() }, { merge: true });
-      });
-      await batch.commit();
-    } else {
-      const map = new Map(mediaItems.map((i) => [i.id, i]));
-      imported.forEach((item) => {
-        const id = item.id || `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        map.set(id, { ...item, id });
-      });
-      mediaItems = Array.from(map.values());
-      saveLocalItems(mediaItems);
-      renderMediaList();
+    let addedCount = 0;
+    let updatedCount = 0;
+    let conflictPolicy = null; // "keep" | "overwrite" | "separate"
+
+    for (const rawItem of parsed) {
+      if (!rawItem || !rawItem.title) continue;
+      const category = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(rawItem.category)
+        ? rawItem.category
+        : "Anime";
+
+      const cleanItem = {
+        id: rawItem.id || `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        category,
+        title: String(rawItem.title).trim(),
+        status: normalizeStatusForCategory(rawItem.status || "Watching", category),
+        season: Math.max(1, parseInt(rawItem.season, 10) || 1),
+        episode: Math.max(0, parseInt(rawItem.episode, 10) || 0),
+        timestamp: rawItem.timestamp || "00:00:00",
+        notes: rawItem.notes || "",
+        poster: rawItem.poster || "",
+        externalId: rawItem.externalId || "",
+        updatedAt: rawItem.updatedAt || Date.now()
+      };
+
+      const existingIdx = entries.findIndex(
+        (x) => x.category === cleanItem.category && normalizeTitle(x.title) === normalizeTitle(cleanItem.title)
+      );
+
+      if (existingIdx === -1) {
+        entries.push(cleanItem);
+        addedCount++;
+      } else {
+        const existing = entries[existingIdx];
+        const differs =
+          existing.episode !== cleanItem.episode ||
+          existing.season !== cleanItem.season ||
+          existing.status !== cleanItem.status;
+
+        if (!differs) continue;
+
+        if (!conflictPolicy) {
+          conflictPolicy = await showDarkDialog({
+            title: "Import Progress Conflict",
+            message: `"${cleanItem.title}" already exists with different progress (Current: Ep ${existing.episode}, ${existing.status} vs. JSON: Ep ${cleanItem.episode}, ${cleanItem.status}). How should conflicts be handled?`,
+            buttons: [
+              { label: "Keep Current", value: "keep", variant: "btn-secondary" },
+              { label: "Import as Separate", value: "separate", variant: "btn-secondary" },
+              { label: "Overwrite with JSON", value: "overwrite", variant: "btn-primary" }
+            ]
+          });
+          if (!conflictPolicy) conflictPolicy = "keep";
+        }
+
+        if (conflictPolicy === "overwrite") {
+          entries[existingIdx] = { ...cleanItem, id: existing.id };
+          updatedCount++;
+        } else if (conflictPolicy === "separate") {
+          entries.push({
+            ...cleanItem,
+            id: `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+          });
+          addedCount++;
+        }
+      }
     }
-    showToast(`Imported ${imported.length} items`);
-  } catch (err) {
-    alert("Failed to import JSON: " + err.message);
-  } finally {
-    importInput.value = "";
+
+    renderList();
+    await persistEntries();
+    await showDarkDialog({
+      title: "Import Complete",
+      message: `Added ${addedCount} new title(s) and updated ${updatedCount} existing title(s).`,
+      buttons: [{ label: "Done", value: true, variant: "btn-primary" }]
+    });
+  } catch {
+    await showDarkDialog({
+      title: "Import Error",
+      message: "Could not read that file. Please select a valid Media Tracker JSON backup.",
+      buttons: [{ label: "OK", value: true, variant: "btn-primary" }]
+    });
   }
 });
 
-// Username + Email Auth & Firestore Sync
-function setAuthModalMode(mode) {
-  authMode = mode;
-  authError.classList.add("hidden");
-  tabLogin.classList.toggle("active", mode === "login");
-  tabSignup.classList.toggle("active", mode === "signup");
+// ==========================================
+// 12. FIREBASE AUTH (OPTIONAL EMAIL + USERNAME)
+// ==========================================
+function setAuthMode(createMode) {
+  isCreateAccountMode = createMode;
+  tabSignIn.classList.toggle("active", !createMode);
+  tabCreateAccount.classList.toggle("active", createMode);
+  authErrorMsg.classList.add("hidden");
+  authSuccessMsg.classList.add("hidden");
 
-  if (mode === "signup") {
-    authIdentifierLabel.textContent = "Choose Username";
-    authIdentifier.placeholder = "e.g. bhaumik (letters/numbers)";
-    signupEmailField.classList.remove("hidden");
-    signupEmail.required = true;
+  if (createMode) {
+    authUsernameLabel.textContent = "Choose Username";
+    authUsernameInput.placeholder = "e.g. alex_99";
+    authEmailGroup.classList.remove("hidden");
+    forgotPasswordRow.classList.add("hidden");
     authSubmitBtn.textContent = "Create Account";
   } else {
-    authIdentifierLabel.textContent = "Username or Email";
-    authIdentifier.placeholder = "e.g. bhaumik or you@email.com";
-    signupEmailField.classList.add("hidden");
-    signupEmail.required = false;
+    authUsernameLabel.textContent = "Username or Email";
+    authUsernameInput.placeholder = "e.g. alex or you@email.com";
+    authEmailGroup.classList.add("hidden");
+    forgotPasswordRow.classList.remove("hidden");
     authSubmitBtn.textContent = "Sign In";
   }
 }
 
-authOpenBtn.addEventListener("click", () => {
-  setAuthModalMode("login");
+tabSignIn.addEventListener("click", () => setAuthMode(false));
+tabCreateAccount.addEventListener("click", () => setAuthMode(true));
+
+openAuthBtn.addEventListener("click", () => {
+  authErrorMsg.classList.add("hidden");
+  authSuccessMsg.classList.add("hidden");
+  lockBodyScroll();
   authModal.classList.remove("hidden");
 });
-authCloseBtn.addEventListener("click", () => authModal.classList.add("hidden"));
-tabLogin.addEventListener("click", () => setAuthModalMode("login"));
-tabSignup.addEventListener("click", () => setAuthModalMode("signup"));
+
+closeAuthBtn.addEventListener("click", () => {
+  authModal.classList.add("hidden");
+  unlockBodyScroll();
+});
+
+function showAuthError(msg) {
+  authSuccessMsg.classList.add("hidden");
+  authErrorMsg.textContent = msg;
+  authErrorMsg.classList.remove("hidden");
+}
+
+function showAuthSuccess(msg) {
+  authErrorMsg.classList.add("hidden");
+  authSuccessMsg.textContent = msg;
+  authSuccessMsg.classList.remove("hidden");
+}
+
+function sanitizeUsername(raw) {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+}
 
 authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  authError.classList.add("hidden");
-  const identifier = authIdentifier.value.trim();
-  const password = authPassword.value;
+  if (!firebaseReady || !auth || !db) {
+    showAuthError("Firebase is not configured yet in script.js.");
+    return;
+  }
+
+  const rawUserField = authUsernameInput.value.trim();
+  const password = authPasswordInput.value;
+  authSubmitBtn.disabled = true;
 
   try {
-    if (authMode === "signup") {
-      const usernameKey = identifier.toLowerCase().replace(/[^a-z0-9_]/g, "");
-      if (usernameKey.length < 3) {
+    if (isCreateAccountMode) {
+      const cleanUser = sanitizeUsername(rawUserField);
+      if (cleanUser.length < 3) {
         throw new Error("Username must be at least 3 letters or numbers.");
       }
-      const email = signupEmail.value.trim();
-      const usernameDocRef = doc(db, "usernames", usernameKey);
-      const existingUser = await getDoc(usernameDocRef);
-      if (existingUser.exists()) {
-        throw new Error("That username is already taken.");
+
+      const usernameDocRef = doc(db, "usernames", cleanUser);
+      const existingSnap = await getDoc(usernameDocRef);
+      if (existingSnap.exists()) {
+        throw new Error(`Username "${cleanUser}" is already taken.`);
       }
 
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      await updateProfile(cred.user, { displayName: identifier });
-      await setDoc(usernameDocRef, { email, uid: cred.user.uid });
-      await migrateLocalItemsToCloud(cred.user.uid);
-      showToast("Account created & synced!");
-    } else {
-      let emailToUse = identifier;
-      if (!identifier.includes("@")) {
-        const usernameKey = identifier.toLowerCase().replace(/[^a-z0-9_]/g, "");
-        const snap = await getDoc(doc(db, "usernames", usernameKey));
-        if (!snap.exists()) {
-          throw new Error("Username not found. Try signing in with your email.");
-        }
-        emailToUse = snap.data().email;
+      const optionalEmail = authEmailInput.value.trim();
+      const hasRealEmail = Boolean(optionalEmail);
+      const authEmailToUse = hasRealEmail
+        ? optionalEmail
+        : `${cleanUser}@${INTERNAL_EMAIL_DOMAIN}`;
+
+      const cred = await createUserWithEmailAndPassword(auth, authEmailToUse, password);
+
+      await setDoc(usernameDocRef, {
+        uid: cred.user.uid,
+        email: authEmailToUse,
+        hasRealEmail
+      });
+
+      const localGuestItems = loadLocalEntries();
+      await setDoc(doc(db, "users", cred.user.uid), {
+        username: cleanUser,
+        hasRealEmail,
+        entries: localGuestItems,
+        updatedAt: Date.now()
+      });
+
+      if (localGuestItems.length) {
+        localStorage.removeItem(LOCAL_STORAGE_KEY);
       }
-      const cred = await signInWithEmailAndPassword(auth, emailToUse, password);
-      await migrateLocalItemsToCloud(cred.user.uid);
+
+      authModal.classList.add("hidden");
+      unlockBodyScroll();
+      showToast(
+        localGuestItems.length
+          ? `Account created! Synced ${localGuestItems.length} local titles.`
+          : "Account created & cloud synced!"
+      );
+    } else {
+      let emailToSignIn = rawUserField;
+      if (!rawUserField.includes("@")) {
+        const cleanUser = sanitizeUsername(rawUserField);
+        const snap = await getDoc(doc(db, "usernames", cleanUser));
+        if (!snap.exists()) {
+          throw new Error(`No account found for username "${cleanUser}".`);
+        }
+        emailToSignIn = snap.data().email;
+      }
+
+      await signInWithEmailAndPassword(auth, emailToSignIn, password);
+      authModal.classList.add("hidden");
+      unlockBodyScroll();
       showToast("Signed in & synced!");
     }
-
-    authForm.reset();
-    authModal.classList.add("hidden");
   } catch (err) {
-    authError.textContent = err.message.replace("Firebase: ", "");
-    authError.classList.remove("hidden");
+    const msg =
+      err.code === "auth/invalid-credential" || err.code === "auth/wrong-password"
+        ? "Incorrect username/email or password."
+        : err.code === "auth/email-already-in-use"
+        ? "That email is already registered. Try signing in instead."
+        : err.message || "Authentication failed.";
+    showAuthError(msg);
+  } finally {
+    authSubmitBtn.disabled = false;
   }
 });
 
-async function migrateLocalItemsToCloud(uid) {
-  const local = getLocalItems();
-  if (!local.length) return;
-  const batch = writeBatch(db);
-  local.forEach((item) => {
-    const ref = doc(db, "users", uid, "media", item.id);
-    batch.set(ref, item, { merge: true });
-  });
-  await batch.commit();
-  localStorage.removeItem(LOCAL_STORAGE_KEY);
-}
+forgotPasswordBtn.addEventListener("click", async () => {
+  if (!firebaseReady || !auth || !db) return;
+  const rawInput = authUsernameInput.value.trim();
+  if (!rawInput) {
+    showAuthError("Enter your Username or Email above first, then tap Forgot Password.");
+    return;
+  }
 
-logoutBtn.addEventListener("click", async () => {
+  try {
+    let targetEmail = rawInput;
+    if (!rawInput.includes("@")) {
+      const cleanUser = sanitizeUsername(rawInput);
+      const snap = await getDoc(doc(db, "usernames", cleanUser));
+      if (!snap.exists()) {
+        showAuthError(`Username "${cleanUser}" not found.`);
+        return;
+      }
+      const data = snap.data();
+      if (!data.hasRealEmail || data.email.endsWith(`@${INTERNAL_EMAIL_DOMAIN}`)) {
+        showAuthError(
+          "This account was created without an email address, so password reset is unavailable."
+        );
+        return;
+      }
+      targetEmail = data.email;
+    }
+
+    await sendPasswordResetEmail(auth, targetEmail);
+    showAuthSuccess(`Password reset email sent to ${targetEmail}.`);
+  } catch (err) {
+    showAuthError(err.message || "Could not send password reset email.");
+  }
+});
+
+signOutBtn.addEventListener("click", async () => {
+  if (!auth) return;
   await signOut(auth);
-  showToast("Signed out (Guest Mode)");
+  authModal.classList.add("hidden");
+  unlockBodyScroll();
+  showToast("Signed out — switched to Guest Mode");
 });
 
-onAuthStateChanged(auth, (user) => {
-  if (unsubscribeFirestore) {
-    unsubscribeFirestore();
-    unsubscribeFirestore = null;
-  }
+if (firebaseReady && auth && db) {
+  onAuthStateChanged(auth, async (user) => {
+    currentUser = user;
+    if (user) {
+      syncStatusBadge.textContent = "Cloud Synced";
+      syncStatusBadge.className = "sync-badge synced";
+      openAuthBtn.textContent = "Account";
 
-  currentUser = user;
-  if (user) {
-    syncStatus.textContent = "Cloud Synced";
-    syncStatus.className = "sync-badge cloud";
-    authOpenBtn.classList.add("hidden");
-    userMenu.classList.remove("hidden");
-    userLabel.textContent = user.displayName || user.email;
+      const userRef = doc(db, "users", user.uid);
+      const snap = await getDoc(userRef);
+      const data = snap.exists() ? snap.data() : {};
+      currentUsername = data.username || user.email.split("@")[0];
 
-    const mediaCol = collection(db, "users", user.uid, "media");
-    unsubscribeFirestore = onSnapshot(mediaCol, (snapshot) => {
-      mediaItems = snapshot.docs.map((d) => d.data());
-      renderMediaList();
-    });
-  } else {
-    syncStatus.textContent = "Guest Mode (Local)";
-    syncStatus.className = "sync-badge guest";
-    authOpenBtn.classList.remove("hidden");
-    userMenu.classList.add("hidden");
-    mediaItems = getLocalItems();
-    renderMediaList();
-  }
-});
+      const cloudList = Array.isArray(data.entries) ? data.entries : [];
+      const guestList = loadLocalEntries();
 
-// PWA Service Worker & Install Prompt
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+      if (guestList.length) {
+        const existingKeys = new Set(
+          cloudList.map((x) => `${x.category}::${normalizeTitle(x.title)}`)
+        );
+        const newFromGuest = guestList.filter(
+          (g) => !existingKeys.has(`${g.category}::${normalizeTitle(g.title)}`)
+        );
+        entries = [...newFromGuest, ...cloudList];
+        localStorage.removeItem(LOCAL_STORAGE_KEY);
+        await setDoc(userRef, { username: currentUsername, entries, updatedAt: Date.now() }, { merge: true });
+      } else {
+        entries = cloudList;
+      }
+
+      signedOutView.classList.add("hidden");
+      signedInView.classList.remove("hidden");
+      accountDisplayName.textContent = currentUsername;
+      accountDisplayEmail.textContent = user.email.endsWith(`@${INTERNAL_EMAIL_DOMAIN}`)
+        ? "Username-only account (no email linked)"
+        : user.email;
+    } else {
+      currentUsername = "";
+      syncStatusBadge.textContent = "Guest Mode";
+      syncStatusBadge.className = "sync-badge guest";
+      openAuthBtn.textContent = "Sign In / Sync";
+
+      signedInView.classList.add("hidden");
+      signedOutView.classList.remove("hidden");
+      entries = loadLocalEntries();
+    }
+    renderList();
   });
+} else {
+  entries = loadLocalEntries();
+  renderList();
 }
 
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  installBtn.classList.remove("hidden");
-});
+// ==========================================
+// 13. INITIALIZE UI & SERVICE WORKER
+// ==========================================
+applyCategoryLayout("Anime", false);
+setAuthMode(false);
 
-installBtn.addEventListener("click", async () => {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  await deferredInstallPrompt.userChoice;
-  deferredInstallPrompt = null;
-  installBtn.classList.add("hidden");
-});
-
-// Initial Render
-updateFormForCategory("Anime");
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
