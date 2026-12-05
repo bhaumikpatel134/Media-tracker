@@ -1860,6 +1860,7 @@ if (firebaseReady && auth && db) {
 // 13. INITIALIZE UI & SERVICE WORKER
 // ==========================================
 applyCategoryLayout("Anime", false);
+syncFilterStatusOptions();
 setAuthMode(false);
 
 if ("serviceWorker" in navigator) {
