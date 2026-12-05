@@ -2,106 +2,94 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f1117" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0f14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Media Tracker" />
   <title>Media Tracker</title>
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%236366f1'/%3E%3Cpolygon points='38,28 74,50 38,72' fill='%23ffffff'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=1" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
-  <header class="app-header">
-    <div class="brand">
-      <div class="brand-logo" aria-hidden="true">▶</div>
-      <div>
-        <h1>Media Tracker</h1>
-        <span id="syncStatus" class="sync-badge guest">Guest Mode (Local)</span>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">▶</div>
+        <div class="brand-text">
+          <h1>Media Tracker</h1>
+          <span id="syncStatusBadge" class="sync-badge guest">Guest Mode</span>
+        </div>
       </div>
-    </div>
+      <button id="openAuthBtn" class="btn btn-primary btn-sm" type="button">Sign In / Sync</button>
+    </header>
 
-    <div class="header-actions">
-      <button id="installBtn" class="btn btn-secondary hidden" type="button">Install App</button>
-      <button id="authOpenBtn" class="btn btn-primary" type="button">Sign In / Sync</button>
-      <div id="userMenu" class="user-menu hidden">
-        <span id="userLabel" class="user-label"></span>
-        <button id="logoutBtn" class="btn btn-ghost" type="button">Sign Out</button>
-      </div>
-    </div>
-  </header>
-
-  <main class="container">
-    <!-- Add / Search Card -->
-    <section class="card form-card">
-      <div class="category-tabs" role="tablist" aria-label="Media Category">
-        <button type="button" class="cat-tab active" data-cat="Anime">Anime</button>
-        <button type="button" class="cat-tab" data-cat="Series">Series</button>
-        <button type="button" class="cat-tab" data-cat="K-Drama">K-Drama</button>
-        <button type="button" class="cat-tab" data-cat="Movie">Movie</button>
-        <button type="button" class="cat-tab" data-cat="Comic">Comic</button>
+    <!-- Add / Edit Entry Card -->
+    <section class="card form-card" aria-label="Media Entry Form">
+      <div id="categoryTabs" class="category-tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-category="Anime">Anime</button>
+        <button type="button" class="tab-btn" data-category="Series">Series</button>
+        <button type="button" class="tab-btn" data-category="K-Drama">K-Drama</button>
+        <button type="button" class="tab-btn" data-category="Movie">Movie</button>
+        <button type="button" class="tab-btn" data-category="Comic">Comic</button>
       </div>
 
       <form id="mediaForm" autocomplete="off">
-        <input type="hidden" id="editId" value="" />
-        <input type="hidden" id="posterUrl" value="" />
-        <input type="hidden" id="externalId" value="" />
+        <input type="hidden" id="editEntryId" value="" />
+        <input type="hidden" id="selectedPoster" value="" />
+        <input type="hidden" id="selectedExternalId" value="" />
 
-        <div class="search-wrapper">
+        <div class="form-group autocomplete-wrapper">
           <label for="titleInput">Title</label>
           <input
             type="text"
             id="titleInput"
-            placeholder="Search Anime, Series, Movie, or Comic..."
+            placeholder="Search Anime title..."
             required
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
           />
-          <ul id="suggestionsList" class="suggestions hidden" role="listbox"></ul>
+          <div id="suggestionsList" class="suggestions-dropdown hidden" role="listbox"></div>
         </div>
 
         <div class="form-grid">
-          <div class="field">
+          <div class="form-group">
             <label for="statusSelect">Status</label>
-            <select id="statusSelect">
-              <option value="Watching">Watching / Reading</option>
-              <option value="Plan to Watch">Plan to Watch / Read</option>
-              <option value="Completed">Completed</option>
-              <option value="On Hold">On Hold</option>
-              <option value="Dropped">Dropped</option>
-            </select>
+            <select id="statusSelect"></select>
           </div>
 
-          <div class="field" id="seasonField">
-            <label for="seasonInput" id="seasonLabel">Season</label>
-            <input type="number" id="seasonInput" min="1" value="1" />
+          <div class="form-group" id="seasonGroup">
+            <label for="seasonInput">Season</label>
+            <input type="number" id="seasonInput" min="1" value="1" inputmode="numeric" />
           </div>
 
-          <div class="field" id="episodeField">
+          <div class="form-group" id="episodeGroup">
             <label for="episodeInput" id="episodeLabel">Episode</label>
-            <input type="number" id="episodeInput" min="0" step="0.5" value="1" />
+            <input type="number" id="episodeInput" min="0" value="1" inputmode="numeric" />
           </div>
 
-          <div class="field" id="timestampField">
-            <label for="timestampInput" id="timestampLabel">Timestamp (HH:MM:SS)</label>
-            <input type="text" id="timestampInput" placeholder="00:14:32" />
+          <div class="form-group" id="timestampGroup">
+            <label for="timestampInput">Timestamp (HH:MM:SS)</label>
+            <input type="text" id="timestampInput" placeholder="00:14:32" inputmode="text" />
           </div>
         </div>
 
-        <div class="field">
+        <div class="form-group">
           <label for="notesInput">Notes (optional)</label>
           <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
         </div>
 
         <div class="form-actions">
           <button type="submit" id="submitBtn" class="btn btn-primary">Add to List</button>
-          <button type="button" id="cancelEditBtn" class="btn btn-secondary hidden">Cancel</button>
+          <button type="button" id="cancelEditBtn" class="btn btn-secondary hidden">Cancel Edit</button>
         </div>
       </form>
     </section>
 
-    <!-- Filters & Backup -->
-    <section class="toolbar">
-      <div class="filter-group">
+    <!-- Compact Filter & Backup Bar -->
+    <section class="toolbar" aria-label="Filter and Backup">
+      <div class="toolbar-row">
         <select id="filterCategory" aria-label="Filter by category">
           <option value="All">All Categories</option>
           <option value="Anime">Anime</option>
@@ -113,72 +101,125 @@
 
         <select id="filterStatus" aria-label="Filter by status">
           <option value="All">All Statuses</option>
-          <option value="Watching">Watching / Reading</option>
-          <option value="Plan to Watch">Plan to Watch / Read</option>
+          <option value="Watching">Watching</option>
+          <option value="Reading">Reading</option>
+          <option value="Plan to Watch">Plan to Watch</option>
+          <option value="Plan to Read">Plan to Read</option>
           <option value="Completed">Completed</option>
           <option value="On Hold">On Hold</option>
           <option value="Dropped">Dropped</option>
         </select>
-
-        <input type="search" id="listSearchInput" placeholder="Filter saved list..." />
       </div>
 
-      <div class="backup-group">
-        <button type="button" id="exportBtn" class="btn btn-secondary">Export JSON</button>
-        <label class="btn btn-secondary file-label">
-          Import JSON
-          <input type="file" id="importInput" accept=".json,application/json" hidden />
-        </label>
+      <div class="toolbar-row toolbar-search-backup">
+        <input type="search" id="searchFilterInput" placeholder="Filter saved list..." aria-label="Search saved titles" />
+        <button type="button" id="exportBtn" class="btn btn-secondary btn-sm">Export</button>
+        <button type="button" id="importBtn" class="btn btn-secondary btn-sm">Import</button>
+        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
       </div>
     </section>
 
-    <!-- Stats Bar -->
-    <div id="statsBar" class="stats-bar"></div>
+    <div class="list-meta">
+      <span id="countSummary">Showing 0 of 0 titles</span>
+    </div>
 
-    <!-- Media Cards Grid -->
-    <section id="mediaList" class="media-grid" aria-live="polite"></section>
-  </main>
+    <!-- Saved Entries List -->
+    <main id="mediaList" class="media-list" aria-live="polite"></main>
+  </div>
 
-  <!-- Auth Modal -->
-  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+  <!-- Cloud Sync Auth Modal -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card">
       <div class="modal-header">
         <h2 id="authModalTitle">Cloud Sync Account</h2>
-        <button type="button" id="authCloseBtn" class="btn btn-ghost" aria-label="Close">✕</button>
-      </div>
-      <p class="modal-sub">Sign in with your Username or Email to sync your list across devices.</p>
-
-      <div class="auth-tabs">
-        <button type="button" id="tabLogin" class="auth-tab active">Sign In</button>
-        <button type="button" id="tabSignup" class="auth-tab">Create Account</button>
+        <button type="button" id="closeAuthBtn" class="icon-close" aria-label="Close modal">&times;</button>
       </div>
 
-      <form id="authForm">
-        <div class="field" id="usernameField">
-          <label for="authIdentifier" id="authIdentifierLabel">Username or Email</label>
-          <input type="text" id="authIdentifier" required placeholder="e.g. bhaumik or you@email.com" />
+      <div id="signedOutView">
+        <p class="modal-subtext">Sign in with your Username or Email to sync your list across devices.</p>
+
+        <div class="auth-mode-tabs">
+          <button type="button" id="tabSignIn" class="auth-tab active">Sign In</button>
+          <button type="button" id="tabCreateAccount" class="auth-tab">Create Account</button>
         </div>
 
-        <div class="field hidden" id="signupEmailField">
-          <label for="signupEmail">Email Address</label>
-          <input type="email" id="signupEmail" placeholder="you@email.com" />
+        <form id="authForm" autocomplete="off">
+          <div class="form-group">
+            <label for="authUsernameInput" id="authUsernameLabel">Username or Email</label>
+            <input
+              type="text"
+              id="authUsernameInput"
+              placeholder="e.g. alex or you@email.com"
+              required
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+            />
+          </div>
+
+          <div class="form-group hidden" id="authEmailGroup">
+            <label for="authEmailInput">Email Address (Optional)</label>
+            <input
+              type="email"
+              id="authEmailInput"
+              placeholder="you@email.com"
+              autocapitalize="none"
+              autocorrect="off"
+            />
+            <small class="field-hint">
+              Optional — add an email if you want password reset recovery. Without an email, forgotten passwords cannot be recovered.
+            </small>
+          </div>
+
+          <div class="form-group">
+            <label for="authPasswordInput">Password</label>
+            <input
+              type="password"
+              id="authPasswordInput"
+              placeholder="Min 6 characters"
+              minlength="6"
+              required
+            />
+          </div>
+
+          <div id="forgotPasswordRow" class="forgot-row">
+            <button type="button" id="forgotPasswordBtn" class="link-btn">Forgot Password?</button>
+          </div>
+
+          <p id="authErrorMsg" class="feedback-msg error hidden"></p>
+          <p id="authSuccessMsg" class="feedback-msg success hidden"></p>
+
+          <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-full">Sign In</button>
+        </form>
+      </div>
+
+      <div id="signedInView" class="hidden">
+        <div class="account-box">
+          <p class="account-label">Signed in as</p>
+          <p id="accountDisplayName" class="account-value"></p>
+          <p id="accountDisplayEmail" class="account-email"></p>
         </div>
-
-        <div class="field">
-          <label for="authPassword">Password</label>
-          <input type="password" id="authPassword" required minlength="6" placeholder="Min 6 characters" />
-        </div>
-
-        <p id="authError" class="error-text hidden"></p>
-
-        <button type="submit" id="authSubmitBtn" class="btn btn-primary full-width">Sign In</button>
-      </form>
+        <button type="button" id="signOutBtn" class="btn btn-danger btn-full">Sign Out</button>
+      </div>
     </div>
   </div>
 
-  <!-- Toast Notification -->
-  <div id="toast" class="toast hidden" role="status"></div>
+  <!-- Custom Dark Dialog Modal (Replaces confirm() & alert()) -->
+  <div id="dialogModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+    <div class="modal-card modal-compact">
+      <div class="modal-header">
+        <h2 id="dialogTitle">Confirm</h2>
+        <button type="button" id="dialogCloseBtn" class="icon-close" aria-label="Close dialog">&times;</button>
+      </div>
+      <p id="dialogMessage" class="modal-subtext"></p>
+      <div id="dialogButtons" class="dialog-actions"></div>
+    </div>
+  </div>
 
-  <script type="module" src="./script.js?v=1"></script>
+  <!-- Toast Banner -->
+  <div id="toastBanner" class="toast hidden" role="status"></div>
+
+  <!-- Firebase Modular SDKs (v10) -->
+  <script type="module" src="script.js?v=10"></script>
 </body>
 </html>
