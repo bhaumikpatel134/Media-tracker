@@ -428,6 +428,25 @@ input::placeholder {
   font-size: 0.82rem;
   color: var(--text-muted);
   margin-bottom: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.timestamp-btn {
+  background: var(--surface-2);
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.timestamp-btn:active {
+  border-color: var(--primary);
 }
 
 .notes-line {

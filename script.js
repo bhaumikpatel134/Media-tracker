@@ -357,8 +357,8 @@ function normalizeTitle(str) {
 function extractFranchiseBase(str) {
   let base = normalizeTitle(str);
   base = base
-    .replace(/\b(part|pt|season|s|vol|volume|chapter|ch|movie|film|arc)\s*\d+\b/g, "")
-    .replace(/\b(ii|iii|iv|v|2nd|3rd|4th|final)\b/g, "")
+    .replace(/(part|pt|season|s|vol|volume|chapter|ch|movie|film|arc)\s*\d+/g, "")
+    .replace(/(ii|iii|iv|v|2nd|3rd|4th|final)/g, "")
     .replace(/\s+\d+$/, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -429,6 +429,29 @@ const searchCache = new Map();
 const NON_DRAMA_TYPES = new Set([
   "Reality", "Variety", "Talk Show", "Game Show", "News", "Sports", "Panel Show", "Award Show"
 ]);
+
+let touchStartX = 0;
+let touchStartY = 0;
+let didScrollSuggestionList = false;
+
+suggestionsList.addEventListener("pointerdown", (e) => {
+  touchStartX = e.clientX;
+  touchStartY = e.clientY;
+  didScrollSuggestionList = false;
+}, { passive: true });
+
+suggestionsList.addEventListener("pointermove", (e) => {
+  if (
+    Math.abs(e.clientX - touchStartX) > 10 ||
+    Math.abs(e.clientY - touchStartY) > 10
+  ) {
+    didScrollSuggestionList = true;
+  }
+}, { passive: true });
+
+suggestionsList.addEventListener("scroll", () => {
+  didScrollSuggestionList = true;
+}, { passive: true });
 
 function secureUrl(url) {
   if (!url || typeof url !== "string") return "";
@@ -502,10 +525,14 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
     row.appendChild(thumb);
     row.appendChild(info);
 
-    // Prevent mousedown from stealing focus before click; close dropdown & keyboard on tap
+    // Prevent mousedown from stealing focus before click; ignore swipe gestures
     row.addEventListener("mousedown", (e) => e.preventDefault());
     row.addEventListener("click", (e) => {
       e.preventDefault();
+      if (didScrollSuggestionList) {
+        didScrollSuggestionList = false;
+        return;
+      }
       titleInput.value = item.title;
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
@@ -807,12 +834,12 @@ async function searchMoviesWikipedia(query, signal) {
       if (/\(character\)|protagonist|fictional|film series|franchise|universe|trilogy|saga|soundtrack|film score|album by|score by|video game|novel|list of|discography/.test(combined)) {
         return false;
       }
-      return /\b(film|movie)\b/.test(combined);
+      return /(film|movie)/.test(combined);
     })
     .slice(0, 8)
     .map((p) => {
       const desc = p.description || "Film";
-      const yearMatch = (p.title + " " + desc).match(/\b(?:18|19|20)\d{2}\b/);
+      const yearMatch = (p.title + " " + desc).match(/(?:18|19|20)\d{2}/);
       return {
         title: p.title.replace(/\s*\((?:\d{4}\s+)?film\)\s*$/i, "").trim(),
         poster: secureUrl(p.thumbnail?.source),
@@ -1114,7 +1141,7 @@ mediaForm.addEventListener("submit", async (e) => {
   await persistEntries();
 });
 
-function startEditing(item) {
+function startEditing(item, focusTimestamp = false) {
   applyCategoryLayout(item.category, false);
   editEntryId.value = item.id;
   titleInput.value = item.title;
@@ -1128,6 +1155,13 @@ function startEditing(item) {
   submitBtn.textContent = "Save Changes";
   cancelEditBtn.classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "smooth" });
+
+  if (focusTimestamp && item.category !== "Comic") {
+    setTimeout(() => {
+      timestampInput.focus();
+      timestampInput.select();
+    }, 250);
+  }
 }
 
 async function incrementProgress(id, field) {
@@ -1172,26 +1206,173 @@ async function deleteEntry(item) {
 }
 
 // ==========================================
-// 10. RENDER LIST
+// 10. RENDER LIST (DOM REUSE + CLICKABLE TIMESTAMP)
 // ==========================================
-function formatProgressLine(item) {
-  const normalizedStat = normalizeStatusForCategory(item.status, item.category);
+function renderProgressContent(progressEl, item, normalizedStat) {
+  progressEl.innerHTML = "";
+
   if (normalizedStat === "Completed") {
-    return "✓ Finished";
+    progressEl.textContent = "✓ Finished";
+    return;
   }
+
+  const tsValue = item.timestamp || "00:00:00";
+  const tsBtn = document.createElement("button");
+  tsBtn.type = "button";
+  tsBtn.className = "timestamp-btn";
+  tsBtn.textContent = `⏱ ${tsValue}`;
+  tsBtn.title = "Tap to edit timestamp";
+  tsBtn.onclick = () => startEditing(item, true);
+
   if (item.category === "Anime") {
-    return `Ep ${item.episode || 1} • ⏱ ${item.timestamp || "00:00:00"}`;
+    progressEl.append(`Ep ${item.episode || 1} • `, tsBtn);
+  } else if (item.category === "Series" || item.category === "K-Drama") {
+    progressEl.append(`S${item.season || 1} • Ep ${item.episode || 1} • `, tsBtn);
+  } else if (item.category === "Movie") {
+    progressEl.append(tsBtn);
+  } else if (item.category === "Comic") {
+    progressEl.textContent = `Chapter ${item.episode || 1}`;
   }
-  if (item.category === "Series" || item.category === "K-Drama") {
-    return `S${item.season || 1} • Ep ${item.episode || 1} • ⏱ ${item.timestamp || "00:00:00"}`;
+}
+
+function updateCardElement(card, item) {
+  const safePoster = secureUrl(item.poster);
+  const posterBox = card.querySelector(".poster-box");
+  let existingImg = posterBox.querySelector("img");
+
+  if (safePoster) {
+    if (!existingImg) {
+      posterBox.innerHTML = "";
+      existingImg = document.createElement("img");
+      existingImg.alt = `${item.title} cover`;
+      existingImg.loading = "lazy";
+      existingImg.referrerPolicy = "no-referrer";
+      existingImg.onerror = () => {
+        posterBox.innerHTML = "No Cover";
+      };
+      posterBox.appendChild(existingImg);
+    }
+    if (existingImg.getAttribute("src") !== safePoster) {
+      existingImg.src = safePoster;
+    }
+    existingImg.alt = `${item.title} cover`;
+  } else {
+    posterBox.textContent = "No Cover";
   }
-  if (item.category === "Movie") {
-    return `⏱ ${item.timestamp || "00:00:00"}`;
+
+  card.querySelector(".card-title").textContent = item.title;
+  card.querySelector(".badges-row .badge:not(.badge-status)").textContent = item.category;
+
+  const normalizedStat = normalizeStatusForCategory(item.status, item.category);
+  card.querySelector(".badge-status").textContent = normalizedStat;
+
+  renderProgressContent(card.querySelector(".progress-line"), item, normalizedStat);
+
+  const notesEl = card.querySelector(".notes-line");
+  if (item.notes) {
+    notesEl.textContent = item.notes;
+    notesEl.classList.remove("hidden");
+  } else {
+    notesEl.textContent = "";
+    notesEl.classList.add("hidden");
   }
-  if (item.category === "Comic") {
-    return `Chapter ${item.episode || 1}`;
+
+  const actions = card.querySelector(".card-actions");
+  actions.innerHTML = "";
+
+  if (item.category === "Anime") {
+    const epBtn = document.createElement("button");
+    epBtn.type = "button";
+    epBtn.className = "btn btn-secondary";
+    epBtn.textContent = "+1 Ep";
+    epBtn.onclick = () => incrementProgress(item.id, "episode");
+    actions.appendChild(epBtn);
+  } else if (item.category === "Series" || item.category === "K-Drama") {
+    const epBtn = document.createElement("button");
+    epBtn.type = "button";
+    epBtn.className = "btn btn-secondary";
+    epBtn.textContent = "+1 Ep";
+    epBtn.onclick = () => incrementProgress(item.id, "episode");
+
+    const sBtn = document.createElement("button");
+    sBtn.type = "button";
+    sBtn.className = "btn btn-secondary";
+    sBtn.textContent = "+1 S";
+    sBtn.onclick = () => incrementProgress(item.id, "season");
+
+    actions.appendChild(epBtn);
+    actions.appendChild(sBtn);
+  } else if (item.category === "Comic") {
+    const chBtn = document.createElement("button");
+    chBtn.type = "button";
+    chBtn.className = "btn btn-secondary";
+    chBtn.textContent = "+1 Ch";
+    chBtn.onclick = () => incrementProgress(item.id, "episode");
+    actions.appendChild(chBtn);
   }
-  return "";
+
+  const editBtn = document.createElement("button");
+  editBtn.type = "button";
+  editBtn.className = "btn btn-secondary";
+  editBtn.textContent = "Edit";
+  editBtn.onclick = () => startEditing(item, false);
+
+  const delBtn = document.createElement("button");
+  delBtn.type = "button";
+  delBtn.className = "btn btn-danger";
+  delBtn.textContent = "Delete";
+  delBtn.onclick = () => deleteEntry(item);
+
+  actions.appendChild(editBtn);
+  actions.appendChild(delBtn);
+}
+
+function buildCardElement(item) {
+  const card = document.createElement("article");
+  card.className = "media-card";
+  card.dataset.id = item.id;
+
+  const posterBox = document.createElement("div");
+  posterBox.className = "poster-box";
+
+  const body = document.createElement("div");
+  body.className = "card-body";
+
+  const titleEl = document.createElement("h3");
+  titleEl.className = "card-title";
+
+  const badges = document.createElement("div");
+  badges.className = "badges-row";
+
+  const catBadge = document.createElement("span");
+  catBadge.className = "badge";
+
+  const statBadge = document.createElement("span");
+  statBadge.className = "badge badge-status";
+
+  badges.appendChild(catBadge);
+  badges.appendChild(statBadge);
+
+  const progress = document.createElement("div");
+  progress.className = "progress-line";
+
+  const notesEl = document.createElement("div");
+  notesEl.className = "notes-line hidden";
+
+  const actions = document.createElement("div");
+  actions.className = "card-actions";
+
+  body.appendChild(titleEl);
+  body.appendChild(badges);
+  body.appendChild(progress);
+  body.appendChild(notesEl);
+  body.appendChild(actions);
+
+  card.appendChild(posterBox);
+  card.appendChild(body);
+
+  updateCardElement(card, item);
+  return card;
 }
 
 function renderList() {
@@ -1208,126 +1389,43 @@ function renderList() {
   });
 
   countSummary.textContent = `Showing ${filtered.length} of ${entries.length} titles`;
-  mediaList.innerHTML = "";
 
+  const emptyEl = mediaList.querySelector(".empty-state");
   if (!filtered.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty-state";
-    empty.textContent = "No entries match your filter. Add a title above to start tracking!";
-    mediaList.appendChild(empty);
+    mediaList.querySelectorAll(".media-card").forEach((el) => el.remove());
+    if (!emptyEl) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "No entries match your filter. Add a title above to start tracking!";
+      mediaList.appendChild(empty);
+    }
     return;
   }
 
-  filtered.forEach((item) => {
-    const card = document.createElement("article");
-    card.className = "media-card";
+  if (emptyEl) emptyEl.remove();
 
-    const posterBox = document.createElement("div");
-    posterBox.className = "poster-box";
-    const safePoster = secureUrl(item.poster);
-    if (safePoster) {
-      const img = document.createElement("img");
-      img.src = safePoster;
-      img.alt = `${item.title} cover`;
-      img.loading = "lazy";
-      img.referrerPolicy = "no-referrer";
-      img.onerror = () => {
-        posterBox.innerHTML = "No Cover";
-      };
-      posterBox.appendChild(img);
+  const existingCards = new Map();
+  mediaList.querySelectorAll(".media-card").forEach((el) => {
+    existingCards.set(el.dataset.id, el);
+  });
+
+  const keepIds = new Set(filtered.map((item) => item.id));
+  existingCards.forEach((el, id) => {
+    if (!keepIds.has(id)) el.remove();
+  });
+
+  filtered.forEach((item, index) => {
+    let card = existingCards.get(item.id);
+    if (!card) {
+      card = buildCardElement(item);
     } else {
-      posterBox.textContent = "No Cover";
+      updateCardElement(card, item);
     }
 
-    const body = document.createElement("div");
-    body.className = "card-body";
-
-    const titleEl = document.createElement("h3");
-    titleEl.className = "card-title";
-    titleEl.textContent = item.title;
-
-    const badges = document.createElement("div");
-    badges.className = "badges-row";
-
-    const catBadge = document.createElement("span");
-    catBadge.className = "badge";
-    catBadge.textContent = item.category;
-
-    const statBadge = document.createElement("span");
-    statBadge.className = "badge badge-status";
-    statBadge.textContent = normalizeStatusForCategory(item.status, item.category);
-
-    badges.appendChild(catBadge);
-    badges.appendChild(statBadge);
-
-    const progress = document.createElement("div");
-    progress.className = "progress-line";
-    progress.textContent = formatProgressLine(item);
-
-    body.appendChild(titleEl);
-    body.appendChild(badges);
-    body.appendChild(progress);
-
-    if (item.notes) {
-      const notesEl = document.createElement("div");
-      notesEl.className = "notes-line";
-      notesEl.textContent = item.notes;
-      body.appendChild(notesEl);
+    const currentAtIndex = mediaList.children[index];
+    if (currentAtIndex !== card) {
+      mediaList.insertBefore(card, currentAtIndex || null);
     }
-
-    const actions = document.createElement("div");
-    actions.className = "card-actions";
-
-    if (item.category === "Anime") {
-      const epBtn = document.createElement("button");
-      epBtn.type = "button";
-      epBtn.className = "btn btn-secondary";
-      epBtn.textContent = "+1 Ep";
-      epBtn.onclick = () => incrementProgress(item.id, "episode");
-      actions.appendChild(epBtn);
-    } else if (item.category === "Series" || item.category === "K-Drama") {
-      const epBtn = document.createElement("button");
-      epBtn.type = "button";
-      epBtn.className = "btn btn-secondary";
-      epBtn.textContent = "+1 Ep";
-      epBtn.onclick = () => incrementProgress(item.id, "episode");
-
-      const sBtn = document.createElement("button");
-      sBtn.type = "button";
-      sBtn.className = "btn btn-secondary";
-      sBtn.textContent = "+1 S";
-      sBtn.onclick = () => incrementProgress(item.id, "season");
-
-      actions.appendChild(epBtn);
-      actions.appendChild(sBtn);
-    } else if (item.category === "Comic") {
-      const chBtn = document.createElement("button");
-      chBtn.type = "button";
-      chBtn.className = "btn btn-secondary";
-      chBtn.textContent = "+1 Ch";
-      chBtn.onclick = () => incrementProgress(item.id, "episode");
-      actions.appendChild(chBtn);
-    }
-
-    const editBtn = document.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "btn btn-secondary";
-    editBtn.textContent = "Edit";
-    editBtn.onclick = () => startEditing(item);
-
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "btn btn-danger";
-    delBtn.textContent = "Delete";
-    delBtn.onclick = () => deleteEntry(item);
-
-    actions.appendChild(editBtn);
-    actions.appendChild(delBtn);
-    body.appendChild(actions);
-
-    card.appendChild(posterBox);
-    card.appendChild(body);
-    mediaList.appendChild(card);
   });
 }
 
