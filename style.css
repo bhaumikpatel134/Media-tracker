@@ -105,27 +105,25 @@ body.modal-open {
   margin-bottom: 12px;
 }
 
-/* All 5 tabs visible cleanly on 375px+ mobile without horizontal clipping */
+/* All 5 tabs visible cleanly without cutting off "K-Drama" */
 .category-tabs {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
   gap: 5px;
   margin-bottom: 12px;
 }
 
 .tab-btn {
+  flex: 1 1 auto;
   background: var(--surface-2);
   color: var(--text-muted);
   border: 1px solid transparent;
   border-radius: 999px;
-  padding: 7px 4px;
-  font-size: 0.78rem;
+  padding: 7px 6px;
+  font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
   text-align: center;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   transition: background 0.15s, color 0.15s;
 }
 
@@ -160,7 +158,7 @@ select {
   border: 1px solid var(--border);
   border-radius: 9px;
   padding: 9px 11px;
-  font-size: 16px; /* Prevents iOS Safari auto-zoom */
+  font-size: 16px;
   outline: none;
   transition: border-color 0.15s;
 }
@@ -254,7 +252,7 @@ input::placeholder {
   margin-bottom: 10px;
 }
 
-/* Autocomplete Dropdown */
+/* iOS Safari Scrollable Autocomplete Dropdown */
 .autocomplete-wrapper {
   position: relative;
 }
@@ -267,10 +265,13 @@ input::placeholder {
   background: #1a1f2c;
   border: 1px solid var(--border);
   border-radius: 10px;
-  max-height: 250px;
+  max-height: 220px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   z-index: 40;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
 }
 
 .suggestion-item {
@@ -280,6 +281,7 @@ input::placeholder {
   padding: 8px 10px;
   cursor: pointer;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  touch-action: pan-y;
 }
 
 .suggestion-item:last-child {
