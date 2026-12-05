@@ -558,7 +558,7 @@ function findMatchingEntry(candidate, excludeId = "") {
 // ==========================================
 // 8. AUTOCOMPLETE (OLD APIs + POSTER + KEYBOARD CLOSE)
 // ==========================================
-const SEARCH_TIMEOUT_MS = 6500;
+const SEARCH_TIMEOUT_MS = 3000;
 const SEARCH_CACHE_LIMIT = 60;
 const searchCache = new Map();
 
@@ -669,6 +669,10 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
         didScrollSuggestionList = false;
         return;
       }
+      if (item.isMovie && activeCategory === "Anime") {
+        applyCategoryLayout("Movie", true);
+        showToast("Switched to Movie category");
+      }
       titleInput.value = item.title;
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
@@ -704,7 +708,7 @@ async function fetchJSON(url, signal, options = {}, ms = SEARCH_TIMEOUT_MS) {
   return withTimeout(res.json(), ms);
 }
 
-function jsonp(buildUrl, signal, ms = 5500, fixedName = "") {
+function jsonp(buildUrl, signal, ms = SEARCH_TIMEOUT_MS, fixedName = "") {
   return new Promise((resolve, reject) => {
     if (signal && signal.aborted) {
       reject(makeAbortError());
@@ -775,7 +779,7 @@ async function searchAnimeAniList(query, signal) {
     Page(perPage: 8) {
       media(search: $search, type: ANIME, isAdult: false) {
         id idMal title { english romaji } seasonYear format episodes
-        coverImage { large medium }
+        coverImage { medium large }
       }
     }
   }`;
@@ -785,18 +789,22 @@ async function searchAnimeAniList(query, signal) {
     body: JSON.stringify({ query: gql, variables: { search: query } })
   });
   return (json?.data?.Page?.media || [])
-    .map((m) => ({
-      title: m.title?.english || m.title?.romaji,
-      poster: secureUrl(m.coverImage?.large || m.coverImage?.medium),
-      externalId: m.idMal ? `mal_${m.idMal}` : `anilist_${m.id}`,
-      meta: [
-        m.format ? String(m.format).replace(/_/g, " ") : "",
-        m.seasonYear,
-        m.episodes ? `${m.episodes} eps` : ""
-      ]
-        .filter(Boolean)
-        .join(" • ")
-    }))
+    .map((m) => {
+      const isMovie = String(m.format || "").toUpperCase() === "MOVIE";
+      return {
+        title: m.title?.english || m.title?.romaji,
+        poster: secureUrl(m.coverImage?.medium || m.coverImage?.large),
+        externalId: m.idMal ? `mal_${m.idMal}` : `anilist_${m.id}`,
+        isMovie,
+        meta: [
+          m.format ? String(m.format).replace(/_/g, " ") : "",
+          m.seasonYear,
+          !isMovie && m.episodes ? `${m.episodes} eps` : ""
+        ]
+          .filter(Boolean)
+          .join(" • ")
+      };
+    })
     .filter((x) => x.title);
 }
 
@@ -809,14 +817,16 @@ async function searchAnimeKitsu(query, signal) {
   return (json?.data || [])
     .map((a) => {
       const attr = a.attributes || {};
+      const isMovie = String(attr.subtype || "").toLowerCase() === "movie";
       return {
         title: attr.titles?.en || attr.canonicalTitle || attr.titles?.en_jp,
         poster: secureUrl(attr.posterImage?.medium || attr.posterImage?.small),
         externalId: `kitsu_${a.id}`,
+        isMovie,
         meta: [
           attr.subtype ? String(attr.subtype).toUpperCase() : "",
           attr.startDate ? attr.startDate.slice(0, 4) : "",
-          attr.episodeCount ? `${attr.episodeCount} eps` : ""
+          !isMovie && attr.episodeCount ? `${attr.episodeCount} eps` : ""
         ]
           .filter(Boolean)
           .join(" • ")
@@ -831,12 +841,18 @@ async function searchAnimeJikan(query, signal) {
     signal
   );
   return (json?.data || [])
-    .map((a) => ({
-      title: a.title_english || a.title,
-      poster: secureUrl(a.images?.jpg?.image_url || a.images?.webp?.image_url),
-      externalId: `mal_${a.mal_id}`,
-      meta: [a.type, a.year, a.episodes ? `${a.episodes} eps` : ""].filter(Boolean).join(" • ")
-    }))
+    .map((a) => {
+      const isMovie = String(a.type || "").toLowerCase() === "movie";
+      return {
+        title: a.title_english || a.title,
+        poster: secureUrl(a.images?.jpg?.image_url || a.images?.webp?.image_url),
+        externalId: `mal_${a.mal_id}`,
+        isMovie,
+        meta: [a.type, a.year, !isMovie && a.episodes ? `${a.episodes} eps` : ""]
+          .filter(Boolean)
+          .join(" • ")
+      };
+    })
     .filter((x) => x.title);
 }
 
@@ -861,13 +877,23 @@ function isJapaneseAnimation(show) {
   return show.type === "Animation" && (lang === "japanese" || country === "JP");
 }
 
-async function searchShowsTVMaze(query, category, signal) {
+function matchesQueryPrefix(title, query) {
+  const qTokens = normalizeTitle(query).split(" ").filter(Boolean);
+  if (!qTokens.length) return false;
+  const tTokens = normalizeTitle(title).split(" ").filter(Boolean);
+  return qTokens.every((qt) => tTokens.some((tt) => tt.startsWith(qt)));
+}
+
+async function fetchTVMazeRaw(q, signal) {
   const json = await fetchJSON(
-    `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`,
+    `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(q)}`,
     signal
   );
-  const shows = (Array.isArray(json) ? json : []).map((r) => r.show).filter(Boolean);
+  return (Array.isArray(json) ? json : []).map((r) => r.show).filter(Boolean);
+}
 
+async function searchShowsTVMaze(query, category, signal) {
+  let shows = await fetchTVMazeRaw(query, signal);
   let picked;
   let emptyMessage;
 
@@ -875,6 +901,19 @@ async function searchShowsTVMaze(query, category, signal) {
     picked = shows.filter(
       (s) => isKoreanShow(s) && s.type !== "Animation" && !NON_DRAMA_TYPES.has(s.type)
     );
+    if (!picked.length && query.trim().includes(" ")) {
+      const prefixQuery = query.trim().split(/\s+/).slice(0, -1).join(" ");
+      if (prefixQuery.length >= 2) {
+        const fallbackShows = await fetchTVMazeRaw(prefixQuery, signal);
+        picked = fallbackShows.filter(
+          (s) =>
+            isKoreanShow(s) &&
+            s.type !== "Animation" &&
+            !NON_DRAMA_TYPES.has(s.type) &&
+            matchesQueryPrefix(s.name, query)
+        );
+      }
+    }
     emptyMessage = "No Korean dramas found. Try the Series tab, or type the title manually.";
   } else {
     picked = shows.filter((s) => !isKoreanShow(s) && !isJapaneseAnimation(s));
@@ -929,7 +968,7 @@ async function searchMoviesIMDb(query, signal) {
   const data = await jsonp(
     () => `https://sg.media-imdb.com/suggests/${clean[0]}/${encodeURIComponent(clean)}.json`,
     signal,
-    5000,
+    SEARCH_TIMEOUT_MS,
     `imdb$${clean}`
   );
   return mapIMDbResults(data).slice(0, 8);
@@ -940,7 +979,7 @@ async function searchMoviesITunes(query, signal) {
     (cb) =>
       `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=US&media=movie&entity=movie&limit=8&callback=${cb}`,
     signal,
-    5000
+    SEARCH_TIMEOUT_MS
   );
   return (data?.results || [])
     .filter((m) => m.trackName)
@@ -2010,8 +2049,8 @@ if (firebaseReady && auth && db) {
       entries = merged;
       saveCloudCache(user.uid, entries);
       if (guestList.length) {
-  saveLocalEntries([]);
-}
+        saveLocalEntries([]);
+      }
 
       if (didChange) {
         await setDoc(
