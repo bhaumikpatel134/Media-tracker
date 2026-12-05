@@ -50,12 +50,20 @@ const INTERNAL_EMAIL_DOMAIN = "mediatracker.local";
 const VIDEO_STATUSES = ["Watching", "Plan to Watch", "Completed", "On Hold", "Dropped"];
 const READING_STATUSES = ["Reading", "Plan to Read", "Completed", "On Hold", "Dropped"];
 
+const FRANCHISE_GROUPS = [
+  ["naruto", "boruto"],
+  ["dragon ball", "super dragon ball"],
+  ["breaking bad", "better call saul"],
+  ["game of thrones", "house of the dragon"],
+  ["the walking dead", "fear the walking dead"],
+  ["avatar the last airbender", "the legend of korra"]
+];
+
 let entries = [];
 let activeCategory = "Anime";
 let currentUser = null;
 let currentUsername = "";
 let isCreateAccountMode = false;
-let lockedScrollY = 0;
 
 // Autocomplete state
 let debounceTimer = null;
@@ -128,31 +136,12 @@ const dialogCloseBtn = document.getElementById("dialogCloseBtn");
 const toastBanner = document.getElementById("toastBanner");
 
 // ==========================================
-// 4. MODAL SCROLL LOCK & DARK DIALOG HELPERS
+// 4. MODAL SCROLL GUARD & DARK DIALOG HELPERS
 // ==========================================
-function lockBodyScroll() {
-  if (document.body.classList.contains("modal-open")) return;
-  lockedScrollY = window.scrollY || 0;
-  document.body.style.top = `-${lockedScrollY}px`;
-  document.body.classList.add("modal-open");
+function syncModalScrollState() {
+  const anyOpen = !authModal.classList.contains("hidden") || !dialogModal.classList.contains("hidden");
+  document.body.classList.toggle("modal-open", anyOpen);
 }
-
-function unlockBodyScroll() {
-  if (!document.body.classList.contains("modal-open")) return;
-  document.body.classList.remove("modal-open");
-  document.body.style.top = "";
-  window.scrollTo(0, lockedScrollY);
-}
-
-document.querySelectorAll(".modal-backdrop input").forEach((inp) => {
-  inp.addEventListener("blur", () => {
-    setTimeout(() => {
-      if (document.body.classList.contains("modal-open")) {
-        window.scrollTo(0, 0);
-      }
-    }, 60);
-  });
-});
 
 let toastTimeout = null;
 function showToast(msg) {
@@ -162,18 +151,27 @@ function showToast(msg) {
   toastTimeout = setTimeout(() => toastBanner.classList.add("hidden"), 3000);
 }
 
+let activeDialogResolver = null;
 function showDarkDialog({ title, message, buttons }) {
+  if (activeDialogResolver) {
+    const prev = activeDialogResolver;
+    activeDialogResolver = null;
+    prev(null);
+  }
+
   return new Promise((resolve) => {
+    activeDialogResolver = resolve;
     dialogTitle.textContent = title;
     dialogMessage.textContent = message;
     dialogButtons.innerHTML = "";
 
     const cleanup = (val) => {
+      if (!activeDialogResolver) return;
+      const done = activeDialogResolver;
+      activeDialogResolver = null;
       dialogModal.classList.add("hidden");
-      if (authModal.classList.contains("hidden")) {
-        unlockBodyScroll();
-      }
-      resolve(val);
+      syncModalScrollState();
+      done(val);
     };
 
     buttons.forEach((btnCfg) => {
@@ -186,8 +184,9 @@ function showDarkDialog({ title, message, buttons }) {
     });
 
     dialogCloseBtn.onclick = () => cleanup(null);
-    lockBodyScroll();
     dialogModal.classList.remove("hidden");
+    dialogModal.scrollTop = 0;
+    syncModalScrollState();
   });
 }
 
@@ -270,6 +269,36 @@ categoryTabs.addEventListener("click", (e) => {
   }
 });
 
+// Timestamp HH:MM:SS helpers
+function formatTimestampDigits(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
+  const parts = [];
+  if (digits.length > 0) parts.push(digits.slice(0, 2));
+  if (digits.length > 2) parts.push(digits.slice(2, 4));
+  if (digits.length > 4) parts.push(digits.slice(4, 6));
+  return parts.join(":");
+}
+
+function normalizeTimestamp(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
+  if (!digits) return "00:00:00";
+  const padded = digits.padStart(6, "0");
+  const hh = padded.slice(0, 2);
+  const mm = String(Math.min(59, Number(padded.slice(2, 4)))).padStart(2, "0");
+  const ss = String(Math.min(59, Number(padded.slice(4, 6)))).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
+timestampInput.addEventListener("input", (e) => {
+  e.target.value = formatTimestampDigits(e.target.value);
+});
+
+timestampInput.addEventListener("blur", (e) => {
+  if (e.target.value.trim()) {
+    e.target.value = normalizeTimestamp(e.target.value);
+  }
+});
+
 // ==========================================
 // 6. STORAGE & CLOUD SYNC (LOCAL + FIRESTORE)
 // ==========================================
@@ -336,6 +365,32 @@ function extractFranchiseBase(str) {
   return base || normalizeTitle(str);
 }
 
+function getFranchiseRoots(normalizedTitle) {
+  const roots = new Set([normalizedTitle]);
+  for (const group of FRANCHISE_GROUPS) {
+    if (group.some((term) => normalizedTitle === term || normalizedTitle.startsWith(term + " "))) {
+      group.forEach((term) => roots.add(term));
+    }
+  }
+  return Array.from(roots);
+}
+
+function isRelatedFranchiseTitle(titleA, titleB) {
+  if (!titleA || !titleB) return false;
+  if (titleA === titleB) return true;
+
+  const checkPrefix = (shorter, longer) =>
+    shorter.length >= 4 && longer.startsWith(shorter + " ");
+
+  if (checkPrefix(titleA, titleB) || checkPrefix(titleB, titleA)) return true;
+
+  const rootsA = getFranchiseRoots(titleA);
+  const rootsB = getFranchiseRoots(titleB);
+  return rootsA.some((rA) =>
+    rootsB.some((rB) => rA === rB || checkPrefix(rA, rB) || checkPrefix(rB, rA))
+  );
+}
+
 function findMatchingEntry(candidate, excludeId = "") {
   const normNew = normalizeTitle(candidate.title);
   const baseNew = extractFranchiseBase(candidate.title);
@@ -354,23 +409,20 @@ function findMatchingEntry(candidate, excludeId = "") {
     }
 
     const baseExisting = extractFranchiseBase(item.title);
-    if (baseNew.length >= 3 && baseExisting.length >= 3) {
-      if (
-        baseNew === baseExisting ||
-        normNew.startsWith(baseExisting + " ") ||
-        normExisting.startsWith(baseNew + " ")
-      ) {
-        return { match: item, reason: "franchise" };
-      }
+    if (
+      isRelatedFranchiseTitle(baseNew, baseExisting) ||
+      isRelatedFranchiseTitle(normNew, normExisting)
+    ) {
+      return { match: item, reason: "franchise" };
     }
   }
   return null;
 }
 
 // ==========================================
-// 8. AUTOCOMPLETE (MULTI-SOURCE, TIMEOUT-SAFE)
+// 8. AUTOCOMPLETE (OLD APIs + POSTER + KEYBOARD CLOSE)
 // ==========================================
-const SEARCH_TIMEOUT_MS = 6000;
+const SEARCH_TIMEOUT_MS = 6500;
 const SEARCH_CACHE_LIMIT = 60;
 const searchCache = new Map();
 
@@ -380,7 +432,16 @@ const NON_DRAMA_TYPES = new Set([
 
 function secureUrl(url) {
   if (!url || typeof url !== "string") return "";
-  return url.replace(/^http:\/\//i, "https://");
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      parsed.protocol = "https:";
+      return parsed.href;
+    }
+    return "";
+  } catch {
+    return url.replace(/^http:\/\//i, "https://");
+  }
 }
 
 function hideSuggestions() {
@@ -414,10 +475,11 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
       thumb = document.createElement("img");
       thumb.className = "suggestion-thumb";
       thumb.alt = "";
+      thumb.loading = "lazy";
       thumb.referrerPolicy = "no-referrer";
       thumb.src = item.poster;
       thumb.onerror = () => {
-        thumb.style.visibility = "hidden";
+        thumb.style.display = "none";
       };
     } else {
       thumb = document.createElement("div");
@@ -440,13 +502,15 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
     row.appendChild(thumb);
     row.appendChild(info);
 
-    // Prevent input blur on mousedown; "click" only fires on a real tap, so swipe-scrolling never selects
+    // Prevent mousedown from stealing focus before click; close dropdown & keyboard on tap
     row.addEventListener("mousedown", (e) => e.preventDefault());
-    row.addEventListener("click", () => {
+    row.addEventListener("click", (e) => {
+      e.preventDefault();
       titleInput.value = item.title;
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
       hideSuggestions();
+      titleInput.blur();
     });
 
     suggestionsList.appendChild(row);
@@ -456,7 +520,6 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
   suggestionsList.classList.remove("hidden");
 }
 
-// ---------- Network helpers (every request has a timeout, so "Searching..." can never hang) ----------
 function makeAbortError() {
   return new DOMException("Aborted", "AbortError");
 }
@@ -470,12 +533,15 @@ function withTimeout(promise, ms) {
 }
 
 async function fetchJSON(url, signal, options = {}, ms = SEARCH_TIMEOUT_MS) {
-  const res = await withTimeout(fetch(url, { ...options, signal, credentials: "omit" }), ms);
+  const res = await withTimeout(
+    fetch(url, { ...options, signal, mode: "cors", credentials: "omit" }),
+    ms
+  );
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return withTimeout(res.json(), ms);
 }
 
-function jsonp(buildUrl, signal, ms = 5000, fixedName = "") {
+function jsonp(buildUrl, signal, ms = 5500, fixedName = "") {
   return new Promise((resolve, reject) => {
     if (signal && signal.aborted) {
       reject(makeAbortError());
@@ -495,9 +561,15 @@ function jsonp(buildUrl, signal, ms = 5000, fixedName = "") {
       finished = true;
       clearTimeout(timer);
       if (signal) signal.removeEventListener("abort", onAbort);
-      script.remove();
-      window[callbackName] = () => {}; // a late response is ignored instead of throwing
-      setTimeout(() => { delete window[callbackName]; }, 10000);
+      if (script.parentNode) script.parentNode.removeChild(script);
+      window[callbackName] = () => {};
+      setTimeout(() => {
+        try {
+          delete window[callbackName];
+        } catch {
+          window[callbackName] = undefined;
+        }
+      }, 10000);
       fn(value);
     }
 
@@ -507,11 +579,10 @@ function jsonp(buildUrl, signal, ms = 5000, fixedName = "") {
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
 
     script.src = buildUrl(callbackName);
-    document.body.appendChild(script);
+    document.head.appendChild(script);
   });
 }
 
-// Try each source in order. First source with results wins; errors are collected and shown if all fail.
 async function runSources(sources, signal) {
   const errors = [];
   let anySourceReplied = false;
@@ -538,7 +609,7 @@ async function runSources(sources, signal) {
 // ---------- 1. Anime: AniList -> Kitsu -> Jikan ----------
 async function searchAnimeAniList(query, signal) {
   const gql = `query ($search: String) {
-    Page(perPage: 10) {
+    Page(perPage: 8) {
       media(search: $search, type: ANIME, isAdult: false) {
         id idMal title { english romaji } seasonYear format episodes
         coverImage { large medium }
@@ -559,14 +630,16 @@ async function searchAnimeAniList(query, signal) {
         m.format ? String(m.format).replace(/_/g, " ") : "",
         m.seasonYear,
         m.episodes ? `${m.episodes} eps` : ""
-      ].filter(Boolean).join(" • ")
+      ]
+        .filter(Boolean)
+        .join(" • ")
     }))
     .filter((x) => x.title);
 }
 
 async function searchAnimeKitsu(query, signal) {
   const json = await fetchJSON(
-    `https://kitsu.io/api/edge/anime?filter%5Btext%5D=${encodeURIComponent(query)}&page%5Blimit%5D=10`,
+    `https://kitsu.io/api/edge/anime?filter%5Btext%5D=${encodeURIComponent(query)}&page%5Blimit%5D=8`,
     signal,
     { headers: { Accept: "application/vnd.api+json" } }
   );
@@ -575,13 +648,15 @@ async function searchAnimeKitsu(query, signal) {
       const attr = a.attributes || {};
       return {
         title: attr.titles?.en || attr.canonicalTitle || attr.titles?.en_jp,
-        poster: secureUrl(attr.posterImage?.small || attr.posterImage?.tiny),
+        poster: secureUrl(attr.posterImage?.medium || attr.posterImage?.small),
         externalId: `kitsu_${a.id}`,
         meta: [
           attr.subtype ? String(attr.subtype).toUpperCase() : "",
           attr.startDate ? attr.startDate.slice(0, 4) : "",
           attr.episodeCount ? `${attr.episodeCount} eps` : ""
-        ].filter(Boolean).join(" • ")
+        ]
+          .filter(Boolean)
+          .join(" • ")
       };
     })
     .filter((x) => x.title);
@@ -589,7 +664,7 @@ async function searchAnimeKitsu(query, signal) {
 
 async function searchAnimeJikan(query, signal) {
   const json = await fetchJSON(
-    `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=10&sfw=true`,
+    `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=8&sfw=true`,
     signal
   );
   return (json?.data || [])
@@ -602,22 +677,25 @@ async function searchAnimeJikan(query, signal) {
     .filter((x) => x.title);
 }
 
-// ---------- 2. Series & K-Drama: TVMaze (K-Drama = Korean dramas only, Series = everything else) ----------
+// ---------- 2. Series & K-Drama: TVMaze ----------
 function isKoreanShow(show) {
-  return (
-    show.language === "Korean" ||
-    show.network?.country?.code === "KR" ||
-    show.webChannel?.country?.code === "KR"
-  );
+  const lang = (show.language || "").toLowerCase();
+  const country = (
+    show.network?.country?.code ||
+    show.webChannel?.country?.code ||
+    ""
+  ).toUpperCase();
+  return lang === "korean" || country === "KR";
 }
 
 function isJapaneseAnimation(show) {
-  return (
-    show.type === "Animation" &&
-    (show.language === "Japanese" ||
-      show.network?.country?.code === "JP" ||
-      show.webChannel?.country?.code === "JP")
-  );
+  const lang = (show.language || "").toLowerCase();
+  const country = (
+    show.network?.country?.code ||
+    show.webChannel?.country?.code ||
+    ""
+  ).toUpperCase();
+  return show.type === "Animation" && (lang === "japanese" || country === "JP");
 }
 
 async function searchShowsTVMaze(query, category, signal) {
@@ -646,65 +724,60 @@ async function searchShowsTVMaze(query, category, signal) {
     }
   }
 
-  const items = picked.slice(0, 10).map((s) => ({
+  const items = picked.slice(0, 8).map((s) => ({
     title: s.name,
     poster: secureUrl(s.image?.medium || s.image?.original),
     externalId: `tvmaze_${s.id}`,
     meta: [
       s.network?.name || s.webChannel?.name || s.language,
       s.premiered ? s.premiered.slice(0, 4) : ""
-    ].filter(Boolean).join(" • ")
+    ]
+      .filter(Boolean)
+      .join(" • ")
   }));
 
   return { items, emptyMessage };
 }
 
-// ---------- 3. Movie: iTunes (JSONP) -> Wikipedia ----------
+// ---------- 3. Movie: IMDb JSONP -> iTunes JSONP -> Filtered Wikipedia ----------
 function mapIMDbResults(json) {
-  const movieTypes = new Set(["movie", "tvMovie", "video"]);
+  const movieTypes = new Set(["feature", "movie", "tvMovie", "video"]);
   return (json?.d || [])
     .filter((r) => r && r.l && String(r.id || "").startsWith("tt") && movieTypes.has(r.qid))
-    .map((r) => ({
-      title: r.l,
-      poster: secureUrl(r.i?.imageUrl ? r.i.imageUrl.replace("._V1_.", "._V1_QL75_UX300_.") : ""),
-      externalId: `imdb_${r.id}`,
-      meta: [r.y, r.s ? r.s.split(",").slice(0, 2).join(",").trim() : ""]
-        .filter(Boolean)
-        .join(" • ")
-    }));
+    .map((r) => {
+      const rawImg = Array.isArray(r.i) ? r.i[0] : (r.i?.imageUrl || "");
+      const thumbUrl = rawImg
+        ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_QL75_UX300_.jpg")
+        : "";
+      return {
+        title: r.l,
+        poster: secureUrl(thumbUrl),
+        externalId: `imdb_${r.id}`,
+        meta: [r.y, r.s ? r.s.split(",").slice(0, 2).join(",").trim() : ""]
+          .filter(Boolean)
+          .join(" • ")
+      };
+    });
 }
 
 async function searchMoviesIMDb(query, signal) {
-  const clean = query.trim().toLowerCase();
-  try {
-    const json = await fetchJSON(
-      `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(clean)}.json`,
-      signal,
-      {},
-      3500
-    );
-    return mapIMDbResults(json);
-  } catch (err) {
-    if (err.name === "AbortError" || signal.aborted) throw err;
-    // Browser blocked the request (CORS)? Try IMDb's script-tag (JSONP) version for simple titles.
-    const slug = clean.replace(/\s+/g, "_");
-    if (!/^[a-z0-9_]+$/.test(slug)) throw err;
-    const data = await jsonp(
-      () => `https://sg.media-imdb.com/suggests/${slug[0]}/${slug}.json`,
-      signal,
-      3500,
-      `imdb$${slug}`
-    );
-    return mapIMDbResults(data);
-  }
+  const clean = query.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!clean) return [];
+  const data = await jsonp(
+    () => `https://sg.media-imdb.com/suggests/${clean[0]}/${encodeURIComponent(clean)}.json`,
+    signal,
+    5000,
+    `imdb$${clean}`
+  );
+  return mapIMDbResults(data).slice(0, 8);
 }
 
 async function searchMoviesITunes(query, signal) {
   const data = await jsonp(
     (cb) =>
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=US&media=movie&entity=movie&limit=10&callback=${cb}`,
+      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=US&media=movie&entity=movie&limit=8&callback=${cb}`,
     signal,
-    4000
+    5000
   );
   return (data?.results || [])
     .filter((m) => m.trackName)
@@ -721,7 +794,7 @@ async function searchMoviesITunes(query, signal) {
 async function searchMoviesWikipedia(query, signal) {
   const url =
     "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search" +
-    `&gsrsearch=${encodeURIComponent(query + " film")}&gsrlimit=10` +
+    `&gsrsearch=${encodeURIComponent(query.trim() + " film")}&gsrlimit=8` +
     "&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=300";
   const json = await fetchJSON(url, signal);
   const pages = Object.values(json?.query?.pages || {}).sort(
@@ -729,11 +802,19 @@ async function searchMoviesWikipedia(query, signal) {
   );
 
   return pages
-    .filter((p) => /\bfilm\b/i.test(p.description || "") && !/series|franchise|soundtrack|album/i.test(p.description || ""))
+    .filter((p) => {
+      const combined = `${p.title || ""} ${p.description || ""}`.toLowerCase();
+      if (/\(character\)|protagonist|fictional|film series|franchise|universe|trilogy|saga|soundtrack|film score|album by|score by|video game|novel|list of|discography/.test(combined)) {
+        return false;
+      }
+      return /\b(film|movie)\b/.test(combined);
+    })
+    .slice(0, 8)
     .map((p) => {
-      const yearMatch = (p.description || "").match(/\b(?:18|19|20)\d{2}\b/);
+      const desc = p.description || "Film";
+      const yearMatch = (p.title + " " + desc).match(/\b(?:18|19|20)\d{2}\b/);
       return {
-        title: p.title.replace(/\s*\([^)]*film\)\s*$/i, ""),
+        title: p.title.replace(/\s*\((?:\d{4}\s+)?film\)\s*$/i, "").trim(),
         poster: secureUrl(p.thumbnail?.source),
         externalId: `wiki_${p.pageid}`,
         meta: ["Film", yearMatch ? yearMatch[0] : ""].filter(Boolean).join(" • ")
@@ -741,10 +822,10 @@ async function searchMoviesWikipedia(query, signal) {
     });
 }
 
-// ---------- 4. Comic: AniList (manga) -> Jikan ----------
+// ---------- 4. Comic: AniList -> Jikan ----------
 async function searchComicAniList(query, signal) {
   const gql = `query ($search: String) {
-    Page(perPage: 10) {
+    Page(perPage: 8) {
       media(search: $search, type: MANGA, isAdult: false, format_not_in: [NOVEL]) {
         id title { english romaji } countryOfOrigin chapters coverImage { medium }
       }
@@ -770,7 +851,7 @@ async function searchComicAniList(query, signal) {
 
 async function searchComicJikan(query, signal) {
   const json = await fetchJSON(
-    `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(query)}&limit=10&sfw=true`,
+    `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(query)}&limit=8&sfw=true`,
     signal
   );
   return (json?.data || [])
@@ -835,7 +916,7 @@ async function triggerAutocompleteSearch(query) {
 
   try {
     const out = await runSources(sourcesForCategory(category, query), controller.signal);
-    if (token !== latestSearchToken) return;
+    if (token !== latestSearchToken || controller.signal.aborted) return;
 
     const rawItems = Array.isArray(out) ? out : out.items;
     const items = dedupeSuggestions(rawItems);
@@ -848,7 +929,7 @@ async function triggerAutocompleteSearch(query) {
     }
     renderSuggestions(items, out.emptyMessage || "No matches found");
   } catch (err) {
-    if (err.name === "AbortError") return;
+    if (err.name === "AbortError" || controller.signal.aborted) return;
     if (token === latestSearchToken) {
       showSuggestionMessage(`Search unavailable (${err.message}). Type the title manually.`);
     }
@@ -866,14 +947,14 @@ titleInput.addEventListener("input", () => {
     hideSuggestions();
     return;
   }
-  debounceTimer = setTimeout(() => triggerAutocompleteSearch(q), 350);
+  debounceTimer = setTimeout(() => triggerAutocompleteSearch(q), 320);
 });
 
 document.addEventListener("touchstart", (e) => {
   if (!e.target.closest(".autocomplete-wrapper")) {
     hideSuggestions();
   }
-});
+}, { passive: true });
 
 document.addEventListener("mousedown", (e) => {
   if (!e.target.closest(".autocomplete-wrapper")) {
@@ -908,60 +989,114 @@ mediaForm.addEventListener("submit", async (e) => {
 
   const isEditing = Boolean(editEntryId.value);
   const existingItem = isEditing ? entries.find((x) => x.id === editEntryId.value) : null;
+  const normalizedStatus = normalizeStatusForCategory(statusSelect.value, activeCategory);
 
   const entryData = {
     id: isEditing ? editEntryId.value : `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     category: activeCategory,
     title,
-    status: normalizeStatusForCategory(statusSelect.value, activeCategory),
+    status: normalizedStatus,
     season:
       activeCategory === "Series" || activeCategory === "K-Drama"
         ? Math.max(1, parseInt(seasonInput.value, 10) || 1)
         : 1,
     episode:
       activeCategory === "Movie" ? 0 : Math.max(0, parseInt(episodeInput.value, 10) || 0),
-    timestamp: activeCategory === "Comic" ? "" : timestampInput.value.trim() || "00:00:00",
+    timestamp:
+      activeCategory === "Comic"
+        ? ""
+        : normalizedStatus === "Completed"
+        ? "00:00:00"
+        : normalizeTimestamp(timestampInput.value),
     notes: notesInput.value.trim(),
-    poster: selectedPoster.value || existingItem?.poster || "",
+    poster: secureUrl(selectedPoster.value) || existingItem?.poster || "",
     externalId: selectedExternalId.value || existingItem?.externalId || "",
     updatedAt: Date.now()
   };
 
   const dup = findMatchingEntry(entryData, editEntryId.value);
   if (dup) {
-    const promptMsg =
-      dup.reason === "exact"
-        ? `"${dup.match.title}" is already in your ${dup.match.category} list. Do you want to update that existing entry or add a separate one?`
-        : `Related title "${dup.match.title}" is already in your ${dup.match.category} list. Update that entry instead, or add "${entryData.title}" separately?`;
+    if (dup.reason === "exact") {
+      const choice = await showDarkDialog({
+        title: "Already in Your List",
+        message: `"${dup.match.title}" is already in your ${dup.match.category} list. Do you want to update that existing entry or add a separate one?`,
+        buttons: [
+          { label: "Cancel", value: "cancel", variant: "btn-secondary" },
+          { label: "Add Separately", value: "separate", variant: "btn-secondary" },
+          { label: "Update Existing", value: "update", variant: "btn-primary" }
+        ]
+      });
 
-    const choice = await showDarkDialog({
-      title: dup.reason === "exact" ? "Duplicate Title Found" : "Related Franchise Title Found",
-      message: promptMsg,
-      buttons: [
+      if (!choice || choice === "cancel") return;
+
+      if (choice === "update") {
+        const idx = entries.findIndex((x) => x.id === dup.match.id);
+        if (idx !== -1) {
+          entries[idx] = {
+            ...entries[idx],
+            ...entryData,
+            id: dup.match.id,
+            poster: entryData.poster || dup.match.poster || "",
+            externalId: entryData.externalId || dup.match.externalId || ""
+          };
+        }
+        resetForm();
+        renderList();
+        await persistEntries();
+        showToast(`Updated "${dup.match.title}"`);
+        return;
+      }
+    } else {
+      const isAlreadyCompleted = dup.match.status === "Completed";
+      const dialogButtons = [];
+      if (!isAlreadyCompleted) {
+        dialogButtons.push({
+          label: `Mark "${dup.match.title}" Completed & Add`,
+          value: "complete_and_add",
+          variant: "btn-secondary"
+        });
+      }
+      dialogButtons.push(
         { label: "Cancel", value: "cancel", variant: "btn-secondary" },
         { label: "Add Separately", value: "separate", variant: "btn-secondary" },
         { label: "Update Existing", value: "update", variant: "btn-primary" }
-      ]
-    });
+      );
 
-    if (!choice || choice === "cancel") return;
+      const choice = await showDarkDialog({
+        title: "Related Title Found",
+        message: `You already have "${dup.match.title}" (${dup.match.status}) in your ${dup.match.category} list. How do you want to save "${entryData.title}"?`,
+        buttons: dialogButtons
+      });
 
-    if (choice === "update") {
-      const idx = entries.findIndex((x) => x.id === dup.match.id);
-      if (idx !== -1) {
-        entries[idx] = {
-          ...entries[idx],
-          ...entryData,
-          id: dup.match.id,
-          poster: entryData.poster || dup.match.poster || "",
-          externalId: entryData.externalId || dup.match.externalId || ""
-        };
+      if (!choice || choice === "cancel") return;
+
+      if (choice === "complete_and_add") {
+        const idx = entries.findIndex((x) => x.id === dup.match.id);
+        if (idx !== -1) {
+          entries[idx] = {
+            ...entries[idx],
+            status: "Completed",
+            timestamp: entries[idx].category === "Comic" ? "" : "00:00:00",
+            updatedAt: Date.now() - 1
+          };
+        }
+      } else if (choice === "update") {
+        const idx = entries.findIndex((x) => x.id === dup.match.id);
+        if (idx !== -1) {
+          entries[idx] = {
+            ...entries[idx],
+            ...entryData,
+            id: dup.match.id,
+            poster: entryData.poster || dup.match.poster || "",
+            externalId: entryData.externalId || dup.match.externalId || ""
+          };
+        }
+        resetForm();
+        renderList();
+        await persistEntries();
+        showToast(`Updated "${dup.match.title}"`);
+        return;
       }
-      resetForm();
-      renderList();
-      await persistEntries();
-      showToast(`Updated "${dup.match.title}"`);
-      return;
     }
   }
 
@@ -1006,6 +1141,10 @@ async function incrementProgress(id, field) {
     item.episode = (parseInt(item.episode, 10) || 0) + 1;
   }
 
+  if (item.category !== "Comic") {
+    item.timestamp = "00:00:00";
+  }
+
   if (item.status === "Plan to Watch") item.status = "Watching";
   if (item.status === "Plan to Read") item.status = "Reading";
   item.updatedAt = Date.now();
@@ -1036,6 +1175,10 @@ async function deleteEntry(item) {
 // 10. RENDER LIST
 // ==========================================
 function formatProgressLine(item) {
+  const normalizedStat = normalizeStatusForCategory(item.status, item.category);
+  if (normalizedStat === "Completed") {
+    return "✓ Finished";
+  }
   if (item.category === "Anime") {
     return `Ep ${item.episode || 1} • ⏱ ${item.timestamp || "00:00:00"}`;
   }
@@ -1081,11 +1224,13 @@ function renderList() {
 
     const posterBox = document.createElement("div");
     posterBox.className = "poster-box";
-    if (item.poster) {
+    const safePoster = secureUrl(item.poster);
+    if (safePoster) {
       const img = document.createElement("img");
-      img.src = item.poster;
+      img.src = safePoster;
       img.alt = `${item.title} cover`;
       img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
       img.onerror = () => {
         posterBox.innerHTML = "No Cover";
       };
@@ -1198,7 +1343,6 @@ exportBtn.addEventListener("click", async () => {
   const jsonStr = JSON.stringify(entries, null, 2);
   const blob = new Blob([jsonStr], { type: "application/json" });
 
-  // On iOS/mobile Safari, use native share sheet if available so canceling doesn't show "Exported"
   if (navigator.canShare && navigator.share) {
     try {
       const file = new File([blob], fileName, { type: "application/json" });
@@ -1212,13 +1356,11 @@ exportBtn.addEventListener("click", async () => {
       }
     } catch (err) {
       if (err.name === "AbortError") {
-        // User tapped Cancel — do not show success toast
         return;
       }
     }
   }
 
-  // Desktop / standard download fallback (no false success popup since browser shows its own download bar)
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -1258,15 +1400,17 @@ importFileInput.addEventListener("change", async (e) => {
         status: normalizeStatusForCategory(rawItem.status || "Watching", category),
         season: Math.max(1, parseInt(rawItem.season, 10) || 1),
         episode: Math.max(0, parseInt(rawItem.episode, 10) || 0),
-        timestamp: rawItem.timestamp || "00:00:00",
+        timestamp: category === "Comic" ? "" : normalizeTimestamp(rawItem.timestamp),
         notes: rawItem.notes || "",
-        poster: rawItem.poster || "",
+        poster: secureUrl(rawItem.poster),
         externalId: rawItem.externalId || "",
         updatedAt: rawItem.updatedAt || Date.now()
       };
 
       const existingIdx = entries.findIndex(
-        (x) => x.category === cleanItem.category && normalizeTitle(x.title) === normalizeTitle(cleanItem.title)
+        (x) =>
+          x.category === cleanItem.category &&
+          normalizeTitle(x.title) === normalizeTitle(cleanItem.title)
       );
 
       if (existingIdx === -1) {
@@ -1354,13 +1498,14 @@ tabCreateAccount.addEventListener("click", () => setAuthMode(true));
 openAuthBtn.addEventListener("click", () => {
   authErrorMsg.classList.add("hidden");
   authSuccessMsg.classList.add("hidden");
-  lockBodyScroll();
   authModal.classList.remove("hidden");
+  authModal.scrollTop = 0;
+  syncModalScrollState();
 });
 
 closeAuthBtn.addEventListener("click", () => {
   authModal.classList.add("hidden");
-  unlockBodyScroll();
+  syncModalScrollState();
 });
 
 function showAuthError(msg) {
@@ -1430,7 +1575,7 @@ authForm.addEventListener("submit", async (e) => {
       }
 
       authModal.classList.add("hidden");
-      unlockBodyScroll();
+      syncModalScrollState();
       showToast(
         localGuestItems.length
           ? `Account created! Synced ${localGuestItems.length} local titles.`
@@ -1449,7 +1594,7 @@ authForm.addEventListener("submit", async (e) => {
 
       await signInWithEmailAndPassword(auth, emailToSignIn, password);
       authModal.classList.add("hidden");
-      unlockBodyScroll();
+      syncModalScrollState();
       showToast("Signed in & synced!");
     }
   } catch (err) {
@@ -1503,7 +1648,7 @@ signOutBtn.addEventListener("click", async () => {
   if (!auth) return;
   await signOut(auth);
   authModal.classList.add("hidden");
-  unlockBodyScroll();
+  syncModalScrollState();
   showToast("Signed out — switched to Guest Mode");
 });
 
