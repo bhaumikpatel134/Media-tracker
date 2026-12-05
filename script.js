@@ -1451,30 +1451,34 @@ async function handleImportFile(file) {
       return;
     }
 
-    const mergeChoice = await showDarkDialog({
-      title: "Import Backup",
-      message: `Found ${imported.length} entries. Merge with your current ${entries.length} entries or replace your list?`,
-      buttons: [
-        { label: "Cancel", value: "cancel", variant: "btn-secondary" },
-        { label: "Replace", value: "replace", variant: "btn-danger" },
-        { label: "Merge", value: "merge", variant: "btn-primary" }
-      ]
-    });
-
-    if (!mergeChoice || mergeChoice === "cancel") return;
-
-    if (mergeChoice === "replace") {
+    if (entries.length === 0) {
       entries = imported;
     } else {
-      const map = new Map();
-      for (const item of entries) map.set(item.id, item);
-      for (const item of imported) {
-        const existing = map.get(item.id);
-        if (!existing || (item.updatedAt || 0) >= (existing.updatedAt || 0)) {
-          map.set(item.id, item);
+      const mergeChoice = await showDarkDialog({
+        title: "Import Backup",
+        message: `Found ${imported.length} entries. Merge with your current ${entries.length} entries or replace your list?`,
+        buttons: [
+          { label: "Cancel", value: "cancel", variant: "btn-secondary" },
+          { label: "Replace", value: "replace", variant: "btn-danger" },
+          { label: "Merge", value: "merge", variant: "btn-primary" }
+        ]
+      });
+
+      if (!mergeChoice || mergeChoice === "cancel") return;
+
+      if (mergeChoice === "replace") {
+        entries = imported;
+      } else {
+        const map = new Map();
+        for (const item of entries) map.set(item.id, item);
+        for (const item of imported) {
+          const existing = map.get(item.id);
+          if (!existing || (item.updatedAt || 0) >= (existing.updatedAt || 0)) {
+            map.set(item.id, item);
+          }
         }
+        entries = Array.from(map.values());
       }
-      entries = Array.from(map.values());
     }
 
     await persistEntries();
