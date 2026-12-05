@@ -1,9 +1,9 @@
-const CACHE_NAME = "media-tracker-v21";
+const CACHE_NAME = "media-tracker-v1.0.0";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=21",
-  "./script.js?v=21",
+  "./style.css?v=1.0.0",
+  "./script.js?v=1.0.0",
   "./manifest.json"
 ];
 
