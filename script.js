@@ -1569,10 +1569,16 @@ importFileInput.addEventListener("change", async (e) => {
         addedCount++;
       } else {
         const existing = entries[existingIdx];
+        const existingEp = Number(existing.episode ?? 1);
+        const incomingEp = Number(cleanItem.episode ?? 1);
+        const existingSeason = Number(existing.season || 1);
+        const incomingSeason = Number(cleanItem.season || 1);
+        const existingStatus = normalizeStatusForCategory(existing.status, existing.category);
+        const incomingStatus = normalizeStatusForCategory(cleanItem.status, cleanItem.category);
         const differs =
-          existing.episode !== cleanItem.episode ||
-          existing.season !== cleanItem.season ||
-          existing.status !== cleanItem.status;
+          existingEp !== incomingEp ||
+          existingSeason !== incomingSeason ||
+          existingStatus !== incomingStatus;
 
         if (!differs) continue;
 
