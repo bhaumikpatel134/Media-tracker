@@ -1575,11 +1575,25 @@ importFileInput.addEventListener("change", async (e) => {
         const incomingSeason = Number(cleanItem.season || 1);
         const existingStatus = normalizeStatusForCategory(existing.status, existing.category);
         const incomingStatus = normalizeStatusForCategory(cleanItem.status, cleanItem.category);
+        const existingTs =
+          existing.category === "Comic"
+            ? ""
+            : typeof normalizeTimestamp === "function"
+            ? normalizeTimestamp(existing.timestamp || "")
+            : String(existing.timestamp || "").trim();
+        const incomingTs =
+          cleanItem.category === "Comic"
+            ? ""
+            : typeof normalizeTimestamp === "function"
+            ? normalizeTimestamp(cleanItem.timestamp || "")
+            : String(cleanItem.timestamp || "").trim();
+
         const differs =
           existingEp !== incomingEp ||
           existingSeason !== incomingSeason ||
-          existingStatus !== incomingStatus;
-
+          existingStatus !== incomingStatus ||
+          existingTs !== incomingTs;
+          
         if (!differs) continue;
 
         if (!conflictPolicy) {
