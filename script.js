@@ -1154,14 +1154,12 @@ function startEditing(item, focusTimestamp = false) {
   notesInput.value = item.notes || "";
   submitBtn.textContent = "Save Changes";
   cancelEditBtn.classList.remove("hidden");
-  window.scrollTo({ top: 0, behavior: "smooth" });
 
   if (focusTimestamp && item.category !== "Comic") {
-    setTimeout(() => {
-      timestampInput.focus();
-      timestampInput.select();
-    }, 250);
+    timestampInput.focus({ preventScroll: true });
+    timestampInput.select();
   }
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 async function incrementProgress(id, field) {
