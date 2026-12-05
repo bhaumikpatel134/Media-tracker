@@ -371,6 +371,19 @@ function entriesHaveProgressDiff(existing, incoming) {
   );
 }
 
+function formatEntryProgressDetail(item) {
+  const epLabel =
+    item.category === "Movie"
+      ? ""
+      : item.category === "Comic"
+      ? `Ch ${item.episode ?? 1}`
+      : `Ep ${item.episode ?? 1}`;
+  const ts =
+    item.category === "Comic" ? "" : normalizeTimestamp(item.timestamp || "");
+  const status = normalizeStatusForCategory(item.status, item.category);
+  return [epLabel, ts, status].filter(Boolean).join(", ");
+}
+
 async function mergeGuestWithCloudEntries(cloudList, guestList) {
   if (!guestList.length) {
     return { merged: [...cloudList], mergedCount: 0, didChange: false };
@@ -399,18 +412,16 @@ async function mergeGuestWithCloudEntries(cloudList, guestList) {
     }
 
     if (!authConflictPolicy) {
-      const existingTs = existing.category === "Comic" ? "" : normalizeTimestamp(existing.timestamp || "");
-      const incomingTs = guestItem.category === "Comic" ? "" : normalizeTimestamp(guestItem.timestamp || "");
-      const cloudDetail = [`Ep ${existing.episode}`, existingTs, existing.status].filter(Boolean).join(", ");
-      const guestDetail = [`Ep ${guestItem.episode}`, incomingTs, guestItem.status].filter(Boolean).join(", ");
+      const cloudDetail = formatEntryProgressDetail(existing);
+      const guestDetail = formatEntryProgressDetail(guestItem);
 
       authConflictPolicy = await showDarkDialog({
         title: "Account Sync Conflict",
         message: `"${guestItem.title}" exists in both your Account (${cloudDetail}) and Guest list (${guestDetail}). How should conflicts be handled?`,
         buttons: [
+          { label: "Use Guest Progress", value: "use_guest", variant: "btn-primary" },
           { label: "Keep Account", value: "keep_cloud", variant: "btn-secondary" },
-          { label: "Keep Both", value: "keep_both", variant: "btn-secondary" },
-          { label: "Use Guest Progress", value: "use_guest", variant: "btn-primary" }
+          { label: "Keep Both", value: "keep_both", variant: "btn-secondary" }
         ]
       });
       if (!authConflictPolicy) authConflictPolicy = "keep_cloud";
@@ -1165,13 +1176,34 @@ mediaForm.addEventListener("submit", async (e) => {
   const dup = findMatchingEntry(entryData, editEntryId.value);
   if (dup) {
     if (dup.reason === "exact") {
+      if (!entriesHaveProgressDiff(dup.match, entryData)) {
+        const idx = entries.findIndex((x) => x.id === dup.match.id);
+        if (idx !== -1) {
+          entries[idx] = {
+            ...entries[idx],
+            notes: entryData.notes || entries[idx].notes || "",
+            poster: entryData.poster || entries[idx].poster || "",
+            externalId: entryData.externalId || entries[idx].externalId || "",
+            updatedAt: Date.now()
+          };
+        }
+        resetForm();
+        renderList();
+        await persistEntries();
+        showToast(`"${dup.match.title}" already has matching progress`);
+        return;
+      }
+
+      const currentDetail = formatEntryProgressDetail(dup.match);
+      const newDetail = formatEntryProgressDetail(entryData);
+
       const choice = await showDarkDialog({
         title: "Already in Your List",
-        message: `"${dup.match.title}" is already in your ${dup.match.category} list. Do you want to update that existing entry or add a separate one?`,
+        message: `"${dup.match.title}" already exists in your ${dup.match.category} list with different progress (Current: ${currentDetail} vs. New: ${newDetail}). How do you want to save it?`,
         buttons: [
-          { label: "Cancel", value: "cancel", variant: "btn-secondary" },
+          { label: "Update Existing", value: "update", variant: "btn-primary" },
           { label: "Add Separately", value: "separate", variant: "btn-secondary" },
-          { label: "Update Existing", value: "update", variant: "btn-primary" }
+          { label: "Cancel", value: "cancel", variant: "btn-secondary" }
         ]
       });
 
@@ -1690,48 +1722,13 @@ importFileInput.addEventListener("change", async (e) => {
         addedCount++;
       } else {
         const existing = entries[existingIdx];
-        const existingEp = Number(existing.episode ?? 1);
-        const incomingEp = Number(cleanItem.episode ?? 1);
-        const existingSeason = Number(existing.season || 1);
-        const incomingSeason = Number(cleanItem.season || 1);
-        const existingStatus = normalizeStatusForCategory(existing.status, existing.category);
-        const incomingStatus = normalizeStatusForCategory(cleanItem.status, cleanItem.category);
-        const existingTs =
-          existing.category === "Comic"
-            ? ""
-            : typeof normalizeTimestamp === "function"
-            ? normalizeTimestamp(existing.timestamp || "")
-            : String(existing.timestamp || "").trim();
-        const incomingTs =
-          cleanItem.category === "Comic"
-            ? ""
-            : typeof normalizeTimestamp === "function"
-            ? normalizeTimestamp(cleanItem.timestamp || "")
-            : String(cleanItem.timestamp || "").trim();
-
-        const differs =
-          existingEp !== incomingEp ||
-          existingSeason !== incomingSeason ||
-          existingStatus !== incomingStatus ||
-          existingTs !== incomingTs;
-
-        if (!differs) continue;
+        if (!entriesHaveProgressDiff(existing, cleanItem)) {
+          continue;
+        }
 
         if (!conflictPolicy) {
-          const currentDetail = [
-            `Ep ${existing.episode}`,
-            existingTs,
-            existing.status
-          ]
-            .filter(Boolean)
-            .join(", ");
-          const jsonDetail = [
-            `Ep ${cleanItem.episode}`,
-            incomingTs,
-            cleanItem.status
-          ]
-            .filter(Boolean)
-            .join(", ");
+          const currentDetail = formatEntryProgressDetail(existing);
+          const jsonDetail = formatEntryProgressDetail(cleanItem);
 
           conflictPolicy = await showDarkDialog({
             title: "Import Progress Conflict",
