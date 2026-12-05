@@ -2009,7 +2009,7 @@ if (firebaseReady && auth && db) {
 
       entries = merged;
       saveCloudCache(user.uid, entries);
-      if (guestList.length && didChange) {
+      if (guestList.length) {
   saveLocalEntries([]);
 }
 
