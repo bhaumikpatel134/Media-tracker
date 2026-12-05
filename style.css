@@ -32,9 +32,8 @@ body {
 }
 
 body.modal-open {
-  position: fixed;
-  width: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .app-shell {
@@ -521,6 +520,7 @@ input::placeholder {
   color: var(--text-muted);
   margin-bottom: 14px;
   line-height: 1.45;
+  white-space: pre-line;
 }
 
 .auth-mode-tabs {
