@@ -2,213 +2,183 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>My Media Tracker</title>
-  <link rel="stylesheet" href="style.css?v=2.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Media Tracker" />
+  <title>Media Tracker</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%236366f1'/%3E%3Cpolygon points='38,28 74,50 38,72' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css?v=1" />
 </head>
 <body>
-  <div class="container">
-    <header>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">▶</div>
       <div>
-        <h1>🎬 Media Tracker</h1>
-        <p class="subtitle">Track Movies, Anime, Series & K-Dramas down to the exact second</p>
+        <h1>Media Tracker</h1>
+        <span id="syncStatus" class="sync-badge guest">Guest Mode (Local)</span>
       </div>
-      <div class="backup-controls">
-        <button type="button" id="exportBtn" class="btn-secondary" title="Download backup">Export JSON</button>
-        <label class="btn-secondary file-label" title="Restore backup" tabindex="0" role="button">
-          Import JSON
-          <input type="file" id="importInput" accept=".json,application/json" class="visually-hidden" />
-        </label>
-      </div>
-    </header>
+    </div>
 
-    <!-- Collapsible Add / Edit Form -->
-    <section class="card form-section" id="formCard">
-      <div class="form-header" id="formToggleHeader" role="button" tabindex="0" aria-expanded="true">
-        <h2 id="formTitle">Add New Title</h2>
-        <span class="collapse-indicator" id="collapseIndicator">Hide ▲</span>
+    <div class="header-actions">
+      <button id="installBtn" class="btn btn-secondary hidden" type="button">Install App</button>
+      <button id="authOpenBtn" class="btn btn-primary" type="button">Sign In / Sync</button>
+      <div id="userMenu" class="user-menu hidden">
+        <span id="userLabel" class="user-label"></span>
+        <button id="logoutBtn" class="btn btn-ghost" type="button">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Add / Search Card -->
+    <section class="card form-card">
+      <div class="category-tabs" role="tablist" aria-label="Media Category">
+        <button type="button" class="cat-tab active" data-cat="Anime">Anime</button>
+        <button type="button" class="cat-tab" data-cat="Series">Series</button>
+        <button type="button" class="cat-tab" data-cat="K-Drama">K-Drama</button>
+        <button type="button" class="cat-tab" data-cat="Movie">Movie</button>
+        <button type="button" class="cat-tab" data-cat="Comic">Comic</button>
       </div>
 
       <form id="mediaForm" autocomplete="off">
-        <input type="hidden" id="editId" name="editId" />
-        <input type="hidden" id="posterUrl" name="posterUrl" />
-        <input type="hidden" id="seasonLabel" name="seasonLabel" />
+        <input type="hidden" id="editId" value="" />
+        <input type="hidden" id="posterUrl" value="" />
+        <input type="hidden" id="externalId" value="" />
+
+        <div class="search-wrapper">
+          <label for="titleInput">Title</label>
+          <input
+            type="text"
+            id="titleInput"
+            placeholder="Search Anime, Series, Movie, or Comic..."
+            required
+          />
+          <ul id="suggestionsList" class="suggestions hidden" role="listbox"></ul>
+        </div>
 
         <div class="form-grid">
-          <div class="form-group">
-            <label for="category">Category</label>
-            <select id="category" name="category">
-              <option value="Anime">Anime</option>
-              <option value="Series">Series</option>
-              <option value="K-Drama">K-Drama</option>
-              <option value="Movie">Movie</option>
-            </select>
-          </div>
-
-          <!-- Title field -->
-<div class="form-group span-2 autocomplete-wrapper">
-  <label for="title">Title</label>
-  <input
-    type="text"
-    id="title"
-    name="title"
-    placeholder="Start typing title..."
-    aria-autocomplete="list"
-    aria-controls="suggestionsBox"
-    required
-  />
-  <div id="suggestionsBox" class="suggestions-box hidden" role="listbox"></div>
-</div>
-
-          <div class="form-group">
-            <label for="status">Status</label>
-            <select id="status" name="status">
-              <option value="Watching">Watching</option>
-              <option value="Plan to Watch">Plan to Watch</option>
-              <option value="On Hold">On Hold</option>
+          <div class="field">
+            <label for="statusSelect">Status</label>
+            <select id="statusSelect">
+              <option value="Watching">Watching / Reading</option>
+              <option value="Plan to Watch">Plan to Watch / Read</option>
               <option value="Completed">Completed</option>
+              <option value="On Hold">On Hold</option>
               <option value="Dropped">Dropped</option>
             </select>
           </div>
 
-          <!-- Series / K-Drama Only -->
-          <div class="form-group season-field hidden">
-            <label for="season">Season</label>
-            <input type="number" id="season" name="season" min="1" value="1" />
+          <div class="field" id="seasonField">
+            <label for="seasonInput" id="seasonLabel">Season</label>
+            <input type="number" id="seasonInput" min="1" value="1" />
           </div>
 
-          <!-- Anime / Series / K-Drama -->
-          <div class="form-group episode-field">
-            <label for="episode">Episode</label>
-            <input type="number" id="episode" name="episode" min="1" value="1" />
+          <div class="field" id="episodeField">
+            <label for="episodeInput" id="episodeLabel">Episode</label>
+            <input type="number" id="episodeInput" min="0" step="0.5" value="1" />
           </div>
 
-          <!-- Movie Field -->
-          <div class="form-group movie-field hidden">
-            <label for="part">Part (optional)</label>
-            <input type="number" id="part" name="part" min="1" placeholder="e.g. 1, 2" />
-          </div>
-
-          <div class="form-group">
-            <label for="timestamp">Timestamp (HH:MM:SS)</label>
-            <input
-              type="text"
-              id="timestamp"
-              name="timestamp"
-              placeholder="00:00:00"
-              maxlength="8"
-              inputmode="numeric"
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="rating">Rating (optional)</label>
-            <select id="rating" name="rating">
-              <option value="0">No Rating</option>
-              <option value="5">★★★★★ (5)</option>
-              <option value="4">★★★★☆ (4)</option>
-              <option value="3">★★★☆☆ (3)</option>
-              <option value="2">★★☆☆☆ (2)</option>
-              <option value="1">★☆☆☆☆ (1)</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="rewatchCount">Rewatches</label>
-            <input type="number" id="rewatchCount" name="rewatchCount" min="0" value="0" />
-          </div>
-
-          <!-- Platform / Notes field -->
-<div class="form-group full-width">
-  <label for="notes">Platform / Notes</label>
-  <input type="text" id="notes" name="notes" placeholder="e.g. Netflix, Crunchyroll" />
-</div>
-
-        <div id="selectedPosterPreview" class="poster-preview hidden">
-          <img id="previewImg" alt="Poster preview" referrerpolicy="no-referrer" />
-          <div>
-            <span class="preview-label">Poster attached</span>
-            <button type="button" id="clearPosterBtn" class="btn-link">Remove</button>
+          <div class="field" id="timestampField">
+            <label for="timestampInput" id="timestampLabel">Timestamp (HH:MM:SS)</label>
+            <input type="text" id="timestampInput" placeholder="00:14:32" />
           </div>
         </div>
 
+        <div class="field">
+          <label for="notesInput">Notes (optional)</label>
+          <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
+        </div>
+
         <div class="form-actions">
-          <button type="submit" class="btn-primary" id="submitBtn">Save Entry</button>
-          <button type="button" class="btn-secondary hidden" id="cancelEditBtn">Cancel</button>
+          <button type="submit" id="submitBtn" class="btn btn-primary">Add to List</button>
+          <button type="button" id="cancelEditBtn" class="btn btn-secondary hidden">Cancel</button>
         </div>
       </form>
     </section>
 
-    <!-- Compact Stats Strip -->
-    <section class="stats-bar" id="statsBar" aria-label="Watchlist summary">
-      <div class="stat-pill">
-        <span class="stat-value" id="statTotal">0</span>
-        <span class="stat-label">Total</span>
+    <!-- Filters & Backup -->
+    <section class="toolbar">
+      <div class="filter-group">
+        <select id="filterCategory" aria-label="Filter by category">
+          <option value="All">All Categories</option>
+          <option value="Anime">Anime</option>
+          <option value="Series">Series</option>
+          <option value="K-Drama">K-Drama</option>
+          <option value="Movie">Movie</option>
+          <option value="Comic">Comic</option>
+        </select>
+
+        <select id="filterStatus" aria-label="Filter by status">
+          <option value="All">All Statuses</option>
+          <option value="Watching">Watching / Reading</option>
+          <option value="Plan to Watch">Plan to Watch / Read</option>
+          <option value="Completed">Completed</option>
+          <option value="On Hold">On Hold</option>
+          <option value="Dropped">Dropped</option>
+        </select>
+
+        <input type="search" id="listSearchInput" placeholder="Filter saved list..." />
       </div>
-      <div class="stat-pill stat-watching">
-        <span class="stat-value" id="statWatching">0</span>
-        <span class="stat-label">Watching</span>
-      </div>
-      <div class="stat-pill stat-completed">
-        <span class="stat-value" id="statCompleted">0</span>
-        <span class="stat-label">Completed</span>
-      </div>
-      <div class="stat-pill stat-episodes">
-        <span class="stat-value" id="statEpisodes">0</span>
-        <span class="stat-label">Episodes</span>
+
+      <div class="backup-group">
+        <button type="button" id="exportBtn" class="btn btn-secondary">Export JSON</button>
+        <label class="btn btn-secondary file-label">
+          Import JSON
+          <input type="file" id="importInput" accept=".json,application/json" hidden />
+        </label>
       </div>
     </section>
 
-    <!-- Filters & Search -->
-    <section class="controls">
-      <div class="tabs" id="categoryTabs">
-        <button type="button" class="tab active" data-filter="All">All</button>
-        <button type="button" class="tab" data-filter="Anime">Anime</button>
-        <button type="button" class="tab" data-filter="K-Drama">K-Drama</button>
-        <button type="button" class="tab" data-filter="Series">Series</button>
-        <button type="button" class="tab" data-filter="Movie">Movies</button>
+    <!-- Stats Bar -->
+    <div id="statsBar" class="stats-bar"></div>
+
+    <!-- Media Cards Grid -->
+    <section id="mediaList" class="media-grid" aria-live="polite"></section>
+  </main>
+
+  <!-- Auth Modal -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="authModalTitle">Cloud Sync Account</h2>
+        <button type="button" id="authCloseBtn" class="btn btn-ghost" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-sub">Sign in with your Username or Email to sync your list across devices.</p>
+
+      <div class="auth-tabs">
+        <button type="button" id="tabLogin" class="auth-tab active">Sign In</button>
+        <button type="button" id="tabSignup" class="auth-tab">Create Account</button>
       </div>
 
-      <div class="filter-inputs">
-        <div class="filter-selects">
-          <select id="statusFilter" aria-label="Filter by status">
-            <option value="All">All Statuses</option>
-            <option value="Watching">Watching</option>
-            <option value="Plan to Watch">Plan to Watch</option>
-            <option value="On Hold">On Hold</option>
-            <option value="Completed">Completed</option>
-            <option value="Dropped">Dropped</option>
-          </select>
-
-          <select id="sortSelect" aria-label="Sort entries">
-            <option value="recent">Recent</option>
-            <option value="title">Title A–Z</option>
-            <option value="rating">Top Rated</option>
-            <option value="category">Category</option>
-          </select>
+      <form id="authForm">
+        <div class="field" id="usernameField">
+          <label for="authIdentifier" id="authIdentifierLabel">Username or Email</label>
+          <input type="text" id="authIdentifier" required placeholder="e.g. bhaumik or you@email.com" />
         </div>
 
-        <input type="search" id="searchInput" placeholder="Filter your saved list..." />
-      </div>
-    </section>
+        <div class="field hidden" id="signupEmailField">
+          <label for="signupEmail">Email Address</label>
+          <input type="email" id="signupEmail" placeholder="you@email.com" />
+        </div>
 
-    <!-- Media List -->
-    <main id="mediaList" class="media-grid"></main>
+        <div class="field">
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" required minlength="6" placeholder="Min 6 characters" />
+        </div>
 
-    <footer class="app-footer">
-      Developed by <a href="https://github.com/bhaumikpatel134" target="_blank" rel="noopener noreferrer">Bhaumik Patel</a>
-    </footer>
-  </div>
+        <p id="authError" class="error-text hidden"></p>
 
-  <!-- Custom Duplicate / Sequel Modal -->
-  <div id="actionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal-card">
-      <h3 id="modalTitle" class="modal-title">Title Already Exists</h3>
-      <p id="modalMessage" class="modal-message"></p>
-      <div id="modalButtons" class="modal-buttons"></div>
+        <button type="submit" id="authSubmitBtn" class="btn btn-primary full-width">Sign In</button>
+      </form>
     </div>
   </div>
 
-  <script src="script.js?v=2.0"></script>
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script type="module" src="./script.js?v=1"></script>
 </body>
 </html>
