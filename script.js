@@ -378,10 +378,14 @@ function formatEntryProgressDetail(item) {
       : item.category === "Comic"
       ? `Ch ${item.episode ?? 1}`
       : `Ep ${item.episode ?? 1}`;
+  const seasonLabel =
+    (item.category === "Series" || item.category === "K-Drama")
+      ? `S${item.season || 1}`
+      : "";
   const ts =
     item.category === "Comic" ? "" : normalizeTimestamp(item.timestamp || "");
   const status = normalizeStatusForCategory(item.status, item.category);
-  return [epLabel, ts, status].filter(Boolean).join(", ");
+  return [seasonLabel, epLabel, ts, status].filter(Boolean).join(", ");
 }
 
 async function mergeGuestWithCloudEntries(cloudList, guestList) {
@@ -1226,21 +1230,17 @@ mediaForm.addEventListener("submit", async (e) => {
         showToast(`Updated "${dup.match.title}"`);
         return;
       }
-    } else {
-      const isAlreadyCompleted = dup.match.status === "Completed";
-      const dialogButtons = [];
-      if (!isAlreadyCompleted) {
-        dialogButtons.push({
+    } else if (dup.match.status !== "Completed") {
+      const dialogButtons = [
+        { label: "Add Separately", value: "separate", variant: "btn-primary" },
+        {
           label: `Mark "${dup.match.title}" Completed & Add`,
           value: "complete_and_add",
           variant: "btn-secondary"
-        });
-      }
-      dialogButtons.push(
-        { label: "Cancel", value: "cancel", variant: "btn-secondary" },
-        { label: "Add Separately", value: "separate", variant: "btn-secondary" },
-        { label: "Update Existing", value: "update", variant: "btn-primary" }
-      );
+        },
+        { label: "Update Existing", value: "update", variant: "btn-secondary" },
+        { label: "Cancel", value: "cancel", variant: "btn-secondary" }
+      ];
 
       const choice = await showDarkDialog({
         title: "Related Title Found",
@@ -1431,35 +1431,37 @@ function updateCardElement(card, item) {
   const actions = card.querySelector(".card-actions");
   actions.innerHTML = "";
 
-  if (item.category === "Anime") {
-    const epBtn = document.createElement("button");
-    epBtn.type = "button";
-    epBtn.className = "btn btn-secondary";
-    epBtn.textContent = "+1 Ep";
-    epBtn.onclick = () => incrementProgress(item.id, "episode");
-    actions.appendChild(epBtn);
-  } else if (item.category === "Series" || item.category === "K-Drama") {
-    const epBtn = document.createElement("button");
-    epBtn.type = "button";
-    epBtn.className = "btn btn-secondary";
-    epBtn.textContent = "+1 Ep";
-    epBtn.onclick = () => incrementProgress(item.id, "episode");
+  if (normalizedStat !== "Completed") {
+    if (item.category === "Anime") {
+      const epBtn = document.createElement("button");
+      epBtn.type = "button";
+      epBtn.className = "btn btn-secondary";
+      epBtn.textContent = "+1 Ep";
+      epBtn.onclick = () => incrementProgress(item.id, "episode");
+      actions.appendChild(epBtn);
+    } else if (item.category === "Series" || item.category === "K-Drama") {
+      const epBtn = document.createElement("button");
+      epBtn.type = "button";
+      epBtn.className = "btn btn-secondary";
+      epBtn.textContent = "+1 Ep";
+      epBtn.onclick = () => incrementProgress(item.id, "episode");
 
-    const sBtn = document.createElement("button");
-    sBtn.type = "button";
-    sBtn.className = "btn btn-secondary";
-    sBtn.textContent = "+1 S";
-    sBtn.onclick = () => incrementProgress(item.id, "season");
+      const sBtn = document.createElement("button");
+      sBtn.type = "button";
+      sBtn.className = "btn btn-secondary";
+      sBtn.textContent = "+1 S";
+      sBtn.onclick = () => incrementProgress(item.id, "season");
 
-    actions.appendChild(epBtn);
-    actions.appendChild(sBtn);
-  } else if (item.category === "Comic") {
-    const chBtn = document.createElement("button");
-    chBtn.type = "button";
-    chBtn.className = "btn btn-secondary";
-    chBtn.textContent = "+1 Ch";
-    chBtn.onclick = () => incrementProgress(item.id, "episode");
-    actions.appendChild(chBtn);
+      actions.appendChild(epBtn);
+      actions.appendChild(sBtn);
+    } else if (item.category === "Comic") {
+      const chBtn = document.createElement("button");
+      chBtn.type = "button";
+      chBtn.className = "btn btn-secondary";
+      chBtn.textContent = "+1 Ch";
+      chBtn.onclick = () => incrementProgress(item.id, "episode");
+      actions.appendChild(chBtn);
+    }
   }
 
   const editBtn = document.createElement("button");
