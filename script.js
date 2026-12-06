@@ -62,51 +62,90 @@ const FRANCHISE_GROUPS = [
 
 let entries = [];
 let activeCategory = "Anime";
+let libraryCategoryFilter = "All";
 let currentUser = null;
 let currentUsername = "";
 let isCreateAccountMode = false;
 let isSigningUp = false;
 let pendingSignupGuestItems = null;
+let activeSeasonEpisodesMap = null; // { [seasonNumber]: episodeOrder } for TVMaze shows
 
 // Autocomplete state
 let debounceTimer = null;
 let activeSearchController = null;
 let latestSearchToken = 0;
 
+// Carousel auto-scroll state
+let rotationTimer = null;
+let rotationPaused = false;
+let rotationIndex = 0;
+
 // ==========================================
 // 3. DOM REFERENCES
 // ==========================================
 const syncStatusBadge = document.getElementById("syncStatusBadge");
 const openAuthBtn = document.getElementById("openAuthBtn");
+const exportBtn = document.getElementById("exportBtn");
+const importBtn = document.getElementById("importBtn");
+const importFileInput = document.getElementById("importFileInput");
+
+const rotationSection = document.getElementById("rotationSection");
+const rotationCount = document.getElementById("rotationCount");
+const rotationTrack = document.getElementById("rotationTrack");
+const rotationDots = document.getElementById("rotationDots");
+
+const categoryFilterPills = document.getElementById("categoryFilterPills");
+const filterStatus = document.getElementById("filterStatus");
+const searchFilterInput = document.getElementById("searchFilterInput");
+const countSummary = document.getElementById("countSummary");
+const mediaList = document.getElementById("mediaList");
+const openAddSheetBtn = document.getElementById("openAddSheetBtn");
+
+// Bottom Sheet
+const entrySheetBackdrop = document.getElementById("entrySheetBackdrop");
+const closeEntrySheetBtn = document.getElementById("closeEntrySheetBtn");
+const sheetCoverPreview = document.getElementById("sheetCoverPreview");
+const sheetModeBadge = document.getElementById("sheetModeBadge");
+const sheetTitle = document.getElementById("sheetTitle");
+const batchSavedBanner = document.getElementById("batchSavedBanner");
 
 const categoryTabs = document.getElementById("categoryTabs");
 const mediaForm = document.getElementById("mediaForm");
 const editEntryId = document.getElementById("editEntryId");
 const selectedPoster = document.getElementById("selectedPoster");
 const selectedExternalId = document.getElementById("selectedExternalId");
+const selectedTotalEpisodes = document.getElementById("selectedTotalEpisodes");
+const selectedMaxSeasons = document.getElementById("selectedMaxSeasons");
 
 const titleInput = document.getElementById("titleInput");
 const suggestionsList = document.getElementById("suggestionsList");
 const statusSelect = document.getElementById("statusSelect");
+
 const seasonGroup = document.getElementById("seasonGroup");
 const seasonInput = document.getElementById("seasonInput");
+const seasonTotalLabel = document.getElementById("seasonTotalLabel");
+const stepSeasonPlusBtn = document.getElementById("stepSeasonPlusBtn");
+
 const episodeGroup = document.getElementById("episodeGroup");
 const episodeLabel = document.getElementById("episodeLabel");
 const episodeInput = document.getElementById("episodeInput");
+const episodeTotalLabel = document.getElementById("episodeTotalLabel");
+const stepEpisodePlusBtn = document.getElementById("stepEpisodePlusBtn");
+
+const toggleDetailedBtn = document.getElementById("toggleDetailedBtn");
+const detailedInfoSection = document.getElementById("detailedInfoSection");
 const timestampGroup = document.getElementById("timestampGroup");
 const timestampInput = document.getElementById("timestampInput");
+const manualTotalGroup = document.getElementById("manualTotalGroup");
+const manualTotalLabel = document.getElementById("manualTotalLabel");
+const manualTotalInput = document.getElementById("manualTotalInput");
 const notesInput = document.getElementById("notesInput");
-const submitBtn = document.getElementById("submitBtn");
-const cancelEditBtn = document.getElementById("cancelEditBtn");
+const sheetDeleteRow = document.getElementById("sheetDeleteRow");
+const sheetDeleteBtn = document.getElementById("sheetDeleteBtn");
 
-const filterCategory = document.getElementById("filterCategory");
-const filterStatus = document.getElementById("filterStatus");
-const searchFilterInput = document.getElementById("searchFilterInput");
-const exportBtn = document.getElementById("exportBtn");
-const importBtn = document.getElementById("importBtn");
-const importFileInput = document.getElementById("importFileInput");
-const countSummary = document.getElementById("countSummary");
-const mediaList = document.getElementById("mediaList");
+const sheetActions = document.querySelector(".sheet-actions");
+const submitBtn = document.getElementById("submitBtn");
+const saveAndAnotherBtn = document.getElementById("saveAndAnotherBtn");
 
 // Auth Modal
 const authModal = document.getElementById("authModal");
@@ -142,7 +181,10 @@ const toastBanner = document.getElementById("toastBanner");
 // 4. MODAL SCROLL GUARD & DARK DIALOG HELPERS
 // ==========================================
 function syncModalScrollState() {
-  const anyOpen = !authModal.classList.contains("hidden") || !dialogModal.classList.contains("hidden");
+  const anyOpen =
+    !authModal.classList.contains("hidden") ||
+    !dialogModal.classList.contains("hidden") ||
+    !entrySheetBackdrop.classList.contains("hidden");
   document.body.classList.toggle("modal-open", anyOpen);
 }
 
@@ -151,7 +193,7 @@ function showToast(msg) {
   toastBanner.textContent = msg;
   toastBanner.classList.remove("hidden");
   clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => toastBanner.classList.add("hidden"), 3000);
+  toastTimeout = setTimeout(() => toastBanner.classList.add("hidden"), 2800);
 }
 
 let activeDialogResolver = null;
@@ -194,7 +236,7 @@ function showDarkDialog({ title, message, buttons }) {
 }
 
 // ==========================================
-// 5. CATEGORY UI & STATUS SEPARATION
+// 5. CATEGORY UI, CAPS & STATUS SEPARATION
 // ==========================================
 function normalizeStatusForCategory(status, category) {
   const isComic = category === "Comic";
@@ -202,11 +244,10 @@ function normalizeStatusForCategory(status, category) {
     if (status === "Watching") return "Reading";
     if (status === "Plan to Watch") return "Plan to Read";
     return READING_STATUSES.includes(status) ? status : "Reading";
-  } else {
-    if (status === "Reading") return "Watching";
-    if (status === "Plan to Read") return "Plan to Watch";
-    return VIDEO_STATUSES.includes(status) ? status : "Watching";
   }
+  if (status === "Reading") return "Watching";
+  if (status === "Plan to Read") return "Plan to Watch";
+  return VIDEO_STATUSES.includes(status) ? status : "Watching";
 }
 
 function populateFormStatuses(category, selectedVal = "") {
@@ -220,6 +261,44 @@ function populateFormStatuses(category, selectedVal = "") {
     if (st === normalizedSelected) opt.selected = true;
     statusSelect.appendChild(opt);
   });
+}
+
+function parsePositiveIntOrNull(val) {
+  const n = parseInt(val, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function syncStepperCapsUI() {
+  const maxEp =
+    parsePositiveIntOrNull(manualTotalInput.value) ||
+    parsePositiveIntOrNull(selectedTotalEpisodes.value);
+  const maxSea = parsePositiveIntOrNull(selectedMaxSeasons.value);
+
+  // Season cap
+  if (maxSea) {
+    seasonInput.max = String(maxSea);
+    seasonTotalLabel.textContent = `/${maxSea}`;
+    const curSea = Math.max(1, parseInt(seasonInput.value, 10) || 1);
+    if (curSea > maxSea) seasonInput.value = String(maxSea);
+    stepSeasonPlusBtn.disabled = curSea >= maxSea;
+  } else {
+    seasonInput.removeAttribute("max");
+    seasonTotalLabel.textContent = "/?";
+    stepSeasonPlusBtn.disabled = false;
+  }
+
+  // Episode / Chapter cap
+  if (maxEp) {
+    episodeInput.max = String(maxEp);
+    episodeTotalLabel.textContent = `/${maxEp}`;
+    const curEp = Math.max(0, parseInt(episodeInput.value, 10) || 0);
+    if (curEp > maxEp) episodeInput.value = String(maxEp);
+    stepEpisodePlusBtn.disabled = curEp >= maxEp;
+  } else {
+    episodeInput.removeAttribute("max");
+    episodeTotalLabel.textContent = "/?";
+    stepEpisodePlusBtn.disabled = false;
+  }
 }
 
 function applyCategoryLayout(category, preserveStatus = false) {
@@ -236,71 +315,116 @@ function applyCategoryLayout(category, preserveStatus = false) {
     titleInput.placeholder = "Search Anime title...";
     seasonGroup.classList.add("hidden");
     episodeGroup.classList.remove("hidden");
-    episodeLabel.textContent = "Episode";
+    episodeLabel.textContent = "Episodes";
     timestampGroup.classList.remove("hidden");
+    manualTotalGroup.classList.remove("hidden");
+    manualTotalLabel.textContent = "Total Episodes (optional cap)";
     notesInput.placeholder = "Arc, sub/dub, platform, or reminder...";
   } else if (category === "Series" || category === "K-Drama") {
     titleInput.placeholder = `Search ${category} title...`;
     seasonGroup.classList.remove("hidden");
     episodeGroup.classList.remove("hidden");
-    episodeLabel.textContent = "Episode";
+    episodeLabel.textContent = "Episodes";
     timestampGroup.classList.remove("hidden");
+    manualTotalGroup.classList.remove("hidden");
+    manualTotalLabel.textContent = "Season Total Episodes (optional cap)";
     notesInput.placeholder = "Season notes, platform, or reminder...";
   } else if (category === "Movie") {
     titleInput.placeholder = "Search Movie title...";
     seasonGroup.classList.add("hidden");
     episodeGroup.classList.add("hidden");
     timestampGroup.classList.remove("hidden");
+    manualTotalGroup.classList.add("hidden");
     notesInput.placeholder = "Language, platform, or reminder...";
   } else if (category === "Comic") {
     titleInput.placeholder = "Search Manga / Manhwa / Comic...";
     seasonGroup.classList.add("hidden");
     episodeGroup.classList.remove("hidden");
-    episodeLabel.textContent = "Chapter";
+    episodeLabel.textContent = "Chapters";
     timestampGroup.classList.add("hidden");
+    manualTotalGroup.classList.remove("hidden");
+    manualTotalLabel.textContent = "Total Chapters (optional cap)";
     notesInput.placeholder = "Site, translation group, or arc...";
   }
+
+  syncStepperCapsUI();
 }
 
 categoryTabs.addEventListener("click", (e) => {
   const btn = e.target.closest(".tab-btn");
   if (!btn) return;
   hideSuggestions();
+  selectedTotalEpisodes.value = "";
+  selectedMaxSeasons.value = "";
+  activeSeasonEpisodesMap = null;
   applyCategoryLayout(btn.dataset.category, true);
   if (titleInput.value.trim().length >= 2) {
     triggerAutocompleteSearch(titleInput.value.trim());
   }
 });
 
-// Timestamp HH:MM:SS helpers
-function formatTimestampDigits(raw) {
-  const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
-  const parts = [];
-  if (digits.length > 0) parts.push(digits.slice(0, 2));
-  if (digits.length > 2) parts.push(digits.slice(2, 4));
-  if (digits.length > 4) parts.push(digits.slice(4, 6));
-  return parts.join(":");
-}
-
-function normalizeTimestamp(raw) {
-  const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
-  if (!digits) return "00:00:00";
-  const padded = digits.padStart(6, "0");
-  const hh = padded.slice(0, 2);
-  const mm = String(Math.min(59, Number(padded.slice(2, 4)))).padStart(2, "0");
-  const ss = String(Math.min(59, Number(padded.slice(4, 6)))).padStart(2, "0");
-  return `${hh}:${mm}:${ss}`;
-}
-
-timestampInput.addEventListener("input", (e) => {
-  e.target.value = formatTimestampDigits(e.target.value);
-});
-
-timestampInput.addEventListener("blur", (e) => {
-  if (e.target.value.trim()) {
-    e.target.value = normalizeTimestamp(e.target.value);
+// Stepper events
+stepSeasonPlusBtn.addEventListener("click", () => {
+  const maxSea = parsePositiveIntOrNull(selectedMaxSeasons.value);
+  let nextSea = (parseInt(seasonInput.value, 10) || 1) + 1;
+  if (maxSea && nextSea > maxSea) nextSea = maxSea;
+  seasonInput.value = String(nextSea);
+  episodeInput.value = "1";
+  if (activeSeasonEpisodesMap && activeSeasonEpisodesMap[nextSea]) {
+    selectedTotalEpisodes.value = String(activeSeasonEpisodesMap[nextSea]);
   }
+  syncStepperCapsUI();
 });
+
+stepEpisodePlusBtn.addEventListener("click", () => {
+  const maxEp =
+    parsePositiveIntOrNull(manualTotalInput.value) ||
+    parsePositiveIntOrNull(selectedTotalEpisodes.value);
+  let nextEp = (parseInt(episodeInput.value, 10) || 0) + 1;
+  if (maxEp && nextEp > maxEp) nextEp = maxEp;
+  episodeInput.value = String(nextEp);
+  if (maxEp && nextEp === maxEp && activeCategory !== "Movie") {
+    statusSelect.value = "Completed";
+  }
+  syncStepperCapsUI();
+});
+
+seasonInput.addEventListener("input", () => {
+  const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
+  if (activeSeasonEpisodesMap && activeSeasonEpisodesMap[sNum]) {
+    selectedTotalEpisodes.value = String(activeSeasonEpisodesMap[sNum]);
+  }
+  syncStepperCapsUI();
+});
+
+episodeInput.addEventListener("input", syncStepperCapsUI);
+manualTotalInput.addEventListener("input", syncStepperCapsUI);
+
+// Collapsible Detailed Info toggle
+function setDetailedSectionOpen(open) {
+  detailedInfoSection.classList.toggle("hidden", !open);
+  toggleDetailedBtn.setAttribute("aria-expanded", String(open));
+  toggleDetailedBtn.textContent = open ? "Hide Detailed Info" : "Add Detailed Info";
+}
+
+toggleDetailedBtn.addEventListener("click", () => {
+  const isCurrentlyHidden = detailedInfoSection.classList.contains("hidden");
+  setDetailedSectionOpen(isCurrentlyHidden);
+});
+
+// Free-form timestamp helper (keeps empty if blank, normalizes pure digits if entered)
+function cleanFreeformTimestamp(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  if (/^\d{3,6}$/.test(trimmed)) {
+    const padded = trimmed.padStart(6, "0");
+    const hh = padded.slice(0, 2);
+    const mm = String(Math.min(59, Number(padded.slice(2, 4)))).padStart(2, "0");
+    const ss = String(Math.min(59, Number(padded.slice(4, 6)))).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+  return trimmed;
+}
 
 // ==========================================
 // 6. STORAGE & CLOUD SYNC (LOCAL + FIRESTORE)
@@ -354,14 +478,8 @@ function entriesHaveProgressDiff(existing, incoming) {
   const incomingSeason = Number(incoming.season || 1);
   const existingStatus = normalizeStatusForCategory(existing.status, existing.category);
   const incomingStatus = normalizeStatusForCategory(incoming.status, incoming.category);
-  const existingTs =
-    existing.category === "Comic"
-      ? ""
-      : normalizeTimestamp(existing.timestamp || "");
-  const incomingTs =
-    incoming.category === "Comic"
-      ? ""
-      : normalizeTimestamp(incoming.timestamp || "");
+  const existingTs = existing.category === "Comic" ? "" : String(existing.timestamp || "").trim();
+  const incomingTs = incoming.category === "Comic" ? "" : String(incoming.timestamp || "").trim();
 
   return (
     existingEp !== incomingEp ||
@@ -379,11 +497,8 @@ function formatEntryProgressDetail(item) {
       ? `Ch ${item.episode ?? 1}`
       : `Ep ${item.episode ?? 1}`;
   const seasonLabel =
-    (item.category === "Series" || item.category === "K-Drama")
-      ? `S${item.season || 1}`
-      : "";
-  const ts =
-    item.category === "Comic" ? "" : normalizeTimestamp(item.timestamp || "");
+    item.category === "Series" || item.category === "K-Drama" ? `S${item.season || 1}` : "";
+  const ts = item.category === "Comic" ? "" : String(item.timestamp || "").trim();
   const status = normalizeStatusForCategory(item.status, item.category);
   return [seasonLabel, epLabel, ts, status].filter(Boolean).join(", ");
 }
@@ -411,9 +526,7 @@ async function mergeGuestWithCloudEntries(cloudList, guestList) {
     }
 
     const existing = working[existingIdx];
-    if (!entriesHaveProgressDiff(existing, guestItem)) {
-      continue;
-    }
+    if (!entriesHaveProgressDiff(existing, guestItem)) continue;
 
     if (!authConflictPolicy) {
       const cloudDetail = formatEntryProgressDetail(existing);
@@ -438,6 +551,8 @@ async function mergeGuestWithCloudEntries(cloudList, guestList) {
         id: existing.id,
         poster: guestItem.poster || existing.poster || "",
         externalId: guestItem.externalId || existing.externalId || "",
+        totalEpisodes: guestItem.totalEpisodes ?? existing.totalEpisodes ?? null,
+        maxSeasons: guestItem.maxSeasons ?? existing.maxSeasons ?? null,
         updatedAt: Date.now()
       };
       mergedCount++;
@@ -556,11 +671,12 @@ function findMatchingEntry(candidate, excludeId = "") {
 }
 
 // ==========================================
-// 8. AUTOCOMPLETE (OLD APIs + POSTER + KEYBOARD CLOSE)
+// 8. AUTOCOMPLETE (PRESERVING WORKING APIS + TOTALS)
 // ==========================================
-const SEARCH_TIMEOUT_MS = 3000;
+const SEARCH_TIMEOUT_MS = 3200;
 const SEARCH_CACHE_LIMIT = 60;
 const searchCache = new Map();
+const showSeasonsCache = new Map();
 
 const NON_DRAMA_TYPES = new Set([
   "Reality", "Variety", "Talk Show", "Game Show", "News", "Sports", "Panel Show", "Award Show"
@@ -617,7 +733,6 @@ function showSuggestionMessage(msg) {
   suggestionsList.classList.remove("hidden");
 }
 
-// "Add manually" row: keeps exactly what was typed (no poster) so the user can review it, then tap Add to List
 function appendManualRow() {
   const row = document.createElement("div");
   row.className = "suggestion-item suggestion-manual";
@@ -632,13 +747,12 @@ function appendManualRow() {
 
   const metaEl = document.createElement("div");
   metaEl.className = "suggestion-meta";
-  metaEl.textContent = "No poster. Review, then tap Add to List";
+  metaEl.textContent = "No poster • uncapped unless set in Detailed Info";
 
   info.appendChild(titleEl);
   info.appendChild(metaEl);
   row.appendChild(info);
 
-  // Same tap handling as normal suggestions: ignore swipe gestures
   row.addEventListener("mousedown", (e) => e.preventDefault());
   row.addEventListener("click", (e) => {
     e.preventDefault();
@@ -648,12 +762,50 @@ function appendManualRow() {
     }
     selectedPoster.value = "";
     selectedExternalId.value = "";
+    selectedTotalEpisodes.value = "";
+    selectedMaxSeasons.value = "";
+    activeSeasonEpisodesMap = null;
+    syncStepperCapsUI();
     hideSuggestions();
     titleInput.blur();
   });
 
   suggestionsList.appendChild(row);
   suggestionsList.classList.remove("hidden");
+}
+
+async function fetchTVMazeSeasonsMetadata(tvmazeId) {
+  if (!tvmazeId) return null;
+  if (showSeasonsCache.has(tvmazeId)) return showSeasonsCache.get(tvmazeId);
+  try {
+    const controller = new AbortController();
+    const seasons = await fetchJSON(
+      `https://api.tvmaze.com/shows/${encodeURIComponent(tvmazeId)}/seasons`,
+      controller.signal,
+      {},
+      2200
+    );
+    if (!Array.isArray(seasons) || !seasons.length) return null;
+    const epMap = {};
+    let maxSeasonNum = 0;
+    seasons.forEach((s) => {
+      const num = Number(s.number);
+      if (num > 0) {
+        if (num > maxSeasonNum) maxSeasonNum = num;
+        if (Number(s.episodeOrder) > 0) {
+          epMap[num] = Number(s.episodeOrder);
+        }
+      }
+    });
+    const result = {
+      maxSeasons: maxSeasonNum || seasons.length,
+      epMap
+    };
+    showSeasonsCache.set(tvmazeId, result);
+    return result;
+  } catch {
+    return null;
+  }
 }
 
 function renderSuggestions(items, emptyMessage = "No matches found") {
@@ -701,9 +853,8 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
     row.appendChild(thumb);
     row.appendChild(info);
 
-    // Prevent mousedown from stealing focus before click; ignore swipe gestures
     row.addEventListener("mousedown", (e) => e.preventDefault());
-    row.addEventListener("click", (e) => {
+    row.addEventListener("click", async (e) => {
       e.preventDefault();
       if (didScrollSuggestionList) {
         didScrollSuggestionList = false;
@@ -713,11 +864,41 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
         applyCategoryLayout("Movie", true);
         showToast("Switched to Movie category");
       }
+
       titleInput.value = item.title;
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
+      selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      selectedMaxSeasons.value = "";
+      activeSeasonEpisodesMap = null;
+      manualTotalInput.value = "";
+
+      if (item.poster) {
+        sheetCoverPreview.src = item.poster;
+        sheetCoverPreview.classList.remove("hidden");
+      }
+
       hideSuggestions();
       titleInput.blur();
+      syncStepperCapsUI();
+
+      // For TVMaze Series/K-Drama, fetch season count & per-season episodeOrder
+      if (
+        (activeCategory === "Series" || activeCategory === "K-Drama") &&
+        String(item.externalId || "").startsWith("tvmaze_")
+      ) {
+        const tvId = item.externalId.replace("tvmaze_", "");
+        const seasonMeta = await fetchTVMazeSeasonsMetadata(tvId);
+        if (seasonMeta && selectedExternalId.value === item.externalId) {
+          selectedMaxSeasons.value = String(seasonMeta.maxSeasons);
+          activeSeasonEpisodesMap = seasonMeta.epMap;
+          const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
+          if (seasonMeta.epMap[sNum]) {
+            selectedTotalEpisodes.value = String(seasonMeta.epMap[sNum]);
+          }
+          syncStepperCapsUI();
+        }
+      }
     });
 
     suggestionsList.appendChild(row);
@@ -832,15 +1013,17 @@ async function searchAnimeAniList(query, signal) {
   return (json?.data?.Page?.media || [])
     .map((m) => {
       const isMovie = String(m.format || "").toUpperCase() === "MOVIE";
+      const totalEp = !isMovie && Number(m.episodes) > 0 ? Number(m.episodes) : null;
       return {
         title: m.title?.english || m.title?.romaji,
-        poster: secureUrl(m.coverImage?.medium || m.coverImage?.large),
+        poster: secureUrl(m.coverImage?.large || m.coverImage?.medium),
         externalId: m.idMal ? `mal_${m.idMal}` : `anilist_${m.id}`,
+        totalEpisodes: totalEp,
         isMovie,
         meta: [
           m.format ? String(m.format).replace(/_/g, " ") : "",
           m.seasonYear,
-          !isMovie && m.episodes ? `${m.episodes} eps` : ""
+          totalEp ? `${totalEp} eps` : ""
         ]
           .filter(Boolean)
           .join(" • ")
@@ -859,15 +1042,17 @@ async function searchAnimeKitsu(query, signal) {
     .map((a) => {
       const attr = a.attributes || {};
       const isMovie = String(attr.subtype || "").toLowerCase() === "movie";
+      const totalEp = !isMovie && Number(attr.episodeCount) > 0 ? Number(attr.episodeCount) : null;
       return {
         title: attr.titles?.en || attr.canonicalTitle || attr.titles?.en_jp,
         poster: secureUrl(attr.posterImage?.medium || attr.posterImage?.small),
         externalId: `kitsu_${a.id}`,
+        totalEpisodes: totalEp,
         isMovie,
         meta: [
           attr.subtype ? String(attr.subtype).toUpperCase() : "",
           attr.startDate ? attr.startDate.slice(0, 4) : "",
-          !isMovie && attr.episodeCount ? `${attr.episodeCount} eps` : ""
+          totalEp ? `${totalEp} eps` : ""
         ]
           .filter(Boolean)
           .join(" • ")
@@ -884,20 +1069,20 @@ async function searchAnimeJikan(query, signal) {
   return (json?.data || [])
     .map((a) => {
       const isMovie = String(a.type || "").toLowerCase() === "movie";
+      const totalEp = !isMovie && Number(a.episodes) > 0 ? Number(a.episodes) : null;
       return {
         title: a.title_english || a.title,
-        poster: secureUrl(a.images?.jpg?.image_url || a.images?.webp?.image_url),
+        poster: secureUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url),
         externalId: `mal_${a.mal_id}`,
+        totalEpisodes: totalEp,
         isMovie,
-        meta: [a.type, a.year, !isMovie && a.episodes ? `${a.episodes} eps` : ""]
-          .filter(Boolean)
-          .join(" • ")
+        meta: [a.type, a.year, totalEp ? `${totalEp} eps` : ""].filter(Boolean).join(" • ")
       };
     })
     .filter((x) => x.title);
 }
 
-// ---------- 2. Series & K-Drama: TVMaze ----------
+// ---------- 2. Series & K-Drama: IMDb + TVMaze ----------
 function isKoreanShow(show) {
   const lang = (show.language || "").toLowerCase();
   const country = (
@@ -982,7 +1167,6 @@ async function searchShowsTVMazeBasic(query, category, signal) {
   return { items, emptyMessage };
 }
 
-// ---- K-Drama / Series: IMDb for typing + TVMaze for country (falls back to the basic search above) ----
 const showLookupCache = new Map();
 
 function imdbNameCandidates(query) {
@@ -1038,7 +1222,6 @@ async function searchIMDbShows(query, signal) {
   return [];
 }
 
-// Returns the TVMaze show, null (not on TVMaze) or undefined (could not check right now)
 async function lookupTVMazeByIMDb(imdbId, signal) {
   if (showLookupCache.has(imdbId)) return showLookupCache.get(imdbId);
   try {
@@ -1072,10 +1255,9 @@ async function searchShowsCombined(query, category, signal) {
   if (!imdbHits.length) return null;
 
   const lookups = await Promise.all(imdbHits.map((h) => lookupTVMazeByIMDb(h.id, signal)));
-
   const yearOf = (s) => (s.premiered ? s.premiered.slice(0, 4) : "");
   const used = new Set();
-  const entries = [];
+  const entriesList = [];
 
   imdbHits.forEach((hit, i) => {
     let show = lookups[i] || null;
@@ -1091,17 +1273,17 @@ async function searchShowsCombined(query, category, signal) {
       if (used.has(show.id)) return;
       used.add(show.id);
     }
-    entries.push({ show, hit });
+    entriesList.push({ show, hit });
   });
 
   nameShows.forEach((s) => {
     if (used.has(s.id)) return;
     used.add(s.id);
-    entries.push({ show: s, hit: null });
+    entriesList.push({ show: s, hit: null });
   });
 
-  const picked = entries.filter(({ show }) => {
-    if (!show) return true; // country unknown: shown in both tabs
+  const picked = entriesList.filter(({ show }) => {
+    if (!show) return true;
     if (category === "K-Drama") {
       return isKoreanShow(show) && show.type !== "Animation" && !NON_DRAMA_TYPES.has(show.type);
     }
@@ -1141,7 +1323,7 @@ async function searchShowsTVMaze(query, category, signal) {
   return searchShowsTVMazeBasic(query, category, signal);
 }
 
-// ---------- 3. Movie: IMDb JSONP -> iTunes JSONP -> Filtered Wikipedia ----------
+// ---------- 3. Movie: IMDb JSONP -> iTunes JSONP -> Wikipedia ----------
 function mapIMDbResults(json) {
   const movieTypes = new Set(["feature", "movie", "tvMovie", "video"]);
   return (json?.d || [])
@@ -1229,7 +1411,7 @@ async function searchComicAniList(query, signal) {
   const gql = `query ($search: String) {
     Page(perPage: 8) {
       media(search: $search, type: MANGA, isAdult: false, format_not_in: [NOVEL]) {
-        id title { english romaji } countryOfOrigin chapters coverImage { medium }
+        id title { english romaji } countryOfOrigin chapters coverImage { medium large }
       }
     }
   }`;
@@ -1240,14 +1422,18 @@ async function searchComicAniList(query, signal) {
   });
   const originLabel = { KR: "Manhwa", JP: "Manga", CN: "Manhua" };
   return (json?.data?.Page?.media || [])
-    .map((m) => ({
-      title: m.title?.english || m.title?.romaji,
-      poster: secureUrl(m.coverImage?.medium),
-      externalId: `anilist_manga_${m.id}`,
-      meta: [originLabel[m.countryOfOrigin] || "Comic", m.chapters ? `${m.chapters} ch` : ""]
-        .filter(Boolean)
-        .join(" • ")
-    }))
+    .map((m) => {
+      const totalCh = Number(m.chapters) > 0 ? Number(m.chapters) : null;
+      return {
+        title: m.title?.english || m.title?.romaji,
+        poster: secureUrl(m.coverImage?.large || m.coverImage?.medium),
+        externalId: `anilist_manga_${m.id}`,
+        totalEpisodes: totalCh,
+        meta: [originLabel[m.countryOfOrigin] || "Comic", totalCh ? `${totalCh} ch` : ""]
+          .filter(Boolean)
+          .join(" • ")
+      };
+    })
     .filter((x) => x.title);
 }
 
@@ -1257,12 +1443,16 @@ async function searchComicJikan(query, signal) {
     signal
   );
   return (json?.data || [])
-    .map((m) => ({
-      title: m.title_english || m.title,
-      poster: secureUrl(m.images?.jpg?.image_url),
-      externalId: `mal_manga_${m.mal_id}`,
-      meta: [m.type, m.chapters ? `${m.chapters} ch` : ""].filter(Boolean).join(" • ")
-    }))
+    .map((m) => {
+      const totalCh = Number(m.chapters) > 0 ? Number(m.chapters) : null;
+      return {
+        title: m.title_english || m.title,
+        poster: secureUrl(m.images?.jpg?.large_image_url || m.images?.jpg?.image_url),
+        externalId: `mal_manga_${m.mal_id}`,
+        totalEpisodes: totalCh,
+        meta: [m.type, totalCh ? `${totalCh} ch` : ""].filter(Boolean).join(" • ")
+      };
+    })
     .filter((x) => x.title);
 }
 
@@ -1342,6 +1532,12 @@ async function triggerAutocompleteSearch(query) {
 titleInput.addEventListener("input", () => {
   selectedPoster.value = "";
   selectedExternalId.value = "";
+  selectedTotalEpisodes.value = "";
+  selectedMaxSeasons.value = "";
+  activeSeasonEpisodesMap = null;
+  sheetCoverPreview.classList.add("hidden");
+  syncStepperCapsUI();
+
   const q = titleInput.value.trim();
   clearTimeout(debounceTimer);
   if (q.length < 2) {
@@ -1353,74 +1549,198 @@ titleInput.addEventListener("input", () => {
   debounceTimer = setTimeout(() => triggerAutocompleteSearch(q), 320);
 });
 
-// Enter closes the keyboard instead of saving; saving always needs a tap on "Add to List"
-[titleInput, seasonInput, episodeInput, timestampInput, notesInput].forEach((field) => {
-  field.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing) {
-      e.preventDefault();
-      field.blur();
-    }
-  });
-});
+[titleInput, seasonInput, episodeInput, timestampInput, manualTotalInput, notesInput].forEach(
+  (field) => {
+    field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        field.blur();
+      }
+    });
+  }
+);
 
 document.addEventListener("touchstart", (e) => {
-  if (!e.target.closest(".autocomplete-wrapper")) {
-    hideSuggestions();
-  }
+  if (!e.target.closest(".autocomplete-wrapper")) hideSuggestions();
 }, { passive: true });
 
 document.addEventListener("mousedown", (e) => {
-  if (!e.target.closest(".autocomplete-wrapper")) {
-    hideSuggestions();
-  }
+  if (!e.target.closest(".autocomplete-wrapper")) hideSuggestions();
 });
 
 // ==========================================
-// 9. ADD / EDIT / INCREMENT / DELETE ENTRIES
+// 9. BOTTOM SHEET: ADD, EDIT, BATCH SAVE, DELETE
 // ==========================================
-function resetForm() {
+function resetSheetForm(keepCategoryAndStatus = false) {
+  const prevStatus = statusSelect.value;
   editEntryId.value = "";
   selectedPoster.value = "";
   selectedExternalId.value = "";
+  selectedTotalEpisodes.value = "";
+  selectedMaxSeasons.value = "";
+  activeSeasonEpisodesMap = null;
+
   titleInput.value = "";
   seasonInput.value = "1";
-  episodeInput.value = "1";
+  episodeInput.value = "0";
   timestampInput.value = "";
+  manualTotalInput.value = "";
   notesInput.value = "";
+
+  sheetCoverPreview.classList.add("hidden");
+  sheetCoverPreview.removeAttribute("src");
+  sheetModeBadge.textContent = "Add New";
+  sheetTitle.textContent = "Add Media";
   submitBtn.textContent = "Add to List";
-  cancelEditBtn.classList.add("hidden");
-  populateFormStatuses(activeCategory);
+  saveAndAnotherBtn.classList.remove("hidden");
+  sheetActions.classList.add("two-col");
+  sheetDeleteRow.classList.add("hidden");
+
+  setDetailedSectionOpen(false);
+  applyCategoryLayout(activeCategory, keepCategoryAndStatus);
+  if (keepCategoryAndStatus && prevStatus) {
+    populateFormStatuses(activeCategory, prevStatus);
+  }
   hideSuggestions();
 }
 
-cancelEditBtn.addEventListener("click", resetForm);
+function openAddSheet() {
+  batchSavedBanner.classList.add("hidden");
+  resetSheetForm(false);
+  entrySheetBackdrop.classList.remove("hidden");
+  syncModalScrollState();
+}
 
-mediaForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
+async function openEditSheet(item, expandDetailed = false) {
+  batchSavedBanner.classList.add("hidden");
+  applyCategoryLayout(item.category, false);
+
+  editEntryId.value = item.id;
+  titleInput.value = item.title;
+  selectedPoster.value = item.poster || "";
+  selectedExternalId.value = item.externalId || "";
+  selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+  selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
+  activeSeasonEpisodesMap = null;
+
+  populateFormStatuses(item.category, item.status);
+  seasonInput.value = item.season || 1;
+  episodeInput.value = item.episode ?? 0;
+  timestampInput.value = item.timestamp || "";
+  manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+  notesInput.value = item.notes || "";
+
+  sheetModeBadge.textContent = item.category;
+  sheetTitle.textContent = item.title;
+  if (item.poster) {
+    sheetCoverPreview.src = secureUrl(item.poster);
+    sheetCoverPreview.classList.remove("hidden");
+  } else {
+    sheetCoverPreview.classList.add("hidden");
+  }
+
+  submitBtn.textContent = "Save Changes";
+  saveAndAnotherBtn.classList.add("hidden");
+  sheetActions.classList.remove("two-col");
+  sheetDeleteRow.classList.remove("hidden");
+
+  const hasDetailedData = Boolean(item.timestamp || item.notes || expandDetailed);
+  setDetailedSectionOpen(hasDetailedData);
+  syncStepperCapsUI();
+  hideSuggestions();
+
+  entrySheetBackdrop.classList.remove("hidden");
+  syncModalScrollState();
+
+  // Lazy-refresh season/episode caps for TVMaze entries if not yet cached
+  if (
+    (item.category === "Series" || item.category === "K-Drama") &&
+    String(item.externalId || "").startsWith("tvmaze_")
+  ) {
+    const tvId = item.externalId.replace("tvmaze_", "");
+    const seasonMeta = await fetchTVMazeSeasonsMetadata(tvId);
+    if (seasonMeta && editEntryId.value === item.id) {
+      selectedMaxSeasons.value = String(seasonMeta.maxSeasons);
+      activeSeasonEpisodesMap = seasonMeta.epMap;
+      const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
+      if (!manualTotalInput.value && seasonMeta.epMap[sNum]) {
+        selectedTotalEpisodes.value = String(seasonMeta.epMap[sNum]);
+      }
+      syncStepperCapsUI();
+    }
+  }
+}
+
+function closeEntrySheet() {
+  entrySheetBackdrop.classList.add("hidden");
+  hideSuggestions();
+  syncModalScrollState();
+}
+
+openAddSheetBtn.addEventListener("click", openAddSheet);
+closeEntrySheetBtn.addEventListener("click", closeEntrySheet);
+entrySheetBackdrop.addEventListener("click", (e) => {
+  if (e.target === entrySheetBackdrop) closeEntrySheet();
+});
+
+sheetDeleteBtn.addEventListener("click", async () => {
+  const item = entries.find((x) => x.id === editEntryId.value);
+  if (!item) return;
+  await deleteEntry(item);
+});
+
+async function handleSaveEntry(addAnother = false) {
   const title = titleInput.value.trim();
-  if (!title) return;
+  if (!title) {
+    titleInput.focus();
+    return;
+  }
 
   const isEditing = Boolean(editEntryId.value);
   const existingItem = isEditing ? entries.find((x) => x.id === editEntryId.value) : null;
   const normalizedStatus = normalizeStatusForCategory(statusSelect.value, activeCategory);
+
+  const resolvedTotalEp =
+    activeCategory === "Movie"
+      ? null
+      : parsePositiveIntOrNull(manualTotalInput.value) ||
+        parsePositiveIntOrNull(selectedTotalEpisodes.value) ||
+        null;
+
+  const resolvedMaxSeasons =
+    activeCategory === "Series" || activeCategory === "K-Drama"
+      ? parsePositiveIntOrNull(selectedMaxSeasons.value) || existingItem?.maxSeasons || null
+      : null;
+
+  let cleanSeason =
+    activeCategory === "Series" || activeCategory === "K-Drama"
+      ? Math.max(1, parseInt(seasonInput.value, 10) || 1)
+      : 1;
+  if (resolvedMaxSeasons && cleanSeason > resolvedMaxSeasons) {
+    cleanSeason = resolvedMaxSeasons;
+  }
+
+  let cleanEp =
+    activeCategory === "Movie" ? 0 : Math.max(0, parseInt(episodeInput.value, 10) || 0);
+  if (resolvedTotalEp && cleanEp > resolvedTotalEp) {
+    cleanEp = resolvedTotalEp;
+  }
 
   const entryData = {
     id: isEditing ? editEntryId.value : `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     category: activeCategory,
     title,
     status: normalizedStatus,
-    season:
-      activeCategory === "Series" || activeCategory === "K-Drama"
-        ? Math.max(1, parseInt(seasonInput.value, 10) || 1)
-        : 1,
-    episode:
-      activeCategory === "Movie" ? 0 : Math.max(0, parseInt(episodeInput.value, 10) || 0),
+    season: cleanSeason,
+    episode: cleanEp,
+    totalEpisodes: resolvedTotalEp,
+    maxSeasons: resolvedMaxSeasons,
     timestamp:
       activeCategory === "Comic"
         ? ""
         : normalizedStatus === "Completed"
-        ? "00:00:00"
-        : normalizeTimestamp(timestampInput.value),
+        ? ""
+        : cleanFreeformTimestamp(timestampInput.value),
     notes: notesInput.value.trim(),
     poster: secureUrl(selectedPoster.value) || existingItem?.poster || "",
     externalId: selectedExternalId.value || existingItem?.externalId || "",
@@ -1438,13 +1758,22 @@ mediaForm.addEventListener("submit", async (e) => {
             notes: entryData.notes || entries[idx].notes || "",
             poster: entryData.poster || entries[idx].poster || "",
             externalId: entryData.externalId || entries[idx].externalId || "",
+            totalEpisodes: entryData.totalEpisodes ?? entries[idx].totalEpisodes ?? null,
+            maxSeasons: entryData.maxSeasons ?? entries[idx].maxSeasons ?? null,
             updatedAt: Date.now()
           };
         }
-        resetForm();
-        renderList();
+        renderAll();
         await persistEntries();
-        showToast(`"${dup.match.title}" already has matching progress`);
+        if (addAnother && !isEditing) {
+          batchSavedBanner.textContent = `✓ Updated "${dup.match.title}"`;
+          batchSavedBanner.classList.remove("hidden");
+          resetSheetForm(true);
+          titleInput.focus();
+        } else {
+          closeEntrySheet();
+          showToast(`"${dup.match.title}" already has matching progress`);
+        }
         return;
       }
 
@@ -1474,28 +1803,33 @@ mediaForm.addEventListener("submit", async (e) => {
             externalId: entryData.externalId || dup.match.externalId || ""
           };
         }
-        resetForm();
-        renderList();
+        renderAll();
         await persistEntries();
-        showToast(`Updated "${dup.match.title}"`);
+        if (addAnother && !isEditing) {
+          batchSavedBanner.textContent = `✓ Updated "${dup.match.title}"`;
+          batchSavedBanner.classList.remove("hidden");
+          resetSheetForm(true);
+          titleInput.focus();
+        } else {
+          closeEntrySheet();
+          showToast(`Updated "${dup.match.title}"`);
+        }
         return;
       }
     } else if (dup.match.status !== "Completed") {
-      const dialogButtons = [
-        { label: "Add Separately", value: "separate", variant: "btn-primary" },
-        {
-          label: `Mark "${dup.match.title}" Completed & Add`,
-          value: "complete_and_add",
-          variant: "btn-secondary"
-        },
-        { label: "Update Existing", value: "update", variant: "btn-secondary" },
-        { label: "Cancel", value: "cancel", variant: "btn-secondary" }
-      ];
-
       const choice = await showDarkDialog({
         title: "Related Title Found",
         message: `You already have "${dup.match.title}" (${dup.match.status}) in your ${dup.match.category} list. How do you want to save "${entryData.title}"?`,
-        buttons: dialogButtons
+        buttons: [
+          { label: "Add Separately", value: "separate", variant: "btn-primary" },
+          {
+            label: `Mark "${dup.match.title}" Completed & Add`,
+            value: "complete_and_add",
+            variant: "btn-secondary"
+          },
+          { label: "Update Existing", value: "update", variant: "btn-secondary" },
+          { label: "Cancel", value: "cancel", variant: "btn-secondary" }
+        ]
       });
 
       if (!choice || choice === "cancel") return;
@@ -1506,7 +1840,7 @@ mediaForm.addEventListener("submit", async (e) => {
           entries[idx] = {
             ...entries[idx],
             status: "Completed",
-            timestamp: entries[idx].category === "Comic" ? "" : "00:00:00",
+            timestamp: "",
             updatedAt: Date.now() - 1
           };
         }
@@ -1521,9 +1855,9 @@ mediaForm.addEventListener("submit", async (e) => {
             externalId: entryData.externalId || dup.match.externalId || ""
           };
         }
-        resetForm();
-        renderList();
+        renderAll();
         await persistEntries();
+        closeEntrySheet();
         showToast(`Updated "${dup.match.title}"`);
         return;
       }
@@ -1533,58 +1867,68 @@ mediaForm.addEventListener("submit", async (e) => {
   if (isEditing) {
     const idx = entries.findIndex((x) => x.id === editEntryId.value);
     if (idx !== -1) entries[idx] = entryData;
-    showToast("Entry updated");
-  } else {
-    entries.unshift(entryData);
-    showToast("Added to list");
+    renderAll();
+    await persistEntries();
+    closeEntrySheet();
+    showToast("Changes saved");
+    return;
   }
 
-  resetForm();
-  renderList();
+  entries.unshift(entryData);
+  renderAll();
   await persistEntries();
-});
 
-function startEditing(item, focusTimestamp = false) {
-  applyCategoryLayout(item.category, false);
-  editEntryId.value = item.id;
-  titleInput.value = item.title;
-  selectedPoster.value = item.poster || "";
-  selectedExternalId.value = item.externalId || "";
-  populateFormStatuses(item.category, item.status);
-  seasonInput.value = item.season || 1;
-  episodeInput.value = item.episode ?? 1;
-  timestampInput.value = item.timestamp || "";
-  notesInput.value = item.notes || "";
-  submitBtn.textContent = "Save Changes";
-  cancelEditBtn.classList.remove("hidden");
-
-  if (focusTimestamp && item.category !== "Comic") {
-    timestampInput.focus({ preventScroll: true });
-    timestampInput.select();
+  if (addAnother) {
+    batchSavedBanner.textContent = `✓ Saved "${entryData.title}" — ready for next`;
+    batchSavedBanner.classList.remove("hidden");
+    resetSheetForm(true);
+    titleInput.focus();
+  } else {
+    closeEntrySheet();
+    showToast(`Added "${entryData.title}"`);
   }
-  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async function incrementProgress(id, field) {
+mediaForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  handleSaveEntry(false);
+});
+
+saveAndAnotherBtn.addEventListener("click", () => {
+  handleSaveEntry(true);
+});
+
+async function quickIncrementCard(id) {
   const item = entries.find((x) => x.id === id);
   if (!item) return;
 
-  if (field === "season") {
-    item.season = (parseInt(item.season, 10) || 1) + 1;
-    item.episode = 1;
-  } else if (field === "episode") {
-    item.episode = (parseInt(item.episode, 10) || 0) + 1;
+  if (item.category === "Movie") {
+    item.status = "Completed";
+    item.timestamp = "";
+    item.updatedAt = Date.now();
+    renderAll();
+    await persistEntries();
+    showToast(`Completed "${item.title}"`);
+    return;
   }
 
+  const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
+  const currentEp = parseInt(item.episode, 10) || 0;
+  if (maxEp && currentEp >= maxEp) return;
+
+  item.episode = currentEp + 1;
   if (item.category !== "Comic") {
-    item.timestamp = "00:00:00";
+    item.timestamp = "";
   }
 
   if (item.status === "Plan to Watch") item.status = "Watching";
   if (item.status === "Plan to Read") item.status = "Reading";
-  item.updatedAt = Date.now();
+  if (maxEp && item.episode >= maxEp) {
+    item.status = "Completed";
+  }
 
-  renderList();
+  item.updatedAt = Date.now();
+  renderAll();
   await persistEntries();
 }
 
@@ -1600,236 +1944,355 @@ async function deleteEntry(item) {
 
   if (!confirmed) return;
   entries = entries.filter((x) => x.id !== item.id);
-  if (editEntryId.value === item.id) resetForm();
-  renderList();
+  if (editEntryId.value === item.id) closeEntrySheet();
+  renderAll();
   await persistEntries();
   showToast(`Deleted "${item.title}"`);
 }
 
 // ==========================================
-// 10. RENDER LIST (DOM REUSE + CLICKABLE TIMESTAMP)
+// 10. RENDER: IN ROTATION CAROUSEL + 2-COL GRID
 // ==========================================
-function renderProgressContent(progressEl, item, normalizedStat) {
-  progressEl.innerHTML = "";
+function formatCardProgressText(item, normalizedStat) {
+  const totalEp = parsePositiveIntOrNull(item.totalEpisodes);
+  if (item.category === "Movie") {
+    if (normalizedStat === "Completed") return "Movie • Completed";
+    return item.timestamp ? `Movie • ${item.timestamp}` : "Movie";
+  }
+  if (item.category === "Comic") {
+    const chStr = totalEp ? `Ch ${item.episode || 0} / ${totalEp}` : `Ch ${item.episode || 0}`;
+    return normalizedStat === "Completed" ? `${chStr} • Done` : chStr;
+  }
+  const epStr = totalEp ? `Ep ${item.episode || 0} / ${totalEp}` : `Ep ${item.episode || 0} / ?`;
+  const prefix =
+    item.category === "Series" || item.category === "K-Drama" ? `S${item.season || 1} • ` : "";
+  const tsPart = item.timestamp && normalizedStat !== "Completed" ? ` • ${item.timestamp}` : "";
+  return `${prefix}${epStr}${tsPart}`;
+}
 
-  if (normalizedStat === "Completed") {
-    progressEl.textContent = "✓ Finished";
+function getProgressPercent(item, normalizedStat) {
+  if (normalizedStat === "Completed") return 100;
+  if (item.category === "Movie") return null;
+  const totalEp = parsePositiveIntOrNull(item.totalEpisodes);
+  if (!totalEp) return null;
+  const cur = Math.max(0, parseInt(item.episode, 10) || 0);
+  return Math.min(100, Math.round((cur / totalEp) * 100));
+}
+
+function stopRotationAutoScroll() {
+  if (rotationTimer) {
+    clearInterval(rotationTimer);
+    rotationTimer = null;
+  }
+}
+
+function updateRotationDots(activeIdx) {
+  rotationDots.querySelectorAll(".rotation-dot").forEach((dot, i) => {
+    dot.classList.toggle("active", i === activeIdx);
+  });
+}
+
+function startRotationAutoScroll(count) {
+  stopRotationAutoScroll();
+  if (count <= 1 || rotationPaused) return;
+
+  rotationTimer = setInterval(() => {
+    if (rotationPaused || document.hidden) return;
+    if (!entrySheetBackdrop.classList.contains("hidden")) return;
+    rotationIndex = (rotationIndex + 1) % count;
+    const width = rotationTrack.clientWidth;
+    if (width > 0) {
+      rotationTrack.scrollTo({ left: rotationIndex * (width + 12), behavior: "smooth" });
+      updateRotationDots(rotationIndex);
+    }
+  }, 5000);
+}
+
+rotationTrack.addEventListener("touchstart", () => {
+  rotationPaused = true;
+  stopRotationAutoScroll();
+}, { passive: true });
+
+rotationTrack.addEventListener("scroll", () => {
+  const width = rotationTrack.clientWidth;
+  if (width > 0) {
+    const idx = Math.round(rotationTrack.scrollLeft / (width + 12));
+    rotationIndex = idx;
+    updateRotationDots(idx);
+  }
+}, { passive: true });
+
+function renderInRotation() {
+  const activeItems = entries.filter((item) => {
+    const st = normalizeStatusForCategory(item.status, item.category);
+    return st === "Watching" || st === "Reading";
+  });
+
+  if (!activeItems.length) {
+    rotationSection.classList.add("hidden");
+    stopRotationAutoScroll();
     return;
   }
 
-  const tsValue = item.timestamp || "00:00:00";
-  const tsBtn = document.createElement("button");
-  tsBtn.type = "button";
-  tsBtn.className = "timestamp-btn";
-  tsBtn.textContent = `⏱ ${tsValue}`;
-  tsBtn.title = "Tap to edit timestamp";
-  tsBtn.onclick = () => startEditing(item, true);
+  rotationSection.classList.remove("hidden");
+  rotationCount.textContent = `${activeItems.length} active`;
+  rotationTrack.innerHTML = "";
+  rotationDots.innerHTML = "";
 
-  if (item.category === "Anime") {
-    progressEl.append(`Ep ${item.episode || 1} • `, tsBtn);
-  } else if (item.category === "Series" || item.category === "K-Drama") {
-    progressEl.append(`S${item.season || 1} • Ep ${item.episode || 1} • `, tsBtn);
-  } else if (item.category === "Movie") {
-    progressEl.append(tsBtn);
-  } else if (item.category === "Comic") {
-    progressEl.textContent = `Chapter ${item.episode || 1}`;
-  }
-}
+  if (rotationIndex >= activeItems.length) rotationIndex = 0;
 
-function updateCardElement(card, item) {
-  const safePoster = secureUrl(item.poster);
-  const posterBox = card.querySelector(".poster-box");
-  let existingImg = posterBox.querySelector("img");
+  activeItems.forEach((item, idx) => {
+    const normalizedStat = normalizeStatusForCategory(item.status, item.category);
+    const safePoster = secureUrl(item.poster);
+    const pct = getProgressPercent(item, normalizedStat);
+    const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
+    const isAtCap = Boolean(maxEp && (parseInt(item.episode, 10) || 0) >= maxEp);
 
-  if (safePoster) {
-    if (!existingImg) {
-      posterBox.innerHTML = "";
-      existingImg = document.createElement("img");
-      existingImg.alt = `${item.title} cover`;
-      existingImg.loading = "lazy";
-      existingImg.referrerPolicy = "no-referrer";
-      existingImg.onerror = () => {
-        posterBox.innerHTML = "No Cover";
+    const card = document.createElement("article");
+    card.className = "hero-card";
+    card.onclick = () => openEditSheet(item, false);
+
+    if (safePoster) {
+      const bg = document.createElement("div");
+      bg.className = "hero-backdrop";
+      bg.style.backgroundImage = `url("${safePoster}")`;
+      card.appendChild(bg);
+    }
+
+    const posterBox = document.createElement("div");
+    posterBox.className = "hero-poster";
+    if (safePoster) {
+      const img = document.createElement("img");
+      img.src = safePoster;
+      img.alt = `${item.title} cover`;
+      img.referrerPolicy = "no-referrer";
+      img.onerror = () => {
+        posterBox.textContent = item.category;
       };
-      posterBox.appendChild(existingImg);
+      posterBox.appendChild(img);
+    } else {
+      posterBox.textContent = item.category;
     }
-    if (existingImg.getAttribute("src") !== safePoster) {
-      existingImg.src = safePoster;
-    }
-    existingImg.alt = `${item.title} cover`;
-  } else {
-    posterBox.textContent = "No Cover";
-  }
 
-  card.querySelector(".card-title").textContent = item.title;
-  card.querySelector(".badges-row .badge:not(.badge-status)").textContent = item.category;
+    const content = document.createElement("div");
+    content.className = "hero-content";
 
-  const normalizedStat = normalizeStatusForCategory(item.status, item.category);
-  card.querySelector(".badge-status").textContent = normalizedStat;
+    const top = document.createElement("div");
+    top.className = "hero-top";
 
-  renderProgressContent(card.querySelector(".progress-line"), item, normalizedStat);
+    const catTag = document.createElement("span");
+    catTag.className = "hero-cat-tag";
+    catTag.textContent =
+      item.category === "Series" || item.category === "K-Drama"
+        ? `${item.category} • Season ${item.season || 1}`
+        : item.category;
 
-  const notesEl = card.querySelector(".notes-line");
-  if (item.notes) {
-    notesEl.textContent = item.notes;
-    notesEl.classList.remove("hidden");
-  } else {
-    notesEl.textContent = "";
-    notesEl.classList.add("hidden");
-  }
+    const titleEl = document.createElement("h3");
+    titleEl.className = "hero-title";
+    titleEl.textContent = item.title;
 
-  const actions = card.querySelector(".card-actions");
-  actions.innerHTML = "";
+    const metaRow = document.createElement("div");
+    metaRow.className = "hero-meta-row";
 
-  if (normalizedStat !== "Completed") {
-    if (item.category === "Anime") {
-      const epBtn = document.createElement("button");
-      epBtn.type = "button";
-      epBtn.className = "btn btn-secondary";
-      epBtn.textContent = "+1 Ep";
-      epBtn.onclick = () => incrementProgress(item.id, "episode");
-      actions.appendChild(epBtn);
-    } else if (item.category === "Series" || item.category === "K-Drama") {
-      const epBtn = document.createElement("button");
-      epBtn.type = "button";
-      epBtn.className = "btn btn-secondary";
-      epBtn.textContent = "+1 Ep";
-      epBtn.onclick = () => incrementProgress(item.id, "episode");
-
-      const sBtn = document.createElement("button");
-      sBtn.type = "button";
-      sBtn.className = "btn btn-secondary";
-      sBtn.textContent = "+1 S";
-      sBtn.onclick = () => incrementProgress(item.id, "season");
-
-      actions.appendChild(epBtn);
-      actions.appendChild(sBtn);
+    const progSpan = document.createElement("span");
+    if (item.category === "Movie") {
+      progSpan.textContent = item.timestamp ? "Paused at" : "In progress";
     } else if (item.category === "Comic") {
-      const chBtn = document.createElement("button");
-      chBtn.type = "button";
-      chBtn.className = "btn btn-secondary";
-      chBtn.textContent = "+1 Ch";
-      chBtn.onclick = () => incrementProgress(item.id, "episode");
-      actions.appendChild(chBtn);
+      progSpan.textContent = maxEp
+        ? `Chapter ${item.episode || 0} / ${maxEp}`
+        : `Chapter ${item.episode || 0} / ?`;
+    } else {
+      progSpan.textContent = maxEp
+        ? `Ep ${item.episode || 0} / ${maxEp}`
+        : `Ep ${item.episode || 0} / ?`;
     }
-  }
+    metaRow.appendChild(progSpan);
 
-  const editBtn = document.createElement("button");
-  editBtn.type = "button";
-  editBtn.className = "btn btn-secondary";
-  editBtn.textContent = "Edit";
-  editBtn.onclick = () => startEditing(item, false);
+    if (item.timestamp && item.category !== "Comic") {
+      const tsPill = document.createElement("span");
+      tsPill.className = "hero-ts-pill";
+      tsPill.textContent = item.timestamp;
+      metaRow.appendChild(tsPill);
+    }
 
-  const delBtn = document.createElement("button");
-  delBtn.type = "button";
-  delBtn.className = "btn btn-danger";
-  delBtn.textContent = "Delete";
-  delBtn.onclick = () => deleteEntry(item);
+    top.appendChild(catTag);
+    top.appendChild(titleEl);
+    top.appendChild(metaRow);
 
-  actions.appendChild(editBtn);
-  actions.appendChild(delBtn);
+    const barTrack = document.createElement("div");
+    barTrack.className = "hero-progress-bar";
+    const barFill = document.createElement("div");
+    if (item.category === "Movie") {
+      barFill.className = "hero-progress-fill movie-fill";
+    } else {
+      barFill.className = "hero-progress-fill";
+      barFill.style.width = `${pct !== null ? pct : 28}%`;
+    }
+    barTrack.appendChild(barFill);
+
+    const footer = document.createElement("div");
+    footer.className = "hero-footer";
+
+    const noteHint = document.createElement("span");
+    noteHint.className = "hero-note-hint";
+    noteHint.textContent = item.notes || "Tap card for details";
+
+    const actionBtn = document.createElement("button");
+    actionBtn.type = "button";
+    actionBtn.className = "hero-action-btn";
+    if (item.category === "Movie") {
+      actionBtn.textContent = "Mark Completed";
+    } else if (item.category === "Comic") {
+      actionBtn.textContent = "+1 Ch";
+      actionBtn.disabled = isAtCap;
+    } else {
+      actionBtn.textContent = "+1 Ep";
+      actionBtn.disabled = isAtCap;
+    }
+    actionBtn.onclick = (e) => {
+      e.stopPropagation();
+      rotationPaused = true;
+      stopRotationAutoScroll();
+      quickIncrementCard(item.id);
+    };
+
+    footer.appendChild(noteHint);
+    footer.appendChild(actionBtn);
+
+    content.appendChild(top);
+    content.appendChild(barTrack);
+    content.appendChild(footer);
+
+    card.appendChild(posterBox);
+    card.appendChild(content);
+    rotationTrack.appendChild(card);
+
+    if (activeItems.length > 1) {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = `rotation-dot ${idx === rotationIndex ? "active" : ""}`;
+      dot.setAttribute("aria-label", `Slide ${idx + 1}`);
+      dot.onclick = () => {
+        rotationPaused = true;
+        stopRotationAutoScroll();
+        rotationIndex = idx;
+        const width = rotationTrack.clientWidth;
+        rotationTrack.scrollTo({ left: idx * (width + 12), behavior: "smooth" });
+        updateRotationDots(idx);
+      };
+      rotationDots.appendChild(dot);
+    }
+  });
+
+  startRotationAutoScroll(activeItems.length);
 }
 
-function buildCardElement(item) {
-  const card = document.createElement("article");
-  card.className = "media-card";
-  card.dataset.id = item.id;
-
-  const posterBox = document.createElement("div");
-  posterBox.className = "poster-box";
-
-  const body = document.createElement("div");
-  body.className = "card-body";
-
-  const titleEl = document.createElement("h3");
-  titleEl.className = "card-title";
-
-  const badges = document.createElement("div");
-  badges.className = "badges-row";
-
-  const catBadge = document.createElement("span");
-  catBadge.className = "badge";
-
-  const statBadge = document.createElement("span");
-  statBadge.className = "badge badge-status";
-
-  badges.appendChild(catBadge);
-  badges.appendChild(statBadge);
-
-  const progress = document.createElement("div");
-  progress.className = "progress-line";
-
-  const notesEl = document.createElement("div");
-  notesEl.className = "notes-line hidden";
-
-  const actions = document.createElement("div");
-  actions.className = "card-actions";
-
-  body.appendChild(titleEl);
-  body.appendChild(badges);
-  body.appendChild(progress);
-  body.appendChild(notesEl);
-  body.appendChild(actions);
-
-  card.appendChild(posterBox);
-  card.appendChild(body);
-
-  updateCardElement(card, item);
-  return card;
-}
-
-function renderList() {
-  const catFilter = filterCategory.value;
+function renderLibraryGrid() {
   const statFilter = filterStatus.value;
   const query = searchFilterInput.value.trim().toLowerCase();
 
   const filtered = entries.filter((item) => {
     const normalizedStat = normalizeStatusForCategory(item.status, item.category);
-    if (catFilter !== "All" && item.category !== catFilter) return false;
+    if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
     if (statFilter !== "All" && normalizedStat !== statFilter) return false;
     if (query && !item.title.toLowerCase().includes(query)) return false;
     return true;
   });
 
-  countSummary.textContent = `Showing ${filtered.length} of ${entries.length} titles`;
+  countSummary.textContent = `${filtered.length} of ${entries.length} titles`;
+  mediaList.innerHTML = "";
 
-  const emptyEl = mediaList.querySelector(".empty-state");
   if (!filtered.length) {
-    mediaList.querySelectorAll(".media-card").forEach((el) => el.remove());
-    if (!emptyEl) {
-      const empty = document.createElement("div");
-      empty.className = "empty-state";
-      empty.textContent = "No entries match your filter. Add a title above to start tracking!";
-      mediaList.appendChild(empty);
-    }
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "No titles match your filter. Tap + Add below to start tracking!";
+    mediaList.appendChild(empty);
     return;
   }
 
-  if (emptyEl) emptyEl.remove();
+  filtered.forEach((item) => {
+    const normalizedStat = normalizeStatusForCategory(item.status, item.category);
+    const safePoster = secureUrl(item.poster);
+    const pct = getProgressPercent(item, normalizedStat);
+    const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
+    const isAtCap = Boolean(maxEp && (parseInt(item.episode, 10) || 0) >= maxEp);
 
-  const existingCards = new Map();
-  mediaList.querySelectorAll(".media-card").forEach((el) => {
-    existingCards.set(el.dataset.id, el);
-  });
+    const card = document.createElement("article");
+    card.className = "grid-card";
+    card.onclick = () => openEditSheet(item, false);
 
-  const keepIds = new Set(filtered.map((item) => item.id));
-  existingCards.forEach((el, id) => {
-    if (!keepIds.has(id)) el.remove();
-  });
+    const posterWrap = document.createElement("div");
+    posterWrap.className = "grid-poster-wrap";
 
-  filtered.forEach((item, index) => {
-    let card = existingCards.get(item.id);
-    if (!card) {
-      card = buildCardElement(item);
+    if (safePoster) {
+      const img = document.createElement("img");
+      img.src = safePoster;
+      img.alt = `${item.title} cover`;
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.onerror = () => {
+        img.remove();
+        const fb = document.createElement("div");
+        fb.className = "grid-poster-fallback";
+        fb.textContent = item.category;
+        posterWrap.prepend(fb);
+      };
+      posterWrap.appendChild(img);
     } else {
-      updateCardElement(card, item);
+      const fb = document.createElement("div");
+      fb.className = "grid-poster-fallback";
+      fb.textContent = item.category;
+      posterWrap.appendChild(fb);
     }
 
-    const currentAtIndex = mediaList.children[index];
-    if (currentAtIndex !== card) {
-      mediaList.insertBefore(card, currentAtIndex || null);
+    const statusBadge = document.createElement("span");
+    const statusSlug = normalizedStat.toLowerCase().replace(/\s+/g, "-");
+    statusBadge.className = `grid-status-badge status-${statusSlug}`;
+    statusBadge.textContent = normalizedStat;
+    posterWrap.appendChild(statusBadge);
+
+    if (normalizedStat !== "Completed" && item.category !== "Movie") {
+      const plusBtn = document.createElement("button");
+      plusBtn.type = "button";
+      plusBtn.className = "grid-plus-btn";
+      plusBtn.textContent = "+1";
+      plusBtn.disabled = isAtCap;
+      plusBtn.setAttribute("aria-label", `Increment ${item.title}`);
+      plusBtn.onclick = (e) => {
+        e.stopPropagation();
+        quickIncrementCard(item.id);
+      };
+      posterWrap.appendChild(plusBtn);
     }
+
+    if (pct !== null) {
+      const progTrack = document.createElement("div");
+      progTrack.className = "grid-progress-track";
+      const progBar = document.createElement("div");
+      progBar.className = `grid-progress-bar ${normalizedStat === "Completed" ? "completed" : ""}`;
+      progBar.style.width = `${pct}%`;
+      progTrack.appendChild(progBar);
+      posterWrap.appendChild(progTrack);
+    }
+
+    const titleEl = document.createElement("h3");
+    titleEl.className = "grid-title";
+    titleEl.textContent = item.title;
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "grid-meta";
+    metaEl.textContent = formatCardProgressText(item, normalizedStat);
+
+    card.appendChild(posterWrap);
+    card.appendChild(titleEl);
+    card.appendChild(metaEl);
+    mediaList.appendChild(card);
   });
+}
+
+function renderAll() {
+  renderInRotation();
+  renderLibraryGrid();
 }
 
 const FILTER_ALL_STATUSES = [
@@ -1860,7 +2323,7 @@ const FILTER_COMIC_STATUSES = [
 ];
 
 function syncFilterStatusOptions() {
-  const cat = filterCategory.value;
+  const cat = libraryCategoryFilter;
   const current = filterStatus.value;
   const list =
     cat === "All"
@@ -1870,9 +2333,7 @@ function syncFilterStatusOptions() {
       : FILTER_VIDEO_STATUSES;
 
   const mapped =
-    cat === "All" || current === "All"
-      ? current
-      : normalizeStatusForCategory(current, cat);
+    cat === "All" || current === "All" ? current : normalizeStatusForCategory(current, cat);
 
   filterStatus.innerHTML = "";
   list.forEach((st) => {
@@ -1884,15 +2345,22 @@ function syncFilterStatusOptions() {
   });
 }
 
-filterCategory.addEventListener("change", () => {
+categoryFilterPills.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  libraryCategoryFilter = btn.dataset.category;
+  categoryFilterPills.querySelectorAll(".pill-btn").forEach((b) => {
+    b.classList.toggle("active", b === btn);
+  });
   syncFilterStatusOptions();
-  renderList();
+  renderLibraryGrid();
 });
-filterStatus.addEventListener("change", renderList);
-searchFilterInput.addEventListener("input", renderList);
+
+filterStatus.addEventListener("change", renderLibraryGrid);
+searchFilterInput.addEventListener("input", renderLibraryGrid);
 
 // ==========================================
-// 11. EXPORT (NO FALSE TOAST ON CANCEL) & IMPORT
+// 11. EXPORT & IMPORT
 // ==========================================
 exportBtn.addEventListener("click", async () => {
   const fileName = `media-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -1911,9 +2379,7 @@ exportBtn.addEventListener("click", async () => {
         return;
       }
     } catch (err) {
-      if (err.name === "AbortError") {
-        return;
-      }
+      if (err.name === "AbortError") return;
     }
   }
 
@@ -1956,7 +2422,9 @@ importFileInput.addEventListener("change", async (e) => {
         status: normalizeStatusForCategory(rawItem.status || "Watching", category),
         season: Math.max(1, parseInt(rawItem.season, 10) || 1),
         episode: Math.max(0, parseInt(rawItem.episode, 10) || 0),
-        timestamp: category === "Comic" ? "" : normalizeTimestamp(rawItem.timestamp),
+        totalEpisodes: parsePositiveIntOrNull(rawItem.totalEpisodes),
+        maxSeasons: parsePositiveIntOrNull(rawItem.maxSeasons),
+        timestamp: category === "Comic" ? "" : cleanFreeformTimestamp(rawItem.timestamp),
         notes: rawItem.notes || "",
         poster: secureUrl(rawItem.poster),
         externalId: rawItem.externalId || "",
@@ -1974,9 +2442,7 @@ importFileInput.addEventListener("change", async (e) => {
         addedCount++;
       } else {
         const existing = entries[existingIdx];
-        if (!entriesHaveProgressDiff(existing, cleanItem)) {
-          continue;
-        }
+        if (!entriesHaveProgressDiff(existing, cleanItem)) continue;
 
         if (!conflictPolicy) {
           const currentDetail = formatEntryProgressDetail(existing);
@@ -2007,7 +2473,7 @@ importFileInput.addEventListener("change", async (e) => {
       }
     }
 
-    renderList();
+    renderAll();
     await persistEntries();
     await showDarkDialog({
       title: "Import Complete",
@@ -2110,7 +2576,6 @@ authForm.addEventListener("submit", async (e) => {
         ? optionalEmail
         : `${cleanUser}@${INTERNAL_EMAIL_DOMAIN}`;
 
-      // Snapshot guest entries BEFORE createUserWithEmailAndPassword triggers onAuthStateChanged
       pendingSignupGuestItems = loadLocalEntries();
       isSigningUp = true;
 
@@ -2142,7 +2607,7 @@ authForm.addEventListener("submit", async (e) => {
       accountDisplayEmail.textContent = hasRealEmail
         ? authEmailToUse
         : "Username-only account (no email linked)";
-      renderList();
+      renderAll();
 
       authModal.classList.add("hidden");
       syncModalScrollState();
@@ -2218,7 +2683,7 @@ forgotPasswordBtn.addEventListener("click", async () => {
 
 signOutBtn.addEventListener("click", async () => {
   if (!auth) return;
-  if (editEntryId.value) resetForm();
+  closeEntrySheet();
   await signOut(auth);
   authModal.classList.add("hidden");
   syncModalScrollState();
@@ -2233,11 +2698,10 @@ if (firebaseReady && auth && db) {
       syncStatusBadge.className = "sync-badge synced";
       openAuthBtn.textContent = "Account";
 
-      // If sign-up flow is actively initializing the new user document, avoid racing with an empty read
       if (isSigningUp) {
         if (Array.isArray(pendingSignupGuestItems)) {
           entries = [...pendingSignupGuestItems];
-          renderList();
+          renderAll();
         }
         return;
       }
@@ -2247,9 +2711,7 @@ if (firebaseReady && auth && db) {
       const data = snap.exists() ? snap.data() : {};
       currentUsername = data.username || user.email.split("@")[0];
 
-      const cloudList = Array.isArray(data.entries)
-        ? data.entries
-        : loadCloudCache(user.uid);
+      const cloudList = Array.isArray(data.entries) ? data.entries : loadCloudCache(user.uid);
       const guestList = loadLocalEntries();
 
       const { merged, mergedCount, didChange } = await mergeGuestWithCloudEntries(
@@ -2259,9 +2721,7 @@ if (firebaseReady && auth && db) {
 
       entries = merged;
       saveCloudCache(user.uid, entries);
-      if (guestList.length) {
-        saveLocalEntries([]);
-      }
+      if (guestList.length) saveLocalEntries([]);
 
       if (didChange) {
         await setDoc(
@@ -2283,7 +2743,7 @@ if (firebaseReady && auth && db) {
         : user.email;
     } else {
       currentUsername = "";
-      if (editEntryId.value) resetForm();
+      closeEntrySheet();
       syncStatusBadge.textContent = "Guest Mode";
       syncStatusBadge.className = "sync-badge guest";
       openAuthBtn.textContent = "Sign In / Sync";
@@ -2292,11 +2752,11 @@ if (firebaseReady && auth && db) {
       signedOutView.classList.remove("hidden");
       entries = loadLocalEntries();
     }
-    renderList();
+    renderAll();
   });
 } else {
   entries = loadLocalEntries();
-  renderList();
+  renderAll();
 }
 
 // ==========================================
