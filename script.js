@@ -280,13 +280,12 @@ function formatTimestampDigits(raw) {
 
 function normalizeTimestamp(raw) {
   const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
-  if (!digits || /^0+$/.test(digits)) return "";
+  if (!digits) return "";
   const padded = digits.padStart(6, "0");
   const hh = padded.slice(0, 2);
   const mm = String(Math.min(59, Number(padded.slice(2, 4)))).padStart(2, "0");
   const ss = String(Math.min(59, Number(padded.slice(4, 6)))).padStart(2, "0");
-  const formatted = `${hh}:${mm}:${ss}`;
-  return formatted === "00:00:00" ? "" : formatted;
+  return `${hh}:${mm}:${ss}`;
 }
 
 function getEffectiveTimestamp(raw) {
@@ -469,7 +468,8 @@ function upgradeLoadedEntries(list) {
   const upgraded = (Array.isArray(list) ? list : []).map((item) => {
     if (!item || typeof item !== "object") return item;
     const betterPoster = upgradePosterUrl(item.poster);
-    const cleanTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+    const rawTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+    const cleanTs = rawTs === "00:00:00" ? "" : rawTs;
     if (betterPoster !== (item.poster || "") || cleanTs !== (item.timestamp || "")) {
       changed = true;
       return {
@@ -2286,7 +2286,8 @@ function renderInRotation() {
     const pct = getProgressPercent(item, normalizedStat);
     const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
     const isAtCap = Boolean(maxEp && (parseInt(item.episode, 10) || 0) >= maxEp);
-    const cleanTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+    const rawTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+    const cleanTs = rawTs === "00:00:00" ? "" : rawTs;
 
     const card = document.createElement("article");
     card.className = "hero-card";
