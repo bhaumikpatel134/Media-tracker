@@ -68,7 +68,8 @@ let currentUsername = "";
 let isCreateAccountMode = false;
 let isSigningUp = false;
 let pendingSignupGuestItems = null;
-let activeSeasonEpisodesMap = null; // { [seasonNumber]: episodeOrder } for TVMaze shows
+let activeSeasonEpisodesMap = null;
+let isBulkRefreshing = false;
 
 // Autocomplete state
 let debounceTimer = null;
@@ -85,6 +86,7 @@ let rotationIndex = 0;
 // ==========================================
 const syncStatusBadge = document.getElementById("syncStatusBadge");
 const openAuthBtn = document.getElementById("openAuthBtn");
+const refreshAllBtn = document.getElementById("refreshAllBtn");
 const exportBtn = document.getElementById("exportBtn");
 const importBtn = document.getElementById("importBtn");
 const importFileInput = document.getElementById("importFileInput");
@@ -104,6 +106,7 @@ const openAddSheetBtn = document.getElementById("openAddSheetBtn");
 // Bottom Sheet
 const entrySheetBackdrop = document.getElementById("entrySheetBackdrop");
 const closeEntrySheetBtn = document.getElementById("closeEntrySheetBtn");
+const sheetRefreshBtn = document.getElementById("sheetRefreshBtn");
 const sheetCoverPreview = document.getElementById("sheetCoverPreview");
 const sheetModeBadge = document.getElementById("sheetModeBadge");
 const sheetTitle = document.getElementById("sheetTitle");
@@ -132,8 +135,7 @@ const episodeInput = document.getElementById("episodeInput");
 const episodeTotalLabel = document.getElementById("episodeTotalLabel");
 const stepEpisodePlusBtn = document.getElementById("stepEpisodePlusBtn");
 
-const toggleDetailedBtn = document.getElementById("toggleDetailedBtn");
-const detailedInfoSection = document.getElementById("detailedInfoSection");
+const metaInputsRow = document.getElementById("metaInputsRow");
 const timestampGroup = document.getElementById("timestampGroup");
 const timestampInput = document.getElementById("timestampInput");
 const manualTotalGroup = document.getElementById("manualTotalGroup");
@@ -236,8 +238,71 @@ function showDarkDialog({ title, message, buttons }) {
 }
 
 // ==========================================
-// 5. CATEGORY UI, CAPS & STATUS SEPARATION
+// 5. URL UPSCALING, TIMESTAMP & CATEGORY HELPERS
 // ==========================================
+function secureUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      parsed.protocol = "https:";
+      return parsed.href;
+    }
+    return "";
+  } catch {
+    return url.replace(/^http:\/\//i, "https://");
+  }
+}
+
+// Instant CDN URL upgrade for legacy 1.0.3 low-res thumbnails without losing progress
+function upgradePosterUrl(url) {
+  let clean = secureUrl(url);
+  if (!clean) return "";
+  if (clean.includes("s4.anilist.co/file/anilistcdn/media/")) {
+    clean = clean.replace(/\/(small|medium)\//i, "/large/");
+  } else if (clean.includes("static.tvmaze.com/uploads/images/")) {
+    clean = clean.replace(/\/medium_portrait\//i, "/original_portrait/");
+  } else if (clean.includes("media-amazon.com/images/")) {
+    clean = clean.replace(/\._V1_.*\.jpg$/i, "._V1_QL80_UX600_.jpg");
+  } else if (clean.includes("mzstatic.com/image/")) {
+    clean = clean.replace(/\/\d+x\d+bb\./i, "/600x900bb.");
+  }
+  return clean;
+}
+
+// Structured HH:MM:SS formatter (numeric keypad, max 6 digits, blank if untouched)
+function formatTimestampDigits(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
+  const parts = [];
+  if (digits.length > 0) parts.push(digits.slice(0, 2));
+  if (digits.length > 2) parts.push(digits.slice(2, 4));
+  if (digits.length > 4) parts.push(digits.slice(4, 6));
+  return parts.join(":");
+}
+
+function normalizeTimestamp(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 6);
+  if (!digits || /^0+$/.test(digits)) return "";
+  const padded = digits.padStart(6, "0");
+  const hh = padded.slice(0, 2);
+  const mm = String(Math.min(59, Number(padded.slice(2, 4)))).padStart(2, "0");
+  const ss = String(Math.min(59, Number(padded.slice(4, 6)))).padStart(2, "0");
+  const formatted = `${hh}:${mm}:${ss}`;
+  return formatted === "00:00:00" ? "" : formatted;
+}
+
+function getEffectiveTimestamp(raw) {
+  return normalizeTimestamp(raw);
+}
+
+timestampInput.addEventListener("input", (e) => {
+  e.target.value = formatTimestampDigits(e.target.value);
+});
+
+timestampInput.addEventListener("blur", (e) => {
+  e.target.value = normalizeTimestamp(e.target.value);
+});
+
 function normalizeStatusForCategory(status, category) {
   const isComic = category === "Comic";
   if (isComic) {
@@ -274,7 +339,6 @@ function syncStepperCapsUI() {
     parsePositiveIntOrNull(selectedTotalEpisodes.value);
   const maxSea = parsePositiveIntOrNull(selectedMaxSeasons.value);
 
-  // Season cap
   if (maxSea) {
     seasonInput.max = String(maxSea);
     seasonTotalLabel.textContent = `/${maxSea}`;
@@ -287,7 +351,6 @@ function syncStepperCapsUI() {
     stepSeasonPlusBtn.disabled = false;
   }
 
-  // Episode / Chapter cap
   if (maxEp) {
     episodeInput.max = String(maxEp);
     episodeTotalLabel.textContent = `/${maxEp}`;
@@ -316,23 +379,27 @@ function applyCategoryLayout(category, preserveStatus = false) {
     seasonGroup.classList.add("hidden");
     episodeGroup.classList.remove("hidden");
     episodeLabel.textContent = "Episodes";
+    metaInputsRow.classList.remove("hidden", "single-col");
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Total Episodes (optional cap)";
+    manualTotalLabel.textContent = "Total Episodes";
     notesInput.placeholder = "Arc, sub/dub, platform, or reminder...";
   } else if (category === "Series" || category === "K-Drama") {
     titleInput.placeholder = `Search ${category} title...`;
     seasonGroup.classList.remove("hidden");
     episodeGroup.classList.remove("hidden");
     episodeLabel.textContent = "Episodes";
+    metaInputsRow.classList.remove("hidden", "single-col");
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Season Total Episodes (optional cap)";
+    manualTotalLabel.textContent = "Season Total Eps";
     notesInput.placeholder = "Season notes, platform, or reminder...";
   } else if (category === "Movie") {
     titleInput.placeholder = "Search Movie title...";
     seasonGroup.classList.add("hidden");
     episodeGroup.classList.add("hidden");
+    metaInputsRow.classList.remove("hidden");
+    metaInputsRow.classList.add("single-col");
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.add("hidden");
     notesInput.placeholder = "Language, platform, or reminder...";
@@ -341,9 +408,11 @@ function applyCategoryLayout(category, preserveStatus = false) {
     seasonGroup.classList.add("hidden");
     episodeGroup.classList.remove("hidden");
     episodeLabel.textContent = "Chapters";
+    metaInputsRow.classList.remove("hidden");
+    metaInputsRow.classList.add("single-col");
     timestampGroup.classList.add("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Total Chapters (optional cap)";
+    manualTotalLabel.textContent = "Total Chapters";
     notesInput.placeholder = "Site, translation group, or arc...";
   }
 
@@ -363,7 +432,6 @@ categoryTabs.addEventListener("click", (e) => {
   }
 });
 
-// Stepper events
 stepSeasonPlusBtn.addEventListener("click", () => {
   const maxSea = parsePositiveIntOrNull(selectedMaxSeasons.value);
   let nextSea = (parseInt(seasonInput.value, 10) || 1) + 1;
@@ -392,7 +460,7 @@ stepEpisodePlusBtn.addEventListener("click", () => {
 seasonInput.addEventListener("input", () => {
   const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
   if (activeSeasonEpisodesMap && activeSeasonEpisodesMap[sNum]) {
-    selectedTotalEpisodes.value = String(activeSeasonEpisodesMap[sNum]);
+    selectedTotalEpisodes.value = String(activeSeasonEpisodes.value ? activeSeasonEpisodesMap[sNum] : activeSeasonEpisodesMap[sNum]);
   }
   syncStepperCapsUI();
 });
@@ -400,35 +468,28 @@ seasonInput.addEventListener("input", () => {
 episodeInput.addEventListener("input", syncStepperCapsUI);
 manualTotalInput.addEventListener("input", syncStepperCapsUI);
 
-// Collapsible Detailed Info toggle
-function setDetailedSectionOpen(open) {
-  detailedInfoSection.classList.toggle("hidden", !open);
-  toggleDetailedBtn.setAttribute("aria-expanded", String(open));
-  toggleDetailedBtn.textContent = open ? "Hide Detailed Info" : "Add Detailed Info";
+// ==========================================
+// 6. STORAGE, MIGRATION & CLOUD SYNC
+// ==========================================
+function upgradeLoadedEntries(list) {
+  let changed = false;
+  const upgraded = (Array.isArray(list) ? list : []).map((item) => {
+    if (!item || typeof item !== "object") return item;
+    const betterPoster = upgradePosterUrl(item.poster);
+    const cleanTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+    if (betterPoster !== (item.poster || "") || cleanTs !== (item.timestamp || "")) {
+      changed = true;
+      return {
+        ...item,
+        poster: betterPoster,
+        timestamp: cleanTs
+      };
+    }
+    return item;
+  });
+  return { upgraded, changed };
 }
 
-toggleDetailedBtn.addEventListener("click", () => {
-  const isCurrentlyHidden = detailedInfoSection.classList.contains("hidden");
-  setDetailedSectionOpen(isCurrentlyHidden);
-});
-
-// Free-form timestamp helper (keeps empty if blank, normalizes pure digits if entered)
-function cleanFreeformTimestamp(raw) {
-  const trimmed = String(raw || "").trim();
-  if (!trimmed) return "";
-  if (/^\d{3,6}$/.test(trimmed)) {
-    const padded = trimmed.padStart(6, "0");
-    const hh = padded.slice(0, 2);
-    const mm = String(Math.min(59, Number(padded.slice(2, 4)))).padStart(2, "0");
-    const ss = String(Math.min(59, Number(padded.slice(4, 6)))).padStart(2, "0");
-    return `${hh}:${mm}:${ss}`;
-  }
-  return trimmed;
-}
-
-// ==========================================
-// 6. STORAGE & CLOUD SYNC (LOCAL + FIRESTORE)
-// ==========================================
 function getCloudCacheKey(uid) {
   return `${CLOUD_CACHE_PREFIX}${uid}`;
 }
@@ -437,7 +498,9 @@ function loadEntriesFromKey(storageKey) {
   try {
     const raw = localStorage.getItem(storageKey);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    const { upgraded, changed } = upgradeLoadedEntries(parsed);
+    if (changed) saveEntriesToKey(storageKey, upgraded);
+    return upgraded;
   } catch {
     return [];
   }
@@ -478,8 +541,8 @@ function entriesHaveProgressDiff(existing, incoming) {
   const incomingSeason = Number(incoming.season || 1);
   const existingStatus = normalizeStatusForCategory(existing.status, existing.category);
   const incomingStatus = normalizeStatusForCategory(incoming.status, incoming.category);
-  const existingTs = existing.category === "Comic" ? "" : String(existing.timestamp || "").trim();
-  const incomingTs = incoming.category === "Comic" ? "" : String(incoming.timestamp || "").trim();
+  const existingTs = existing.category === "Comic" ? "" : getEffectiveTimestamp(existing.timestamp);
+  const incomingTs = incoming.category === "Comic" ? "" : getEffectiveTimestamp(incoming.timestamp);
 
   return (
     existingEp !== incomingEp ||
@@ -498,7 +561,7 @@ function formatEntryProgressDetail(item) {
       : `Ep ${item.episode ?? 1}`;
   const seasonLabel =
     item.category === "Series" || item.category === "K-Drama" ? `S${item.season || 1}` : "";
-  const ts = item.category === "Comic" ? "" : String(item.timestamp || "").trim();
+  const ts = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
   const status = normalizeStatusForCategory(item.status, item.category);
   return [seasonLabel, epLabel, ts, status].filter(Boolean).join(", ");
 }
@@ -549,7 +612,7 @@ async function mergeGuestWithCloudEntries(cloudList, guestList) {
         ...existing,
         ...guestItem,
         id: existing.id,
-        poster: guestItem.poster || existing.poster || "",
+        poster: upgradePosterUrl(guestItem.poster || existing.poster || ""),
         externalId: guestItem.externalId || existing.externalId || "",
         totalEpisodes: guestItem.totalEpisodes ?? existing.totalEpisodes ?? null,
         maxSeasons: guestItem.maxSeasons ?? existing.maxSeasons ?? null,
@@ -671,7 +734,7 @@ function findMatchingEntry(candidate, excludeId = "") {
 }
 
 // ==========================================
-// 8. AUTOCOMPLETE (PRESERVING WORKING APIS + TOTALS)
+// 8. AUTOCOMPLETE & METADATA HYDRATION
 // ==========================================
 const SEARCH_TIMEOUT_MS = 3200;
 const SEARCH_CACHE_LIMIT = 60;
@@ -705,20 +768,6 @@ suggestionsList.addEventListener("scroll", () => {
   didScrollSuggestionList = true;
 }, { passive: true });
 
-function secureUrl(url) {
-  if (!url || typeof url !== "string") return "";
-  try {
-    const parsed = new URL(url.trim());
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      parsed.protocol = "https:";
-      return parsed.href;
-    }
-    return "";
-  } catch {
-    return url.replace(/^http:\/\//i, "https://");
-  }
-}
-
 function hideSuggestions() {
   suggestionsList.classList.add("hidden");
   suggestionsList.innerHTML = "";
@@ -747,7 +796,7 @@ function appendManualRow() {
 
   const metaEl = document.createElement("div");
   metaEl.className = "suggestion-meta";
-  metaEl.textContent = "No poster • uncapped unless set in Detailed Info";
+  metaEl.textContent = "No poster • uncapped unless set in Total field";
 
   info.appendChild(titleEl);
   info.appendChild(metaEl);
@@ -865,16 +914,17 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
         showToast("Switched to Movie category");
       }
 
+      const hdPoster = upgradePosterUrl(item.poster);
       titleInput.value = item.title;
-      selectedPoster.value = item.poster || "";
+      selectedPoster.value = hdPoster;
       selectedExternalId.value = item.externalId || "";
       selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
       selectedMaxSeasons.value = "";
       activeSeasonEpisodesMap = null;
-      manualTotalInput.value = "";
+      manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
 
-      if (item.poster) {
-        sheetCoverPreview.src = item.poster;
+      if (hdPoster) {
+        sheetCoverPreview.src = hdPoster;
         sheetCoverPreview.classList.remove("hidden");
       }
 
@@ -882,7 +932,6 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
       titleInput.blur();
       syncStepperCapsUI();
 
-      // For TVMaze Series/K-Drama, fetch season count & per-season episodeOrder
       if (
         (activeCategory === "Series" || activeCategory === "K-Drama") &&
         String(item.externalId || "").startsWith("tvmaze_")
@@ -895,6 +944,7 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
           const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
           if (seasonMeta.epMap[sNum]) {
             selectedTotalEpisodes.value = String(seasonMeta.epMap[sNum]);
+            manualTotalInput.value = String(seasonMeta.epMap[sNum]);
           }
           syncStepperCapsUI();
         }
@@ -1001,7 +1051,7 @@ async function searchAnimeAniList(query, signal) {
     Page(perPage: 8) {
       media(search: $search, type: ANIME, isAdult: false) {
         id idMal title { english romaji } seasonYear format episodes
-        coverImage { medium large }
+        coverImage { extraLarge large medium }
       }
     }
   }`;
@@ -1016,7 +1066,7 @@ async function searchAnimeAniList(query, signal) {
       const totalEp = !isMovie && Number(m.episodes) > 0 ? Number(m.episodes) : null;
       return {
         title: m.title?.english || m.title?.romaji,
-        poster: secureUrl(m.coverImage?.large || m.coverImage?.medium),
+        poster: upgradePosterUrl(m.coverImage?.extraLarge || m.coverImage?.large || m.coverImage?.medium),
         externalId: m.idMal ? `mal_${m.idMal}` : `anilist_${m.id}`,
         totalEpisodes: totalEp,
         isMovie,
@@ -1045,7 +1095,7 @@ async function searchAnimeKitsu(query, signal) {
       const totalEp = !isMovie && Number(attr.episodeCount) > 0 ? Number(attr.episodeCount) : null;
       return {
         title: attr.titles?.en || attr.canonicalTitle || attr.titles?.en_jp,
-        poster: secureUrl(attr.posterImage?.medium || attr.posterImage?.small),
+        poster: upgradePosterUrl(attr.posterImage?.large || attr.posterImage?.medium),
         externalId: `kitsu_${a.id}`,
         totalEpisodes: totalEp,
         isMovie,
@@ -1072,7 +1122,7 @@ async function searchAnimeJikan(query, signal) {
       const totalEp = !isMovie && Number(a.episodes) > 0 ? Number(a.episodes) : null;
       return {
         title: a.title_english || a.title,
-        poster: secureUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url),
+        poster: upgradePosterUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url),
         externalId: `mal_${a.mal_id}`,
         totalEpisodes: totalEp,
         isMovie,
@@ -1154,7 +1204,7 @@ async function searchShowsTVMazeBasic(query, category, signal) {
 
   const items = picked.slice(0, 8).map((s) => ({
     title: s.name,
-    poster: secureUrl(s.image?.medium || s.image?.original),
+    poster: upgradePosterUrl(s.image?.original || s.image?.medium),
     externalId: `tvmaze_${s.id}`,
     meta: [
       s.network?.name || s.webChannel?.name || s.language,
@@ -1194,7 +1244,7 @@ function imdbShowHits(json) {
     .map((r) => {
       const rawImg = Array.isArray(r.i) ? r.i[0] : (r.i?.imageUrl || "");
       const thumbUrl = rawImg
-        ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_QL75_UX300_.jpg")
+        ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_QL80_UX600_.jpg")
         : "";
       return {
         id: r.id,
@@ -1294,7 +1344,7 @@ async function searchShowsCombined(query, category, signal) {
     if (show) {
       return {
         title: show.name,
-        poster: secureUrl(show.image?.medium || show.image?.original) || (hit ? hit.poster : ""),
+        poster: upgradePosterUrl(show.image?.original || show.image?.medium) || (hit ? hit.poster : ""),
         externalId: `tvmaze_${show.id}`,
         meta: [
           show.network?.name || show.webChannel?.name || show.language,
@@ -1331,7 +1381,7 @@ function mapIMDbResults(json) {
     .map((r) => {
       const rawImg = Array.isArray(r.i) ? r.i[0] : (r.i?.imageUrl || "");
       const thumbUrl = rawImg
-        ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_QL75_UX300_.jpg")
+        ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_QL80_UX600_.jpg")
         : "";
       return {
         title: r.l,
@@ -1367,7 +1417,7 @@ async function searchMoviesITunes(query, signal) {
     .filter((m) => m.trackName)
     .map((m) => ({
       title: m.trackName,
-      poster: secureUrl(m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "300x450bb") : ""),
+      poster: secureUrl(m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "600x900bb") : ""),
       externalId: `itunes_${m.trackId}`,
       meta: [m.primaryGenreName, m.releaseDate ? m.releaseDate.slice(0, 4) : ""]
         .filter(Boolean)
@@ -1379,7 +1429,7 @@ async function searchMoviesWikipedia(query, signal) {
   const url =
     "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search" +
     `&gsrsearch=${encodeURIComponent(query.trim() + " film")}&gsrlimit=8` +
-    "&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=300";
+    "&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=500";
   const json = await fetchJSON(url, signal);
   const pages = Object.values(json?.query?.pages || {}).sort(
     (a, b) => (a.index || 0) - (b.index || 0)
@@ -1411,7 +1461,7 @@ async function searchComicAniList(query, signal) {
   const gql = `query ($search: String) {
     Page(perPage: 8) {
       media(search: $search, type: MANGA, isAdult: false, format_not_in: [NOVEL]) {
-        id title { english romaji } countryOfOrigin chapters coverImage { medium large }
+        id title { english romaji } countryOfOrigin chapters coverImage { extraLarge large medium }
       }
     }
   }`;
@@ -1426,7 +1476,7 @@ async function searchComicAniList(query, signal) {
       const totalCh = Number(m.chapters) > 0 ? Number(m.chapters) : null;
       return {
         title: m.title?.english || m.title?.romaji,
-        poster: secureUrl(m.coverImage?.large || m.coverImage?.medium),
+        poster: upgradePosterUrl(m.coverImage?.extraLarge || m.coverImage?.large || m.coverImage?.medium),
         externalId: `anilist_manga_${m.id}`,
         totalEpisodes: totalCh,
         meta: [originLabel[m.countryOfOrigin] || "Comic", totalCh ? `${totalCh} ch` : ""]
@@ -1447,7 +1497,7 @@ async function searchComicJikan(query, signal) {
       const totalCh = Number(m.chapters) > 0 ? Number(m.chapters) : null;
       return {
         title: m.title_english || m.title,
-        poster: secureUrl(m.images?.jpg?.large_image_url || m.images?.jpg?.image_url),
+        poster: upgradePosterUrl(m.images?.jpg?.large_image_url || m.images?.jpg?.image_url),
         externalId: `mal_manga_${m.mal_id}`,
         totalEpisodes: totalCh,
         meta: [m.type, totalCh ? `${totalCh} ch` : ""].filter(Boolean).join(" • ")
@@ -1479,6 +1529,151 @@ function sourcesForCategory(category, query) {
     ["Jikan", (s) => searchComicJikan(query, s)]
   ];
 }
+
+// ==========================================
+// 8B. NON-DESTRUCTIVE METADATA REFRESH FOR EXISTING ENTRIES
+// ==========================================
+async function fetchUpdatedMetadataForEntry(item) {
+  const controller = new AbortController();
+  const out = await runSources(sourcesForCategory(item.category, item.title), controller.signal);
+  const rawItems = Array.isArray(out) ? out : out.items;
+  if (!rawItems || !rawItems.length) return null;
+
+  const normTarget = normalizeTitle(item.title);
+  const bestMatch =
+    rawItems.find((r) => item.externalId && r.externalId === item.externalId) ||
+    rawItems.find((r) => normalizeTitle(r.title) === normTarget) ||
+    rawItems[0];
+
+  if (!bestMatch) return null;
+
+  const patch = {
+    poster: upgradePosterUrl(bestMatch.poster || item.poster || ""),
+    externalId: bestMatch.externalId || item.externalId || "",
+    totalEpisodes: bestMatch.totalEpisodes ?? item.totalEpisodes ?? null,
+    maxSeasons: item.maxSeasons ?? null,
+    epMap: null
+  };
+
+  if (
+    (item.category === "Series" || item.category === "K-Drama") &&
+    String(patch.externalId).startsWith("tvmaze_")
+  ) {
+    const tvId = patch.externalId.replace("tvmaze_", "");
+    const seasonMeta = await fetchTVMazeSeasonsMetadata(tvId);
+    if (seasonMeta) {
+      patch.maxSeasons = seasonMeta.maxSeasons;
+      patch.epMap = seasonMeta.epMap;
+      const curSeason = Math.max(1, parseInt(item.season, 10) || 1);
+      if (seasonMeta.epMap[curSeason]) {
+        patch.totalEpisodes = seasonMeta.epMap[curSeason];
+      }
+    }
+  }
+
+  return patch;
+}
+
+async function refreshSingleEntryMetadata(item, silent = false) {
+  try {
+    const patch = await fetchUpdatedMetadataForEntry(item);
+    if (!patch) {
+      if (!silent) showToast("No newer metadata found");
+      return false;
+    }
+
+    let didUpdate = false;
+    if (patch.poster && patch.poster !== item.poster) {
+      item.poster = patch.poster;
+      didUpdate = true;
+    }
+    if (patch.externalId && patch.externalId !== item.externalId) {
+      item.externalId = patch.externalId;
+      didUpdate = true;
+    }
+    if (patch.totalEpisodes && patch.totalEpisodes !== item.totalEpisodes) {
+      item.totalEpisodes = patch.totalEpisodes;
+      didUpdate = true;
+    }
+    if (patch.maxSeasons && patch.maxSeasons !== item.maxSeasons) {
+      item.maxSeasons = patch.maxSeasons;
+      didUpdate = true;
+    }
+
+    if (didUpdate) {
+      item.updatedAt = Date.now();
+      renderAll();
+      await persistEntries();
+    }
+
+    if (!silent) {
+      showToast(didUpdate ? "Poster & episode info updated!" : "Already up to date");
+    }
+    return didUpdate;
+  } catch {
+    if (!silent) showToast("Could not refresh right now");
+    return false;
+  }
+}
+
+refreshAllBtn.addEventListener("click", async () => {
+  if (isBulkRefreshing || !entries.length) {
+    if (!entries.length) showToast("Library is empty");
+    return;
+  }
+
+  const confirmed = await showDarkDialog({
+    title: "Refresh Library Metadata",
+    message: `Update HD posters and missing episode/season counts across your ${entries.length} titles? Your watched episodes, statuses, timestamps, and notes will not be changed.`,
+    buttons: [
+      { label: "Refresh All", value: true, variant: "btn-primary" },
+      { label: "Cancel", value: false, variant: "btn-secondary" }
+    ]
+  });
+  if (!confirmed) return;
+
+  isBulkRefreshing = true;
+  refreshAllBtn.classList.add("spinning");
+  let updatedCount = 0;
+
+  try {
+    for (let i = 0; i < entries.length; i++) {
+      showToast(`Refreshing ${i + 1} of ${entries.length}...`);
+      const changed = await refreshSingleEntryMetadata(entries[i], true);
+      if (changed) updatedCount++;
+      await new Promise((r) => setTimeout(r, 320));
+    }
+    renderAll();
+    await persistEntries();
+    showToast(`Refreshed ${updatedCount} of ${entries.length} titles`);
+  } finally {
+    isBulkRefreshing = false;
+    refreshAllBtn.classList.remove("spinning");
+  }
+});
+
+sheetRefreshBtn.addEventListener("click", async () => {
+  const item = entries.find((x) => x.id === editEntryId.value);
+  if (!item) return;
+  sheetRefreshBtn.classList.add("spinning");
+  try {
+    await refreshSingleEntryMetadata(item, false);
+    if (editEntryId.value === item.id) {
+      selectedPoster.value = item.poster || "";
+      selectedExternalId.value = item.externalId || "";
+      selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
+      manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      if (item.poster) {
+        sheetCoverPreview.src = item.poster;
+        sheetCoverPreview.classList.remove("hidden");
+      }
+      syncStepperCapsUI();
+    }
+  } finally {
+    sheetRefreshBtn.classList.remove("spinning");
+  }
+});
 
 function dedupeSuggestions(items) {
   const seen = new Set();
@@ -1589,6 +1784,7 @@ function resetSheetForm(keepCategoryAndStatus = false) {
 
   sheetCoverPreview.classList.add("hidden");
   sheetCoverPreview.removeAttribute("src");
+  sheetRefreshBtn.classList.add("hidden");
   sheetModeBadge.textContent = "Add New";
   sheetTitle.textContent = "Add Media";
   submitBtn.textContent = "Add to List";
@@ -1596,7 +1792,6 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   sheetActions.classList.add("two-col");
   sheetDeleteRow.classList.add("hidden");
 
-  setDetailedSectionOpen(false);
   applyCategoryLayout(activeCategory, keepCategoryAndStatus);
   if (keepCategoryAndStatus && prevStatus) {
     populateFormStatuses(activeCategory, prevStatus);
@@ -1611,13 +1806,14 @@ function openAddSheet() {
   syncModalScrollState();
 }
 
-async function openEditSheet(item, expandDetailed = false) {
+async function openEditSheet(item) {
   batchSavedBanner.classList.add("hidden");
   applyCategoryLayout(item.category, false);
 
   editEntryId.value = item.id;
   titleInput.value = item.title;
-  selectedPoster.value = item.poster || "";
+  const hdPoster = upgradePosterUrl(item.poster);
+  selectedPoster.value = hdPoster;
   selectedExternalId.value = item.externalId || "";
   selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
   selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
@@ -1626,14 +1822,15 @@ async function openEditSheet(item, expandDetailed = false) {
   populateFormStatuses(item.category, item.status);
   seasonInput.value = item.season || 1;
   episodeInput.value = item.episode ?? 0;
-  timestampInput.value = item.timestamp || "";
+  timestampInput.value = getEffectiveTimestamp(item.timestamp);
   manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
   notesInput.value = item.notes || "";
 
   sheetModeBadge.textContent = item.category;
   sheetTitle.textContent = item.title;
-  if (item.poster) {
-    sheetCoverPreview.src = secureUrl(item.poster);
+  sheetRefreshBtn.classList.remove("hidden");
+  if (hdPoster) {
+    sheetCoverPreview.src = hdPoster;
     sheetCoverPreview.classList.remove("hidden");
   } else {
     sheetCoverPreview.classList.add("hidden");
@@ -1644,16 +1841,28 @@ async function openEditSheet(item, expandDetailed = false) {
   sheetActions.classList.remove("two-col");
   sheetDeleteRow.classList.remove("hidden");
 
-  const hasDetailedData = Boolean(item.timestamp || item.notes || expandDetailed);
-  setDetailedSectionOpen(hasDetailedData);
   syncStepperCapsUI();
   hideSuggestions();
 
   entrySheetBackdrop.classList.remove("hidden");
   syncModalScrollState();
 
-  // Lazy-refresh season/episode caps for TVMaze entries if not yet cached
-  if (
+  // Auto-hydrate missing totalEpisodes / HD poster in background if old 1.0.3 entry lacks them
+  if (!item.totalEpisodes && item.category !== "Movie") {
+    const changed = await refreshSingleEntryMetadata(item, true);
+    if (changed && editEntryId.value === item.id) {
+      selectedPoster.value = item.poster || "";
+      selectedExternalId.value = item.externalId || "";
+      selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
+      manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      if (item.poster) {
+        sheetCoverPreview.src = item.poster;
+        sheetCoverPreview.classList.remove("hidden");
+      }
+      syncStepperCapsUI();
+    }
+  } else if (
     (item.category === "Series" || item.category === "K-Drama") &&
     String(item.externalId || "").startsWith("tvmaze_")
   ) {
@@ -1665,6 +1874,7 @@ async function openEditSheet(item, expandDetailed = false) {
       const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
       if (!manualTotalInput.value && seasonMeta.epMap[sNum]) {
         selectedTotalEpisodes.value = String(seasonMeta.epMap[sNum]);
+        manualTotalInput.value = String(seasonMeta.epMap[sNum]);
       }
       syncStepperCapsUI();
     }
@@ -1740,9 +1950,9 @@ async function handleSaveEntry(addAnother = false) {
         ? ""
         : normalizedStatus === "Completed"
         ? ""
-        : cleanFreeformTimestamp(timestampInput.value),
+        : normalizeTimestamp(timestampInput.value),
     notes: notesInput.value.trim(),
-    poster: secureUrl(selectedPoster.value) || existingItem?.poster || "",
+    poster: upgradePosterUrl(selectedPoster.value || existingItem?.poster || ""),
     externalId: selectedExternalId.value || existingItem?.externalId || "",
     updatedAt: Date.now()
   };
@@ -1955,9 +2165,11 @@ async function deleteEntry(item) {
 // ==========================================
 function formatCardProgressText(item, normalizedStat) {
   const totalEp = parsePositiveIntOrNull(item.totalEpisodes);
+  const cleanTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+
   if (item.category === "Movie") {
     if (normalizedStat === "Completed") return "Movie • Completed";
-    return item.timestamp ? `Movie • ${item.timestamp}` : "Movie";
+    return cleanTs ? `Movie • Paused at ${cleanTs}` : "Movie";
   }
   if (item.category === "Comic") {
     const chStr = totalEp ? `Ch ${item.episode || 0} / ${totalEp}` : `Ch ${item.episode || 0}`;
@@ -1966,7 +2178,7 @@ function formatCardProgressText(item, normalizedStat) {
   const epStr = totalEp ? `Ep ${item.episode || 0} / ${totalEp}` : `Ep ${item.episode || 0} / ?`;
   const prefix =
     item.category === "Series" || item.category === "K-Drama" ? `S${item.season || 1} • ` : "";
-  const tsPart = item.timestamp && normalizedStat !== "Completed" ? ` • ${item.timestamp}` : "";
+  const tsPart = cleanTs && normalizedStat !== "Completed" ? ` • ${cleanTs}` : "";
   return `${prefix}${epStr}${tsPart}`;
 }
 
@@ -2043,14 +2255,15 @@ function renderInRotation() {
 
   activeItems.forEach((item, idx) => {
     const normalizedStat = normalizeStatusForCategory(item.status, item.category);
-    const safePoster = secureUrl(item.poster);
+    const safePoster = upgradePosterUrl(item.poster);
     const pct = getProgressPercent(item, normalizedStat);
     const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
     const isAtCap = Boolean(maxEp && (parseInt(item.episode, 10) || 0) >= maxEp);
+    const cleanTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
 
     const card = document.createElement("article");
     card.className = "hero-card";
-    card.onclick = () => openEditSheet(item, false);
+    card.onclick = () => openEditSheet(item);
 
     if (safePoster) {
       const bg = document.createElement("div");
@@ -2096,7 +2309,7 @@ function renderInRotation() {
 
     const progSpan = document.createElement("span");
     if (item.category === "Movie") {
-      progSpan.textContent = item.timestamp ? "Paused at" : "In progress";
+      progSpan.textContent = cleanTs ? "Paused at" : "In progress";
     } else if (item.category === "Comic") {
       progSpan.textContent = maxEp
         ? `Chapter ${item.episode || 0} / ${maxEp}`
@@ -2108,10 +2321,10 @@ function renderInRotation() {
     }
     metaRow.appendChild(progSpan);
 
-    if (item.timestamp && item.category !== "Comic") {
+    if (cleanTs) {
       const tsPill = document.createElement("span");
       tsPill.className = "hero-ts-pill";
-      tsPill.textContent = item.timestamp;
+      tsPill.textContent = cleanTs;
       metaRow.appendChild(tsPill);
     }
 
@@ -2135,7 +2348,7 @@ function renderInRotation() {
 
     const noteHint = document.createElement("span");
     noteHint.className = "hero-note-hint";
-    noteHint.textContent = item.notes || "Tap card for details";
+    noteHint.textContent = item.notes || "Tap to edit";
 
     const actionBtn = document.createElement("button");
     actionBtn.type = "button";
@@ -2212,14 +2425,14 @@ function renderLibraryGrid() {
 
   filtered.forEach((item) => {
     const normalizedStat = normalizeStatusForCategory(item.status, item.category);
-    const safePoster = secureUrl(item.poster);
+    const safePoster = upgradePosterUrl(item.poster);
     const pct = getProgressPercent(item, normalizedStat);
     const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
     const isAtCap = Boolean(maxEp && (parseInt(item.episode, 10) || 0) >= maxEp);
 
     const card = document.createElement("article");
     card.className = "grid-card";
-    card.onclick = () => openEditSheet(item, false);
+    card.onclick = () => openEditSheet(item);
 
     const posterWrap = document.createElement("div");
     posterWrap.className = "grid-poster-wrap";
@@ -2424,9 +2637,9 @@ importFileInput.addEventListener("change", async (e) => {
         episode: Math.max(0, parseInt(rawItem.episode, 10) || 0),
         totalEpisodes: parsePositiveIntOrNull(rawItem.totalEpisodes),
         maxSeasons: parsePositiveIntOrNull(rawItem.maxSeasons),
-        timestamp: category === "Comic" ? "" : cleanFreeformTimestamp(rawItem.timestamp),
+        timestamp: category === "Comic" ? "" : normalizeTimestamp(rawItem.timestamp),
         notes: rawItem.notes || "",
-        poster: secureUrl(rawItem.poster),
+        poster: upgradePosterUrl(rawItem.poster),
         externalId: rawItem.externalId || "",
         updatedAt: rawItem.updatedAt || Date.now()
       };
@@ -2711,7 +2924,8 @@ if (firebaseReady && auth && db) {
       const data = snap.exists() ? snap.data() : {};
       currentUsername = data.username || user.email.split("@")[0];
 
-      const cloudList = Array.isArray(data.entries) ? data.entries : loadCloudCache(user.uid);
+      const rawCloudList = Array.isArray(data.entries) ? data.entries : loadCloudCache(user.uid);
+      const { upgraded: cloudList, changed: cloudUpgraded } = upgradeLoadedEntries(rawCloudList);
       const guestList = loadLocalEntries();
 
       const { merged, mergedCount, didChange } = await mergeGuestWithCloudEntries(
@@ -2723,7 +2937,7 @@ if (firebaseReady && auth && db) {
       saveCloudCache(user.uid, entries);
       if (guestList.length) saveLocalEntries([]);
 
-      if (didChange) {
+      if (didChange || cloudUpgraded) {
         await setDoc(
           userRef,
           { username: currentUsername, entries, updatedAt: Date.now() },

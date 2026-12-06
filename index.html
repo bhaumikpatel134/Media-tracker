@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=2.0.0" />
+  <link rel="stylesheet" href="style.css?v=2.0.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -42,6 +42,7 @@
       </div>
 
       <div class="header-actions">
+        <button type="button" id="refreshAllBtn" class="btn btn-icon" title="Refresh HD posters & episode counts" aria-label="Refresh metadata">↻</button>
         <button type="button" id="exportBtn" class="btn btn-icon" title="Export JSON backup" aria-label="Export JSON backup">↑</button>
         <button type="button" id="importBtn" class="btn btn-icon" title="Import JSON backup" aria-label="Import JSON backup">↓</button>
         <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
@@ -119,12 +120,15 @@
             <h2 id="sheetTitle">Add Media</h2>
           </div>
         </div>
-        <button type="button" id="closeEntrySheetBtn" class="icon-close" aria-label="Close sheet">&times;</button>
+        <div class="sheet-header-actions">
+          <button type="button" id="sheetRefreshBtn" class="btn btn-icon hidden" title="Refresh poster & episode count" aria-label="Refresh metadata">↻</button>
+          <button type="button" id="closeEntrySheetBtn" class="icon-close" aria-label="Close sheet">&times;</button>
+        </div>
       </div>
 
       <div id="batchSavedBanner" class="batch-banner hidden" role="status"></div>
 
-      <!-- Category Tabs (Shown when adding, or switchable) -->
+      <!-- Category Tabs -->
       <div id="categoryTabs" class="category-tabs" role="tablist">
         <button type="button" class="tab-btn active" data-category="Anime">Anime</button>
         <button type="button" class="tab-btn" data-category="Series">Series</button>
@@ -180,37 +184,37 @@
           </div>
         </div>
 
-        <!-- Collapsible Detailed Info Toggle (MAL Pattern) -->
-        <div class="detailed-toggle-row">
-          <button type="button" id="toggleDetailedBtn" class="link-btn" aria-expanded="false">
-            Add Detailed Info
-          </button>
-        </div>
-
-        <div id="detailedInfoSection" class="detailed-section hidden">
+        <!-- Timestamp & Notes Always Visible -->
+        <div class="form-row-two" id="metaInputsRow">
           <div class="form-group" id="timestampGroup">
-            <label for="timestampInput">Timestamp (free-form or HH:MM:SS)</label>
-            <input type="text" id="timestampInput" placeholder="e.g. 14:32 or 01:12:40" />
+            <label for="timestampInput">Timestamp (HH:MM:SS)</label>
+            <input
+              type="text"
+              id="timestampInput"
+              placeholder="00:14:32"
+              inputmode="numeric"
+              maxlength="8"
+            />
           </div>
 
           <div class="form-group" id="manualTotalGroup">
-            <label for="manualTotalInput" id="manualTotalLabel">Total Episodes (optional cap)</label>
-            <input type="number" id="manualTotalInput" min="1" placeholder="Leave blank for /?" inputmode="numeric" />
+            <label for="manualTotalInput" id="manualTotalLabel">Total Episodes</label>
+            <input type="number" id="manualTotalInput" min="1" placeholder="Optional" inputmode="numeric" />
           </div>
+        </div>
 
-          <div class="form-group">
-            <label for="notesInput">Notes (optional)</label>
-            <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
-          </div>
-
-          <div id="sheetDeleteRow" class="sheet-delete-row hidden">
-            <button type="button" id="sheetDeleteBtn" class="btn btn-danger btn-full">Delete from Library</button>
-          </div>
+        <div class="form-group">
+          <label for="notesInput">Notes (optional)</label>
+          <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
         </div>
 
         <div class="sheet-actions">
           <button type="submit" id="submitBtn" class="btn btn-primary btn-full">Add to List</button>
           <button type="button" id="saveAndAnotherBtn" class="btn btn-secondary btn-full">Save &amp; Add Another</button>
+        </div>
+
+        <div id="sheetDeleteRow" class="sheet-delete-row hidden">
+          <button type="button" id="sheetDeleteBtn" class="btn btn-danger btn-full">Delete from Library</button>
         </div>
       </form>
     </div>
@@ -309,6 +313,6 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=2.0.0"></script>
+  <script type="module" src="script.js?v=2.0.1"></script>
 </body>
 </html>

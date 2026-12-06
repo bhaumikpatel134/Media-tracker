@@ -2,7 +2,7 @@
   --bg: #0a0c12;
   --surface: #131722;
   --surface-2: #1b2030;
-  --surface-3: #242b3f;
+  --surface-3: #252c40;
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
   --text: #f8fafc;
@@ -43,7 +43,7 @@ body.modal-open {
 .app-shell {
   max-width: 680px;
   margin: 0 auto;
-  padding: 14px 14px calc(92px + env(safe-area-inset-bottom));
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(92px + env(safe-area-inset-bottom));
 }
 
 /* ==========================================
@@ -128,6 +128,15 @@ body.modal-open {
   border: 1px solid var(--border);
   font-size: 0.95rem;
   font-weight: 700;
+}
+
+.btn-icon.spinning {
+  animation: spinIcon 0.8s linear infinite;
+}
+
+@keyframes spinIcon {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 /* ==========================================
@@ -270,16 +279,14 @@ body.modal-open {
 }
 
 .hero-ts-pill {
-  background: rgba(15, 23, 42, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  padding: 2px 8px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 2px 9px;
   border-radius: 999px;
-  font-size: 0.73rem;
+  font-size: 0.74rem;
   font-variant-numeric: tabular-nums;
-  max-width: 110px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 
 .hero-progress-bar {
@@ -330,6 +337,7 @@ body.modal-open {
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
+  white-space: nowrap;
   box-shadow: 0 4px 12px var(--primary-glow);
 }
 
@@ -630,7 +638,7 @@ body.modal-open {
 .bottom-sheet {
   width: 100%;
   max-width: 680px;
-  max-height: 90dvh;
+  max-height: 92dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -664,6 +672,14 @@ body.modal-open {
   align-items: center;
   gap: 11px;
   min-width: 0;
+  flex: 1;
+}
+
+.sheet-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .sheet-cover {
@@ -746,6 +762,16 @@ body.modal-open {
   font-weight: 500;
 }
 
+.form-row-two {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 10px;
+}
+
+.form-row-two.single-col {
+  grid-template-columns: 1fr;
+}
+
 input,
 select {
   width: 100%;
@@ -772,7 +798,7 @@ input::placeholder {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  margin-bottom: 10px;
+  margin-bottom: 11px;
 }
 
 .stepper-row {
@@ -799,13 +825,30 @@ input::placeholder {
   gap: 8px;
 }
 
-.mal-stepper input {
-  width: 66px;
+/* Explicit high-contrast styling so Safari never renders a solid black box */
+.mal-stepper input[type="number"] {
+  -webkit-appearance: none;
+  appearance: textfield;
+  width: 68px;
+  min-width: 60px;
+  height: 36px;
+  line-height: 1.2;
   text-align: center;
-  padding: 6px 6px;
-  background: var(--bg);
+  padding: 6px 8px;
+  background-color: var(--surface-3);
+  color: #f8fafc;
+  -webkit-text-fill-color: #f8fafc;
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
+  font-size: 16px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mal-stepper input[type="number"]::-webkit-inner-spin-button,
+.mal-stepper input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .stepper-total {
@@ -816,8 +859,8 @@ input::placeholder {
 }
 
 .stepper-plus {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: none;
   background: var(--primary);
@@ -834,17 +877,6 @@ input::placeholder {
   cursor: default;
 }
 
-.detailed-toggle-row {
-  text-align: center;
-  margin: 6px 0 10px;
-}
-
-.detailed-section {
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-  margin-bottom: 6px;
-}
-
 .sheet-delete-row {
   margin-top: 10px;
 }
@@ -853,7 +885,7 @@ input::placeholder {
   display: grid;
   grid-template-columns: 1fr;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 @media (min-width: 420px) {
