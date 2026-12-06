@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0d0f14" />
+  <meta name="theme-color" content="#0a0c12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Media Tracker</title>
@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=1.0.3" />
+  <link rel="stylesheet" href="style.css?v=2.0.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -40,11 +40,91 @@
           <span id="syncStatusBadge" class="sync-badge guest">Guest Mode</span>
         </div>
       </div>
-      <button id="openAuthBtn" class="btn btn-primary btn-sm" type="button">Sign In / Sync</button>
+
+      <div class="header-actions">
+        <button type="button" id="exportBtn" class="btn btn-icon" title="Export JSON backup" aria-label="Export JSON backup">↑</button>
+        <button type="button" id="importBtn" class="btn btn-icon" title="Import JSON backup" aria-label="Import JSON backup">↓</button>
+        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+        <button id="openAuthBtn" class="btn btn-secondary btn-sm" type="button">Sign In / Sync</button>
+      </div>
     </header>
 
-    <!-- Add / Edit Entry Card -->
-    <section class="card form-card" aria-label="Media Entry Form">
+    <!-- In Rotation Spotlight Carousel -->
+    <section id="rotationSection" class="rotation-section hidden" aria-label="In Rotation">
+      <div class="section-header">
+        <h2>In Rotation</h2>
+        <span id="rotationCount" class="section-pill">0 active</span>
+      </div>
+      <div id="rotationTrack" class="rotation-track" role="region" aria-roledescription="carousel"></div>
+      <div id="rotationDots" class="rotation-dots" aria-hidden="true"></div>
+    </section>
+
+    <!-- Horizontal Category Filter Pills -->
+    <nav id="categoryFilterPills" class="category-pills" aria-label="Filter by category">
+      <button type="button" class="pill-btn active" data-category="All">All</button>
+      <button type="button" class="pill-btn" data-category="Anime">Anime</button>
+      <button type="button" class="pill-btn" data-category="Series">Series</button>
+      <button type="button" class="pill-btn" data-category="K-Drama">K-Drama</button>
+      <button type="button" class="pill-btn" data-category="Movie">Movie</button>
+      <button type="button" class="pill-btn" data-category="Comic">Comic</button>
+    </nav>
+
+    <!-- Your Library Toolbar -->
+    <section class="library-header" aria-label="Your Library Controls">
+      <div class="library-title-row">
+        <h2>Your Library</h2>
+        <span id="countSummary" class="count-summary">0 titles</span>
+      </div>
+
+      <div class="library-controls">
+        <input
+          type="search"
+          id="searchFilterInput"
+          placeholder="Search your library..."
+          aria-label="Search saved titles"
+        />
+        <select id="filterStatus" aria-label="Filter by status">
+          <option value="All">All Statuses</option>
+          <option value="Watching">Watching</option>
+          <option value="Reading">Reading</option>
+          <option value="Plan to Watch">Plan to Watch</option>
+          <option value="Plan to Read">Plan to Read</option>
+          <option value="Completed">Completed</option>
+          <option value="On Hold">On Hold</option>
+          <option value="Dropped">Dropped</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Saved Entries 2-Column Poster Grid -->
+    <main id="mediaList" class="poster-grid" aria-live="polite"></main>
+  </div>
+
+  <!-- Floating Thumb-Zone + Add Pill -->
+  <button type="button" id="openAddSheetBtn" class="fab-add" aria-label="Add media">
+    <span class="fab-plus" aria-hidden="true">+</span>
+    <span>Add</span>
+  </button>
+
+  <!-- Add / Edit Bottom Sheet -->
+  <div id="entrySheetBackdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="bottom-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+
+      <div class="sheet-header">
+        <div class="sheet-header-main">
+          <img id="sheetCoverPreview" class="sheet-cover hidden" alt="" />
+          <div class="sheet-title-wrap">
+            <span id="sheetModeBadge" class="sheet-mode-badge">Add New</span>
+            <h2 id="sheetTitle">Add Media</h2>
+          </div>
+        </div>
+        <button type="button" id="closeEntrySheetBtn" class="icon-close" aria-label="Close sheet">&times;</button>
+      </div>
+
+      <div id="batchSavedBanner" class="batch-banner hidden" role="status"></div>
+
+      <!-- Category Tabs (Shown when adding, or switchable) -->
       <div id="categoryTabs" class="category-tabs" role="tablist">
         <button type="button" class="tab-btn active" data-category="Anime">Anime</button>
         <button type="button" class="tab-btn" data-category="Series">Series</button>
@@ -57,6 +137,8 @@
         <input type="hidden" id="editEntryId" value="" />
         <input type="hidden" id="selectedPoster" value="" />
         <input type="hidden" id="selectedExternalId" value="" />
+        <input type="hidden" id="selectedTotalEpisodes" value="" />
+        <input type="hidden" id="selectedMaxSeasons" value="" />
 
         <div class="form-group autocomplete-wrapper">
           <label for="titleInput">Title</label>
@@ -72,78 +154,66 @@
           <div id="suggestionsList" class="suggestions-dropdown hidden" role="listbox"></div>
         </div>
 
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="statusSelect">Status</label>
-            <select id="statusSelect"></select>
-          </div>
-
-          <div class="form-group" id="seasonGroup">
-            <label for="seasonInput">Season</label>
-            <input type="number" id="seasonInput" min="1" value="1" inputmode="numeric" />
-          </div>
-
-          <div class="form-group" id="episodeGroup">
-            <label for="episodeInput" id="episodeLabel">Episode</label>
-            <input type="number" id="episodeInput" min="0" value="1" inputmode="numeric" />
-          </div>
-
-          <div class="form-group" id="timestampGroup">
-            <label for="timestampInput">Timestamp (HH:MM:SS)</label>
-            <input type="text" id="timestampInput" placeholder="00:14:32" inputmode="numeric" />
-          </div>
-        </div>
-
         <div class="form-group">
-          <label for="notesInput">Notes (optional)</label>
-          <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
+          <label for="statusSelect">Status</label>
+          <select id="statusSelect"></select>
         </div>
 
-        <div class="form-actions">
-          <button type="submit" id="submitBtn" class="btn btn-primary">Add to List</button>
-          <button type="button" id="cancelEditBtn" class="btn btn-secondary hidden">Cancel Edit</button>
+        <!-- MAL-Style Season & Episode/Chapter Steppers -->
+        <div class="steppers-stack">
+          <div class="stepper-row" id="seasonGroup">
+            <label for="seasonInput">Season</label>
+            <div class="mal-stepper">
+              <input type="number" id="seasonInput" min="1" value="1" inputmode="numeric" />
+              <span id="seasonTotalLabel" class="stepper-total">/?</span>
+              <button type="button" id="stepSeasonPlusBtn" class="stepper-plus" aria-label="Increase season">+</button>
+            </div>
+          </div>
+
+          <div class="stepper-row" id="episodeGroup">
+            <label for="episodeInput" id="episodeLabel">Episodes</label>
+            <div class="mal-stepper">
+              <input type="number" id="episodeInput" min="0" value="0" inputmode="numeric" />
+              <span id="episodeTotalLabel" class="stepper-total">/?</span>
+              <button type="button" id="stepEpisodePlusBtn" class="stepper-plus" aria-label="Increase episode">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible Detailed Info Toggle (MAL Pattern) -->
+        <div class="detailed-toggle-row">
+          <button type="button" id="toggleDetailedBtn" class="link-btn" aria-expanded="false">
+            Add Detailed Info
+          </button>
+        </div>
+
+        <div id="detailedInfoSection" class="detailed-section hidden">
+          <div class="form-group" id="timestampGroup">
+            <label for="timestampInput">Timestamp (free-form or HH:MM:SS)</label>
+            <input type="text" id="timestampInput" placeholder="e.g. 14:32 or 01:12:40" />
+          </div>
+
+          <div class="form-group" id="manualTotalGroup">
+            <label for="manualTotalInput" id="manualTotalLabel">Total Episodes (optional cap)</label>
+            <input type="number" id="manualTotalInput" min="1" placeholder="Leave blank for /?" inputmode="numeric" />
+          </div>
+
+          <div class="form-group">
+            <label for="notesInput">Notes (optional)</label>
+            <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
+          </div>
+
+          <div id="sheetDeleteRow" class="sheet-delete-row hidden">
+            <button type="button" id="sheetDeleteBtn" class="btn btn-danger btn-full">Delete from Library</button>
+          </div>
+        </div>
+
+        <div class="sheet-actions">
+          <button type="submit" id="submitBtn" class="btn btn-primary btn-full">Add to List</button>
+          <button type="button" id="saveAndAnotherBtn" class="btn btn-secondary btn-full">Save &amp; Add Another</button>
         </div>
       </form>
-    </section>
-
-    <!-- Compact Filter & Backup Bar -->
-    <section class="toolbar" aria-label="Filter and Backup">
-      <div class="toolbar-row">
-        <select id="filterCategory" aria-label="Filter by category">
-          <option value="All">All Categories</option>
-          <option value="Anime">Anime</option>
-          <option value="Series">Series</option>
-          <option value="K-Drama">K-Drama</option>
-          <option value="Movie">Movie</option>
-          <option value="Comic">Comic</option>
-        </select>
-
-        <select id="filterStatus" aria-label="Filter by status">
-          <option value="All">All Statuses</option>
-          <option value="Watching">Watching</option>
-          <option value="Reading">Reading</option>
-          <option value="Plan to Watch">Plan to Watch</option>
-          <option value="Plan to Read">Plan to Read</option>
-          <option value="Completed">Completed</option>
-          <option value="On Hold">On Hold</option>
-          <option value="Dropped">Dropped</option>
-        </select>
-      </div>
-
-      <div class="toolbar-row toolbar-search-backup">
-        <input type="search" id="searchFilterInput" placeholder="Filter saved list..." aria-label="Search saved titles" />
-        <button type="button" id="exportBtn" class="btn btn-secondary btn-sm">Export</button>
-        <button type="button" id="importBtn" class="btn btn-secondary btn-sm">Import</button>
-        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
-      </div>
-    </section>
-
-    <div class="list-meta">
-      <span id="countSummary">Showing 0 of 0 titles</span>
     </div>
-
-    <!-- Saved Entries List -->
-    <main id="mediaList" class="media-list" aria-live="polite"></main>
   </div>
 
   <!-- Cloud Sync Auth Modal -->
@@ -223,7 +293,7 @@
     </div>
   </div>
 
-  <!-- Custom Dark Dialog Modal (Replaces confirm() & alert()) -->
+  <!-- Custom Dark Dialog Modal -->
   <div id="dialogModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
     <div class="modal-card modal-compact">
       <div class="modal-header">
@@ -239,6 +309,6 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=1.0.3"></script>
+  <script type="module" src="script.js?v=2.0.0"></script>
 </body>
 </html>
