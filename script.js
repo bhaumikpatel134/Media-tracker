@@ -453,7 +453,7 @@ stepEpisodePlusBtn.addEventListener("click", () => {
 seasonInput.addEventListener("input", () => {
   const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
   if (activeSeasonEpisodesMap && activeSeasonEpisodesMap[sNum]) {
-    selectedTotalEpisodes.value = String(activeSeasonEpisodes.value ? activeSeasonEpisodesMap[sNum] : activeSeasonEpisodesMap[sNum]);
+    selectedTotalEpisodes.value = String(activeSeasonEpisodesMap[sNum]);
   }
   syncStepperCapsUI();
 });
@@ -930,7 +930,9 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
         const fallbackEps = await fetchJikanAnimeEpisodeFallback(item.title, ctrl.signal);
         if (fallbackEps && titleInput.value === item.title) {
           selectedTotalEpisodes.value = String(fallbackEps);
-          manualTotalInput.value = String(fallbackEps);
+          if (!manualTotalInput.value) {
+            manualTotalInput.value = String(fallbackEps);
+          }
           syncStepperCapsUI();
         }
       }
@@ -2985,7 +2987,7 @@ if (firebaseReady && auth && db) {
       closeEntrySheet();
       syncStatusBadge.textContent = "Guest Mode";
       syncStatusBadge.className = "sync-badge guest";
-      openAuthBtn.textContent = "Sign In / Sync";
+      openAuthBtn.textContent = "Sign In";
 
       signedInView.classList.add("hidden");
       signedOutView.classList.remove("hidden");
