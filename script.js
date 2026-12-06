@@ -892,7 +892,7 @@ async function fetchTVMazeRaw(q, signal) {
   return (Array.isArray(json) ? json : []).map((r) => r.show).filter(Boolean);
 }
 
-async function searchShowsTVMaze(query, category, signal) {
+async function searchShowsTVMazeBasic(query, category, signal) {
   let shows = await fetchTVMazeRaw(query, signal);
   let picked;
   let emptyMessage;
@@ -939,6 +939,165 @@ async function searchShowsTVMaze(query, category, signal) {
   }));
 
   return { items, emptyMessage };
+}
+
+// ---- K-Drama / Series: IMDb for typing + TVMaze for country (falls back to the basic search above) ----
+const showLookupCache = new Map();
+
+function imdbNameCandidates(query) {
+  const lower = query.trim().toLowerCase();
+  const underscored = lower
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+  const squashed = lower.replace(/[^a-z0-9]/g, "");
+  return [...new Set([underscored, squashed].filter(Boolean))];
+}
+
+function imdbShowHits(json) {
+  const showTypes = new Set(["tvSeries", "tvMiniSeries"]);
+  return (Array.isArray(json?.d) ? json.d : [])
+    .filter(
+      (r) =>
+        r &&
+        r.l &&
+        /^tt/.test(String(r.id || "")) &&
+        (showTypes.has(r.qid) || /^TV (mini-)?series$/i.test(String(r.q || "")))
+    )
+    .slice(0, 5)
+    .map((r) => {
+      const rawImg = Array.isArray(r.i) ? r.i[0] : (r.i?.imageUrl || "");
+      const thumbUrl = rawImg
+        ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_QL75_UX300_.jpg")
+        : "";
+      return {
+        id: r.id,
+        title: r.l,
+        year: r.y ? String(r.y) : "",
+        poster: secureUrl(thumbUrl)
+      };
+    });
+}
+
+async function searchIMDbShows(query, signal) {
+  for (const name of imdbNameCandidates(query)) {
+    try {
+      const data = await jsonp(
+        () => `https://sg.media-imdb.com/suggests/${name[0]}/${encodeURIComponent(name)}.json`,
+        signal,
+        SEARCH_TIMEOUT_MS,
+        `imdb$${name}`
+      );
+      return imdbShowHits(data);
+    } catch (err) {
+      if (err.name === "AbortError" || signal.aborted) throw err;
+    }
+  }
+  return [];
+}
+
+// Returns the TVMaze show, null (not on TVMaze) or undefined (could not check right now)
+async function lookupTVMazeByIMDb(imdbId, signal) {
+  if (showLookupCache.has(imdbId)) return showLookupCache.get(imdbId);
+  try {
+    const show = await fetchJSON(
+      `https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(imdbId)}`,
+      signal,
+      {},
+      1500
+    );
+    showLookupCache.set(imdbId, show);
+    return show;
+  } catch (err) {
+    if (err.name === "AbortError" || signal.aborted) throw err;
+    if (err.message === "HTTP 404") {
+      showLookupCache.set(imdbId, null);
+      return null;
+    }
+    return undefined;
+  }
+}
+
+async function searchShowsCombined(query, category, signal) {
+  const keepAbort = (err) => {
+    if (err.name === "AbortError" || signal.aborted) throw err;
+    return [];
+  };
+  const [imdbHits, nameShows] = await Promise.all([
+    searchIMDbShows(query, signal).catch(keepAbort),
+    fetchTVMazeRaw(query, signal).catch(keepAbort)
+  ]);
+  if (!imdbHits.length) return null;
+
+  const lookups = await Promise.all(imdbHits.map((h) => lookupTVMazeByIMDb(h.id, signal)));
+
+  const yearOf = (s) => (s.premiered ? s.premiered.slice(0, 4) : "");
+  const used = new Set();
+  const entries = [];
+
+  imdbHits.forEach((hit, i) => {
+    let show = lookups[i] || null;
+    if (!show) {
+      show =
+        nameShows.find(
+          (s) =>
+            normalizeTitle(s.name) === normalizeTitle(hit.title) &&
+            (!hit.year || !yearOf(s) || hit.year === yearOf(s))
+        ) || null;
+    }
+    if (show) {
+      if (used.has(show.id)) return;
+      used.add(show.id);
+    }
+    entries.push({ show, hit });
+  });
+
+  nameShows.forEach((s) => {
+    if (used.has(s.id)) return;
+    used.add(s.id);
+    entries.push({ show: s, hit: null });
+  });
+
+  const picked = entries.filter(({ show }) => {
+    if (!show) return true; // country unknown: shown in both tabs
+    if (category === "K-Drama") {
+      return isKoreanShow(show) && show.type !== "Animation" && !NON_DRAMA_TYPES.has(show.type);
+    }
+    return !isKoreanShow(show) && !isJapaneseAnimation(show) && !(show.genres || []).includes("Anime");
+  });
+
+  return picked.slice(0, 8).map(({ show, hit }) => {
+    if (show) {
+      return {
+        title: show.name,
+        poster: secureUrl(show.image?.medium || show.image?.original) || (hit ? hit.poster : ""),
+        externalId: `tvmaze_${show.id}`,
+        meta: [
+          show.network?.name || show.webChannel?.name || show.language,
+          yearOf(show)
+        ]
+          .filter(Boolean)
+          .join(" • ")
+      };
+    }
+    return {
+      title: hit.title,
+      poster: hit.poster,
+      externalId: `imdb_${hit.id}`,
+      meta: [hit.year, "country unknown"].filter(Boolean).join(" • ")
+    };
+  });
+}
+
+async function searchShowsTVMaze(query, category, signal) {
+  try {
+    const items = await searchShowsCombined(query, category, signal);
+    if (items && items.length) return { items };
+  } catch (err) {
+    if (err.name === "AbortError" || signal.aborted) throw err;
+  }
+  return searchShowsTVMazeBasic(query, category, signal);
 }
 
 // ---------- 3. Movie: IMDb JSONP -> iTunes JSONP -> Filtered Wikipedia ----------
