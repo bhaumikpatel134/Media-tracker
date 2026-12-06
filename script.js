@@ -617,9 +617,49 @@ function showSuggestionMessage(msg) {
   suggestionsList.classList.remove("hidden");
 }
 
+// "Add manually" row: keeps exactly what was typed (no poster) so the user can review it, then tap Add to List
+function appendManualRow() {
+  const row = document.createElement("div");
+  row.className = "suggestion-item suggestion-manual";
+  row.setAttribute("role", "option");
+
+  const info = document.createElement("div");
+  info.className = "suggestion-info";
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "suggestion-title";
+  titleEl.textContent = `Add "${titleInput.value.trim()}" manually`;
+
+  const metaEl = document.createElement("div");
+  metaEl.className = "suggestion-meta";
+  metaEl.textContent = "No poster. Review, then tap Add to List";
+
+  info.appendChild(titleEl);
+  info.appendChild(metaEl);
+  row.appendChild(info);
+
+  // Same tap handling as normal suggestions: ignore swipe gestures
+  row.addEventListener("mousedown", (e) => e.preventDefault());
+  row.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (didScrollSuggestionList) {
+      didScrollSuggestionList = false;
+      return;
+    }
+    selectedPoster.value = "";
+    selectedExternalId.value = "";
+    hideSuggestions();
+    titleInput.blur();
+  });
+
+  suggestionsList.appendChild(row);
+  suggestionsList.classList.remove("hidden");
+}
+
 function renderSuggestions(items, emptyMessage = "No matches found") {
   if (!items.length) {
     showSuggestionMessage(emptyMessage);
+    appendManualRow();
     return;
   }
 
@@ -683,6 +723,7 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
     suggestionsList.appendChild(row);
   });
 
+  appendManualRow();
   suggestionsList.scrollTop = 0;
   suggestionsList.classList.remove("hidden");
 }
@@ -1293,6 +1334,7 @@ async function triggerAutocompleteSearch(query) {
     if (err.name === "AbortError" || controller.signal.aborted) return;
     if (token === latestSearchToken) {
       showSuggestionMessage(`Search unavailable (${err.message}). Type the title manually.`);
+      appendManualRow();
     }
   }
 }
@@ -1309,6 +1351,16 @@ titleInput.addEventListener("input", () => {
     return;
   }
   debounceTimer = setTimeout(() => triggerAutocompleteSearch(q), 320);
+});
+
+// Enter closes the keyboard instead of saving; saving always needs a tap on "Add to List"
+[titleInput, seasonInput, episodeInput, timestampInput, notesInput].forEach((field) => {
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      field.blur();
+    }
+  });
 });
 
 document.addEventListener("touchstart", (e) => {
