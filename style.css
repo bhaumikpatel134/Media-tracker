@@ -53,15 +53,17 @@ body.modal-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 16px;
+  flex-wrap: nowrap;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .brand-icon {
@@ -77,10 +79,17 @@ body.modal-open {
   box-shadow: 0 4px 14px var(--primary-glow);
 }
 
+.brand-text {
+  min-width: 0;
+}
+
 .brand-text h1 {
-  font-size: 1.06rem;
+  font-size: 1.02rem;
   font-weight: 700;
   letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sync-badge {
@@ -115,7 +124,14 @@ body.modal-open {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.header-actions .btn-sm {
+  white-space: nowrap;
+  padding: 7px 10px;
 }
 
 .btn-icon {
@@ -375,7 +391,8 @@ body.modal-open {
    ========================================== */
 .category-pills {
   display: flex;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 5px;
   overflow-x: auto;
   scrollbar-width: none;
   padding-bottom: 4px;
@@ -392,9 +409,10 @@ body.modal-open {
   color: var(--text-muted);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 7px 14px;
-  font-size: 0.8rem;
+  padding: 6px 9.5px;
+  font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
@@ -552,13 +570,11 @@ body.modal-open {
   background: var(--success);
 }
 
-/* Fixed 2-line title slot keeps neighboring cards aligned */
 .grid-title {
   font-size: 0.88rem;
   font-weight: 700;
   color: var(--text);
   line-height: 1.28;
-  min-height: calc(1.28em * 2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

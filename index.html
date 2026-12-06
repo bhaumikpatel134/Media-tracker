@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=2.0.1" />
+  <link rel="stylesheet" href="style.css?v=2.0.2" />
 </head>
 <body>
   <div class="app-shell">
@@ -116,7 +116,7 @@
         <div class="sheet-header-main">
           <img id="sheetCoverPreview" class="sheet-cover hidden" alt="" />
           <div class="sheet-title-wrap">
-            <span id="sheetModeBadge" class="sheet-mode-badge">Add New</span>
+            <span id="sheetModeBadge" class="sheet-mode-badge">Library</span>
             <h2 id="sheetTitle">Add Media</h2>
           </div>
         </div>
@@ -177,7 +177,7 @@
           <div class="stepper-row" id="episodeGroup">
             <label for="episodeInput" id="episodeLabel">Episodes</label>
             <div class="mal-stepper">
-              <input type="number" id="episodeInput" min="0" value="0" inputmode="numeric" />
+              <input type="number" id="episodeInput" min="1" value="1" inputmode="numeric" />
               <span id="episodeTotalLabel" class="stepper-total">/?</span>
               <button type="button" id="stepEpisodePlusBtn" class="stepper-plus" aria-label="Increase episode">+</button>
             </div>
@@ -198,7 +198,7 @@
           </div>
 
           <div class="form-group" id="manualTotalGroup">
-            <label for="manualTotalInput" id="manualTotalLabel">Total Episodes</label>
+            <label for="manualTotalInput" id="manualTotalLabel">Total Episodes (optional cap)</label>
             <input type="number" id="manualTotalInput" min="1" placeholder="Optional" inputmode="numeric" />
           </div>
         </div>
@@ -313,6 +313,6 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=2.0.1"></script>
+  <script type="module" src="script.js?v=2.0.2"></script>
 </body>
 </html>

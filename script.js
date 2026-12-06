@@ -258,9 +258,7 @@ function secureUrl(url) {
 function upgradePosterUrl(url) {
   let clean = secureUrl(url);
   if (!clean) return "";
-  if (clean.includes("s4.anilist.co/file/anilistcdn/media/")) {
-    clean = clean.replace(/\/(small|medium)\//i, "/large/");
-  } else if (clean.includes("static.tvmaze.com/uploads/images/")) {
+  if (clean.includes("static.tvmaze.com/uploads/images/")) {
     clean = clean.replace(/\/medium_portrait\//i, "/original_portrait/");
   } else if (clean.includes("media-amazon.com/images/")) {
     clean = clean.replace(/\._V1_.*\.jpg$/i, "._V1_QL80_UX600_.jpg");
@@ -351,17 +349,13 @@ function syncStepperCapsUI() {
     stepSeasonPlusBtn.disabled = false;
   }
 
+  episodeInput.removeAttribute("max");
   if (maxEp) {
-    episodeInput.max = String(maxEp);
     episodeTotalLabel.textContent = `/${maxEp}`;
-    const curEp = Math.max(0, parseInt(episodeInput.value, 10) || 0);
-    if (curEp > maxEp) episodeInput.value = String(maxEp);
-    stepEpisodePlusBtn.disabled = curEp >= maxEp;
   } else {
-    episodeInput.removeAttribute("max");
     episodeTotalLabel.textContent = "/?";
-    stepEpisodePlusBtn.disabled = false;
   }
+  stepEpisodePlusBtn.disabled = false;
 }
 
 function applyCategoryLayout(category, preserveStatus = false) {
@@ -382,7 +376,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     metaInputsRow.classList.remove("hidden", "single-col");
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Total Episodes";
+    manualTotalLabel.textContent = "Total Episodes (optional cap)";
     notesInput.placeholder = "Arc, sub/dub, platform, or reminder...";
   } else if (category === "Series" || category === "K-Drama") {
     titleInput.placeholder = `Search ${category} title...`;
@@ -392,7 +386,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     metaInputsRow.classList.remove("hidden", "single-col");
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Season Total Eps";
+    manualTotalLabel.textContent = "Season Total Eps (optional cap)";
     notesInput.placeholder = "Season notes, platform, or reminder...";
   } else if (category === "Movie") {
     titleInput.placeholder = "Search Movie title...";
@@ -412,7 +406,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     metaInputsRow.classList.add("single-col");
     timestampGroup.classList.add("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Total Chapters";
+    manualTotalLabel.textContent = "Total Chapters (optional cap)";
     notesInput.placeholder = "Site, translation group, or arc...";
   }
 
@@ -448,8 +442,7 @@ stepEpisodePlusBtn.addEventListener("click", () => {
   const maxEp =
     parsePositiveIntOrNull(manualTotalInput.value) ||
     parsePositiveIntOrNull(selectedTotalEpisodes.value);
-  let nextEp = (parseInt(episodeInput.value, 10) || 0) + 1;
-  if (maxEp && nextEp > maxEp) nextEp = maxEp;
+  const nextEp = Math.max(1, parseInt(episodeInput.value, 10) || 1) + 1;
   episodeInput.value = String(nextEp);
   if (maxEp && nextEp === maxEp && activeCategory !== "Movie") {
     statusSelect.value = "Completed";
@@ -931,6 +924,16 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
       hideSuggestions();
       titleInput.blur();
       syncStepperCapsUI();
+
+      if (activeCategory === "Anime" && !item.isMovie && !item.totalEpisodes) {
+        const ctrl = new AbortController();
+        const fallbackEps = await fetchJikanAnimeEpisodeFallback(item.title, ctrl.signal);
+        if (fallbackEps && titleInput.value === item.title) {
+          selectedTotalEpisodes.value = String(fallbackEps);
+          manualTotalInput.value = String(fallbackEps);
+          syncStepperCapsUI();
+        }
+      }
 
       if (
         (activeCategory === "Series" || activeCategory === "K-Drama") &&
@@ -1506,13 +1509,39 @@ async function searchComicJikan(query, signal) {
     .filter((x) => x.title);
 }
 
-function sourcesForCategory(category, query) {
-  if (category === "Anime") {
-    return [
+async function fetchJikanAnimeEpisodeFallback(title, signal) {
+  try {
+    const results = await searchAnimeJikan(title, signal);
+    const norm = normalizeTitle(title);
+    const exact = results.find((r) => normalizeTitle(r.title) === norm) || results[0];
+    return exact?.totalEpisodes || null;
+  } catch {
+    return null;
+  }
+}
+
+async function searchAnimeWithEpisodeFallback(query, signal) {
+  const items = await runSources(
+    [
       ["AniList", (s) => searchAnimeAniList(query, s)],
       ["Kitsu", (s) => searchAnimeKitsu(query, s)],
       ["Jikan", (s) => searchAnimeJikan(query, s)]
-    ];
+    ],
+    signal
+  );
+  if (Array.isArray(items) && items.length > 0 && !items[0].isMovie && !items[0].totalEpisodes) {
+    const fallbackEps = await fetchJikanAnimeEpisodeFallback(items[0].title, signal);
+    if (fallbackEps) {
+      items[0].totalEpisodes = fallbackEps;
+      items[0].meta = [items[0].meta, `${fallbackEps} eps`].filter(Boolean).join(" • ");
+    }
+  }
+  return items;
+}
+
+function sourcesForCategory(category, query) {
+  if (category === "Anime") {
+    return [["AnimeCatalog", (s) => searchAnimeWithEpisodeFallback(query, s)]];
   }
   if (category === "Series" || category === "K-Drama") {
     return [["TVMaze", (s) => searchShowsTVMaze(query, category, s)]];
@@ -1777,7 +1806,7 @@ function resetSheetForm(keepCategoryAndStatus = false) {
 
   titleInput.value = "";
   seasonInput.value = "1";
-  episodeInput.value = "0";
+  episodeInput.value = "1";
   timestampInput.value = "";
   manualTotalInput.value = "";
   notesInput.value = "";
@@ -1785,7 +1814,7 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   sheetCoverPreview.classList.add("hidden");
   sheetCoverPreview.removeAttribute("src");
   sheetRefreshBtn.classList.add("hidden");
-  sheetModeBadge.textContent = "Add New";
+  sheetModeBadge.textContent = "Library";
   sheetTitle.textContent = "Add Media";
   submitBtn.textContent = "Add to List";
   saveAndAnotherBtn.classList.remove("hidden");
@@ -1821,7 +1850,7 @@ async function openEditSheet(item) {
 
   populateFormStatuses(item.category, item.status);
   seasonInput.value = item.season || 1;
-  episodeInput.value = item.episode ?? 0;
+  episodeInput.value = item.category === "Movie" ? 1 : Math.max(1, parseInt(item.episode, 10) || 1);
   timestampInput.value = getEffectiveTimestamp(item.timestamp);
   manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
   notesInput.value = item.notes || "";
@@ -1930,11 +1959,8 @@ async function handleSaveEntry(addAnother = false) {
     cleanSeason = resolvedMaxSeasons;
   }
 
-  let cleanEp =
-    activeCategory === "Movie" ? 0 : Math.max(0, parseInt(episodeInput.value, 10) || 0);
-  if (resolvedTotalEp && cleanEp > resolvedTotalEp) {
-    cleanEp = resolvedTotalEp;
-  }
+  const cleanEp =
+    activeCategory === "Movie" ? 0 : Math.max(1, parseInt(episodeInput.value, 10) || 1);
 
   const entryData = {
     id: isEditing ? editEntryId.value : `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -2123,8 +2149,7 @@ async function quickIncrementCard(id) {
   }
 
   const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
-  const currentEp = parseInt(item.episode, 10) || 0;
-  if (maxEp && currentEp >= maxEp) return;
+  const currentEp = Math.max(1, parseInt(item.episode, 10) || 1);
 
   item.episode = currentEp + 1;
   if (item.category !== "Comic") {
@@ -2133,7 +2158,7 @@ async function quickIncrementCard(id) {
 
   if (item.status === "Plan to Watch") item.status = "Watching";
   if (item.status === "Plan to Read") item.status = "Reading";
-  if (maxEp && item.episode >= maxEp) {
+  if (maxEp && item.episode === maxEp) {
     item.status = "Completed";
   }
 
@@ -2172,10 +2197,10 @@ function formatCardProgressText(item, normalizedStat) {
     return cleanTs ? `Movie • Paused at ${cleanTs}` : "Movie";
   }
   if (item.category === "Comic") {
-    const chStr = totalEp ? `Ch ${item.episode || 0} / ${totalEp}` : `Ch ${item.episode || 0}`;
+    const chStr = totalEp ? `Ch ${Math.max(1, parseInt(item.episode, 10) || 1)} / ${totalEp}` : `Ch ${Math.max(1, parseInt(item.episode, 10) || 1)}`;
     return normalizedStat === "Completed" ? `${chStr} • Done` : chStr;
   }
-  const epStr = totalEp ? `Ep ${item.episode || 0} / ${totalEp}` : `Ep ${item.episode || 0} / ?`;
+  const epStr = totalEp ? `Ep ${Math.max(1, parseInt(item.episode, 10) || 1)} / ${totalEp}` : `Ep ${Math.max(1, parseInt(item.episode, 10) || 1)} / ?`;
   const prefix =
     item.category === "Series" || item.category === "K-Drama" ? `S${item.season || 1} • ` : "";
   const tsPart = cleanTs && normalizedStat !== "Completed" ? ` • ${cleanTs}` : "";
@@ -2312,12 +2337,12 @@ function renderInRotation() {
       progSpan.textContent = cleanTs ? "Paused at" : "In progress";
     } else if (item.category === "Comic") {
       progSpan.textContent = maxEp
-        ? `Chapter ${item.episode || 0} / ${maxEp}`
-        : `Chapter ${item.episode || 0} / ?`;
+        ? `Chapter ${Math.max(1, parseInt(item.episode, 10) || 1)} / ${maxEp}`
+        : `Chapter ${Math.max(1, parseInt(item.episode, 10) || 1)} / ?`;
     } else {
       progSpan.textContent = maxEp
-        ? `Ep ${item.episode || 0} / ${maxEp}`
-        : `Ep ${item.episode || 0} / ?`;
+        ? `Ep ${Math.max(1, parseInt(item.episode, 10) || 1)} / ${maxEp}`
+        : `Ep ${Math.max(1, parseInt(item.episode, 10) || 1)} / ?`;
     }
     metaRow.appendChild(progSpan);
 
@@ -2357,10 +2382,10 @@ function renderInRotation() {
       actionBtn.textContent = "Mark Completed";
     } else if (item.category === "Comic") {
       actionBtn.textContent = "+1 Ch";
-      actionBtn.disabled = isAtCap;
+      actionBtn.disabled = false;
     } else {
       actionBtn.textContent = "+1 Ep";
-      actionBtn.disabled = isAtCap;
+      actionBtn.disabled = false;
     }
     actionBtn.onclick = (e) => {
       e.stopPropagation();
@@ -2469,7 +2494,7 @@ function renderLibraryGrid() {
       plusBtn.type = "button";
       plusBtn.className = "grid-plus-btn";
       plusBtn.textContent = "+1";
-      plusBtn.disabled = isAtCap;
+      plusBtn.disabled = false;
       plusBtn.setAttribute("aria-label", `Increment ${item.title}`);
       plusBtn.onclick = (e) => {
         e.stopPropagation();
@@ -2634,7 +2659,7 @@ importFileInput.addEventListener("change", async (e) => {
         title: String(rawItem.title).trim(),
         status: normalizeStatusForCategory(rawItem.status || "Watching", category),
         season: Math.max(1, parseInt(rawItem.season, 10) || 1),
-        episode: Math.max(0, parseInt(rawItem.episode, 10) || 0),
+        episode: category === "Movie" ? 0 : Math.max(1, parseInt(rawItem.episode, 10) || 1),
         totalEpisodes: parsePositiveIntOrNull(rawItem.totalEpisodes),
         maxSeasons: parsePositiveIntOrNull(rawItem.maxSeasons),
         timestamp: category === "Comic" ? "" : normalizeTimestamp(rawItem.timestamp),
