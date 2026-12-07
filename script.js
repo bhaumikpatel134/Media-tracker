@@ -403,7 +403,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     metaInputsRow.classList.remove("hidden", "single-col");
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Total Episodes (optional cap)";
+    manualTotalLabel.textContent = "Total Eps (cap)";
     notesInput.placeholder = "Arc, sub/dub, platform, or reminder...";
   } else if (category === "Series" || category === "K-Drama") {
     titleInput.placeholder = `Search ${category} title...`;
@@ -413,7 +413,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     metaInputsRow.classList.remove("hidden", "single-col");
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Season Total Eps (optional cap)";
+    manualTotalLabel.textContent = "Season Eps (cap)";
     notesInput.placeholder = "Season notes, platform, or reminder...";
   } else if (category === "Movie") {
     titleInput.placeholder = "Search Movie title...";
@@ -433,7 +433,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     metaInputsRow.classList.add("single-col");
     timestampGroup.classList.add("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Total Chapters (optional cap)";
+    manualTotalLabel.textContent = "Total Ch (cap)";
     notesInput.placeholder = "Site, translation group, or arc...";
   }
 

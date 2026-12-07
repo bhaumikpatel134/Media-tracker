@@ -781,13 +781,19 @@ body.modal-open {
 
 .form-row-two {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 8px;
+}
+
+.form-row-two .form-group {
+  min-width: 0;
 }
 
 .form-row-two label {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .form-row-two.single-col {
@@ -1234,25 +1240,28 @@ input::placeholder {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 4px;
+  min-width: 0;
 }
 
 .label-with-action label {
   margin-bottom: 0;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .cap-reset-btn {
-  background: rgba(99, 102, 241, 0.16);
+  background: rgba(99, 102, 241, 0.18);
   color: #a5b4fc;
-  border: 1px solid rgba(99, 102, 241, 0.35);
+  border: 1px solid rgba(99, 102, 241, 0.38);
   border-radius: 6px;
   padding: 1px 6px;
-  font-size: 0.67rem;
+  font-size: 0.66rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .cap-reset-btn:hover {
