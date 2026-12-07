@@ -184,12 +184,46 @@ const toastBanner = document.getElementById("toastBanner");
 // ==========================================
 // 4. MODAL SCROLL GUARD & DARK DIALOG HELPERS
 // ==========================================
+let lockedBodyScrollY = 0;
+
 function syncModalScrollState() {
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
     !entrySheetBackdrop.classList.contains("hidden");
-  document.body.classList.toggle("modal-open", anyOpen);
+  const wasOpen = document.body.classList.contains("modal-open");
+
+  if (anyOpen && !wasOpen) {
+    lockedBodyScrollY = window.scrollY || window.pageYOffset || 0;
+    document.body.style.top = `-${lockedBodyScrollY}px`;
+    document.body.classList.add("modal-open");
+  } else if (!anyOpen && wasOpen) {
+    document.body.classList.remove("modal-open");
+    document.body.style.top = "";
+    window.scrollTo(0, lockedBodyScrollY);
+  }
+}
+
+function resyncSheetViewportAfterKeyboard() {
+  if (entrySheetBackdrop.classList.contains("hidden")) return;
+  const activeEl = document.activeElement;
+  const isFormFieldFocused =
+    activeEl &&
+    entrySheetBackdrop.contains(activeEl) &&
+    (activeEl.tagName === "INPUT" || activeEl.tagName === "SELECT" || activeEl.tagName === "TEXTAREA");
+  if (!isFormFieldFocused) {
+    window.scrollTo(0, 0);
+  }
+}
+
+entrySheetBackdrop.addEventListener("focusout", () => {
+  setTimeout(resyncSheetViewportAfterKeyboard, 60);
+});
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", () => {
+    setTimeout(resyncSheetViewportAfterKeyboard, 60);
+  });
 }
 
 let toastTimeout = null;

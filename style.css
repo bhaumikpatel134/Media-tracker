@@ -36,6 +36,10 @@ body {
 }
 
 body.modal-open {
+  position: fixed;
+  left: 0;
+  right: 0;
+  width: 100%;
   overflow: hidden;
   overscroll-behavior: none;
 }
