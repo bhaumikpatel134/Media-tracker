@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=2.0.4" />
+  <link rel="stylesheet" href="style.css?v=2.0.5" />
 </head>
 <body>
   <div class="app-shell">
@@ -142,6 +142,7 @@
         <input type="hidden" id="selectedPoster" value="" />
         <input type="hidden" id="selectedExternalId" value="" />
         <input type="hidden" id="selectedTotalEpisodes" value="" />
+        <input type="hidden" id="selectedApiTotalEpisodes" value="" />
         <input type="hidden" id="selectedMaxSeasons" value="" />
 
         <div class="form-group autocomplete-wrapper">
@@ -198,7 +199,10 @@
           </div>
 
           <div class="form-group" id="manualTotalGroup">
-            <label for="manualTotalInput" id="manualTotalLabel">Total Episodes (optional cap)</label>
+            <div class="label-with-action">
+              <label for="manualTotalInput" id="manualTotalLabel">Total Episodes (optional cap)</label>
+              <button type="button" id="resetApiCapBtn" class="cap-reset-btn hidden" title="Reset to original API count">Reset</button>
+            </div>
             <input type="number" id="manualTotalInput" min="1" placeholder="Optional" inputmode="numeric" />
           </div>
         </div>
@@ -313,6 +317,6 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=2.0.4"></script>
+  <script type="module" src="script.js?v=2.0.5"></script>
 </body>
 </html>

@@ -118,6 +118,8 @@ const editEntryId = document.getElementById("editEntryId");
 const selectedPoster = document.getElementById("selectedPoster");
 const selectedExternalId = document.getElementById("selectedExternalId");
 const selectedTotalEpisodes = document.getElementById("selectedTotalEpisodes");
+const selectedApiTotalEpisodes = document.getElementById("selectedApiTotalEpisodes");
+const resetApiCapBtn = document.getElementById("resetApiCapBtn");
 const selectedMaxSeasons = document.getElementById("selectedMaxSeasons");
 
 const titleInput = document.getElementById("titleInput");
@@ -331,9 +333,9 @@ function parsePositiveIntOrNull(val) {
 }
 
 function syncStepperCapsUI() {
-  const maxEp =
-    parsePositiveIntOrNull(manualTotalInput.value) ||
-    parsePositiveIntOrNull(selectedTotalEpisodes.value);
+  const manualCap = parsePositiveIntOrNull(manualTotalInput.value);
+  const apiCap = parsePositiveIntOrNull(selectedApiTotalEpisodes.value);
+  const maxEp = manualCap || parsePositiveIntOrNull(selectedTotalEpisodes.value);
   const maxSea = parsePositiveIntOrNull(selectedMaxSeasons.value);
 
   if (maxSea) {
@@ -348,13 +350,39 @@ function syncStepperCapsUI() {
     stepSeasonPlusBtn.disabled = false;
   }
 
-  episodeInput.removeAttribute("max");
   if (maxEp) {
+    episodeInput.max = String(maxEp);
     episodeTotalLabel.textContent = `/${maxEp}`;
+    const curEp = Math.max(1, parseInt(episodeInput.value, 10) || 1);
+    if (curEp > maxEp) episodeInput.value = String(maxEp);
+    stepEpisodePlusBtn.disabled = curEp >= maxEp;
   } else {
+    episodeInput.removeAttribute("max");
     episodeTotalLabel.textContent = "/?";
+    stepEpisodePlusBtn.disabled = false;
   }
-  stepEpisodePlusBtn.disabled = false;
+
+  if (resetApiCapBtn) {
+    if (apiCap && manualCap && manualCap !== apiCap) {
+      resetApiCapBtn.textContent = `API: ${apiCap} ↺`;
+      resetApiCapBtn.classList.remove("hidden");
+    } else {
+      resetApiCapBtn.classList.add("hidden");
+    }
+  }
+}
+
+if (resetApiCapBtn) {
+  resetApiCapBtn.addEventListener("click", () => {
+    const apiCap = parsePositiveIntOrNull(selectedApiTotalEpisodes.value);
+    if (!apiCap) return;
+    manualTotalInput.value = String(apiCap);
+    selectedTotalEpisodes.value = String(apiCap);
+    const curEp = Math.max(1, parseInt(episodeInput.value, 10) || 1);
+    if (curEp > apiCap) episodeInput.value = String(apiCap);
+    syncStepperCapsUI();
+    showToast(`Cap reset to ${apiCap}`);
+  });
 }
 
 function applyCategoryLayout(category, preserveStatus = false) {
@@ -417,6 +445,7 @@ categoryTabs.addEventListener("click", (e) => {
   if (!btn) return;
   hideSuggestions();
   selectedTotalEpisodes.value = "";
+  selectedApiTotalEpisodes.value = "";
   selectedMaxSeasons.value = "";
   activeSeasonEpisodesMap = null;
   applyCategoryLayout(btn.dataset.category, true);
@@ -432,7 +461,10 @@ stepSeasonPlusBtn.addEventListener("click", () => {
   seasonInput.value = String(nextSea);
   episodeInput.value = "1";
   if (activeSeasonEpisodesMap && activeSeasonEpisodesMap[nextSea]) {
-    selectedTotalEpisodes.value = String(activeSeasonEpisodesMap[nextSea]);
+    const sEps = activeSeasonEpisodesMap[nextSea];
+    selectedTotalEpisodes.value = String(sEps);
+    selectedApiTotalEpisodes.value = String(sEps);
+    manualTotalInput.value = String(sEps);
   }
   syncStepperCapsUI();
 });
@@ -441,7 +473,12 @@ stepEpisodePlusBtn.addEventListener("click", () => {
   const maxEp =
     parsePositiveIntOrNull(manualTotalInput.value) ||
     parsePositiveIntOrNull(selectedTotalEpisodes.value);
-  const nextEp = Math.max(1, parseInt(episodeInput.value, 10) || 1) + 1;
+  const curEp = Math.max(1, parseInt(episodeInput.value, 10) || 1);
+  if (maxEp && curEp >= maxEp) {
+    syncStepperCapsUI();
+    return;
+  }
+  const nextEp = maxEp ? Math.min(maxEp, curEp + 1) : curEp + 1;
   episodeInput.value = String(nextEp);
   if (maxEp && nextEp === maxEp && activeCategory !== "Movie") {
     statusSelect.value = "Completed";
@@ -452,13 +489,33 @@ stepEpisodePlusBtn.addEventListener("click", () => {
 seasonInput.addEventListener("input", () => {
   const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
   if (activeSeasonEpisodesMap && activeSeasonEpisodesMap[sNum]) {
-    selectedTotalEpisodes.value = String(activeSeasonEpisodesMap[sNum]);
+    const sEps = activeSeasonEpisodesMap[sNum];
+    selectedTotalEpisodes.value = String(sEps);
+    selectedApiTotalEpisodes.value = String(sEps);
+    manualTotalInput.value = String(sEps);
   }
   syncStepperCapsUI();
 });
 
-episodeInput.addEventListener("input", syncStepperCapsUI);
-manualTotalInput.addEventListener("input", syncStepperCapsUI);
+episodeInput.addEventListener("input", () => {
+  const maxEp =
+    parsePositiveIntOrNull(manualTotalInput.value) ||
+    parsePositiveIntOrNull(selectedTotalEpisodes.value);
+  const rawVal = parseInt(episodeInput.value, 10);
+  if (maxEp && Number.isFinite(rawVal) && rawVal > maxEp) {
+    episodeInput.value = String(maxEp);
+    showToast(`Max is ${maxEp} — update Total cap field to increase`);
+  }
+  syncStepperCapsUI();
+});
+
+manualTotalInput.addEventListener("input", () => {
+  const newCap = parsePositiveIntOrNull(manualTotalInput.value);
+  if (!newCap) {
+    selectedTotalEpisodes.value = "";
+  }
+  syncStepperCapsUI();
+});
 
 // ==========================================
 // 6. STORAGE, MIGRATION & CLOUD SYNC
@@ -805,6 +862,7 @@ function appendManualRow() {
     selectedPoster.value = "";
     selectedExternalId.value = "";
     selectedTotalEpisodes.value = "";
+    selectedApiTotalEpisodes.value = "";
     selectedMaxSeasons.value = "";
     activeSeasonEpisodesMap = null;
     syncStepperCapsUI();
@@ -912,6 +970,7 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
       selectedPoster.value = hdPoster;
       selectedExternalId.value = item.externalId || "";
       selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      selectedApiTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
       selectedMaxSeasons.value = "";
       activeSeasonEpisodesMap = null;
       manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
@@ -930,6 +989,7 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
         const fallbackEps = await fetchJikanAnimeEpisodeFallback(item.title, ctrl.signal);
         if (fallbackEps && titleInput.value === item.title) {
           selectedTotalEpisodes.value = String(fallbackEps);
+          selectedApiTotalEpisodes.value = String(fallbackEps);
           if (!manualTotalInput.value) {
             manualTotalInput.value = String(fallbackEps);
           }
@@ -949,6 +1009,7 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
           const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
           if (seasonMeta.epMap[sNum]) {
             selectedTotalEpisodes.value = String(seasonMeta.epMap[sNum]);
+            selectedApiTotalEpisodes.value = String(seasonMeta.epMap[sNum]);
             manualTotalInput.value = String(seasonMeta.epMap[sNum]);
           }
           syncStepperCapsUI();
@@ -1605,6 +1666,16 @@ async function fetchUpdatedMetadataForEntry(item) {
   return patch;
 }
 
+function entryNeedsMetadataRefresh(item) {
+  if (!item || !item.title) return false;
+  if (!item.poster) return true;
+  if (item.category !== "Movie" && !parsePositiveIntOrNull(item.totalEpisodes)) return true;
+  if ((item.category === "Series" || item.category === "K-Drama") && !parsePositiveIntOrNull(item.maxSeasons)) {
+    return true;
+  }
+  return false;
+}
+
 async function refreshSingleEntryMetadata(item, silent = false) {
   try {
     const patch = await fetchUpdatedMetadataForEntry(item);
@@ -1622,9 +1693,19 @@ async function refreshSingleEntryMetadata(item, silent = false) {
       item.externalId = patch.externalId;
       didUpdate = true;
     }
-    if (patch.totalEpisodes && patch.totalEpisodes !== item.totalEpisodes) {
-      item.totalEpisodes = patch.totalEpisodes;
-      didUpdate = true;
+    if (patch.totalEpisodes) {
+      if (item.apiTotalEpisodes !== patch.totalEpisodes) {
+        item.apiTotalEpisodes = patch.totalEpisodes;
+        didUpdate = true;
+      }
+      const existingTotal = parsePositiveIntOrNull(item.totalEpisodes);
+      // Never shrink a user-raised manual cap; fill if missing or update if API reports higher
+      if (!existingTotal || patch.totalEpisodes > existingTotal) {
+        if (item.totalEpisodes !== patch.totalEpisodes) {
+          item.totalEpisodes = patch.totalEpisodes;
+          didUpdate = true;
+        }
+      }
     }
     if (patch.maxSeasons && patch.maxSeasons !== item.maxSeasons) {
       item.maxSeasons = patch.maxSeasons;
@@ -1653,11 +1734,20 @@ refreshAllBtn.addEventListener("click", async () => {
     return;
   }
 
+  const candidates = entries.filter(entryNeedsMetadataRefresh);
+  if (!candidates.length) {
+    showToast("All titles already have posters & counts!");
+    return;
+  }
+
+  const skippedCount = entries.length - candidates.length;
+  const skipNote = skippedCount > 0 ? ` (${skippedCount} already-complete title(s) skipped)` : "";
+
   const confirmed = await showDarkDialog({
-    title: "Refresh Library Metadata",
-    message: `Update HD posters and missing episode/season counts across your ${entries.length} titles? Your watched episodes, statuses, timestamps, and notes will not be changed.`,
+    title: "Refresh Missing Metadata",
+    message: `Fetch missing posters and episode/season counts for ${candidates.length} title(s)${skipNote}? Your watched progress, raised caps, statuses, timestamps, and notes will not be changed.`,
     buttons: [
-      { label: "Refresh All", value: true, variant: "btn-primary" },
+      { label: `Refresh ${candidates.length} Title(s)`, value: true, variant: "btn-primary" },
       { label: "Cancel", value: false, variant: "btn-secondary" }
     ]
   });
@@ -1668,15 +1758,15 @@ refreshAllBtn.addEventListener("click", async () => {
   let updatedCount = 0;
 
   try {
-    for (let i = 0; i < entries.length; i++) {
-      showToast(`Refreshing ${i + 1} of ${entries.length}...`);
-      const changed = await refreshSingleEntryMetadata(entries[i], true);
+    for (let i = 0; i < candidates.length; i++) {
+      showToast(`Refreshing ${i + 1} of ${candidates.length}...`);
+      const changed = await refreshSingleEntryMetadata(candidates[i], true);
       if (changed) updatedCount++;
       await new Promise((r) => setTimeout(r, 320));
     }
     renderAll();
     await persistEntries();
-    showToast(`Refreshed ${updatedCount} of ${entries.length} titles`);
+    showToast(`Updated ${updatedCount} of ${candidates.length} title(s)`);
   } finally {
     isBulkRefreshing = false;
     refreshAllBtn.classList.remove("spinning");
@@ -1693,6 +1783,7 @@ sheetRefreshBtn.addEventListener("click", async () => {
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
       selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      selectedApiTotalEpisodes.value = item.apiTotalEpisodes ? String(item.apiTotalEpisodes) : "";
       selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
       manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
       if (item.poster) {
@@ -1759,6 +1850,7 @@ titleInput.addEventListener("input", () => {
   selectedPoster.value = "";
   selectedExternalId.value = "";
   selectedTotalEpisodes.value = "";
+  selectedApiTotalEpisodes.value = "";
   selectedMaxSeasons.value = "";
   activeSeasonEpisodesMap = null;
   sheetCoverPreview.classList.add("hidden");
@@ -1803,6 +1895,7 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   selectedPoster.value = "";
   selectedExternalId.value = "";
   selectedTotalEpisodes.value = "";
+  selectedApiTotalEpisodes.value = "";
   selectedMaxSeasons.value = "";
   activeSeasonEpisodesMap = null;
 
@@ -1847,6 +1940,7 @@ async function openEditSheet(item) {
   selectedPoster.value = hdPoster;
   selectedExternalId.value = item.externalId || "";
   selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+  selectedApiTotalEpisodes.value = item.apiTotalEpisodes ? String(item.apiTotalEpisodes) : "";
   selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
   activeSeasonEpisodesMap = null;
 
@@ -1885,6 +1979,7 @@ async function openEditSheet(item) {
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
       selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      selectedApiTotalEpisodes.value = item.apiTotalEpisodes ? String(item.apiTotalEpisodes) : "";
       selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
       manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
       if (item.poster) {
@@ -1905,6 +2000,7 @@ async function openEditSheet(item) {
       const sNum = Math.max(1, parseInt(seasonInput.value, 10) || 1);
       if (!manualTotalInput.value && seasonMeta.epMap[sNum]) {
         selectedTotalEpisodes.value = String(seasonMeta.epMap[sNum]);
+        selectedApiTotalEpisodes.value = String(seasonMeta.epMap[sNum]);
         manualTotalInput.value = String(seasonMeta.epMap[sNum]);
       }
       syncStepperCapsUI();
@@ -1948,6 +2044,13 @@ async function handleSaveEntry(addAnother = false) {
         parsePositiveIntOrNull(selectedTotalEpisodes.value) ||
         null;
 
+  const resolvedApiTotalEp =
+    activeCategory === "Movie"
+      ? null
+      : parsePositiveIntOrNull(selectedApiTotalEpisodes.value) ||
+        existingItem?.apiTotalEpisodes ||
+        null;
+
   const resolvedMaxSeasons =
     activeCategory === "Series" || activeCategory === "K-Drama"
       ? parsePositiveIntOrNull(selectedMaxSeasons.value) || existingItem?.maxSeasons || null
@@ -1961,8 +2064,11 @@ async function handleSaveEntry(addAnother = false) {
     cleanSeason = resolvedMaxSeasons;
   }
 
-  const cleanEp =
+  let cleanEp =
     activeCategory === "Movie" ? 0 : Math.max(1, parseInt(episodeInput.value, 10) || 1);
+  if (activeCategory !== "Movie" && resolvedTotalEp && cleanEp > resolvedTotalEp) {
+    cleanEp = resolvedTotalEp;
+  }
 
   const entryData = {
     id: isEditing ? editEntryId.value : `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -1972,6 +2078,7 @@ async function handleSaveEntry(addAnother = false) {
     season: cleanSeason,
     episode: cleanEp,
     totalEpisodes: resolvedTotalEp,
+    apiTotalEpisodes: resolvedApiTotalEp,
     maxSeasons: resolvedMaxSeasons,
     timestamp:
       activeCategory === "Comic"
@@ -2153,15 +2260,27 @@ async function quickIncrementCard(id) {
   const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
   const currentEp = Math.max(1, parseInt(item.episode, 10) || 1);
 
-  item.episode = currentEp + 1;
+  if (maxEp && currentEp >= maxEp) {
+    item.episode = maxEp;
+    item.status = "Completed";
+    if (item.category !== "Comic") item.timestamp = "";
+    item.updatedAt = Date.now();
+    renderAll();
+    await persistEntries();
+    return;
+  }
+
+  const nextEp = maxEp ? Math.min(maxEp, currentEp + 1) : currentEp + 1;
+  item.episode = nextEp;
   if (item.category !== "Comic") {
     item.timestamp = "";
   }
 
   if (item.status === "Plan to Watch") item.status = "Watching";
   if (item.status === "Plan to Read") item.status = "Reading";
-  if (maxEp && item.episode === maxEp) {
+  if (maxEp && item.episode >= maxEp) {
     item.status = "Completed";
+    showToast(`Completed "${item.title}"!`);
   }
 
   item.updatedAt = Date.now();
@@ -2385,10 +2504,10 @@ function renderInRotation() {
       actionBtn.textContent = "Mark Completed";
     } else if (item.category === "Comic") {
       actionBtn.textContent = "+1 Ch";
-      actionBtn.disabled = false;
+      actionBtn.disabled = isAtCap;
     } else {
       actionBtn.textContent = "+1 Ep";
-      actionBtn.disabled = false;
+      actionBtn.disabled = isAtCap;
     }
     actionBtn.onclick = (e) => {
       e.stopPropagation();
@@ -2497,7 +2616,7 @@ function renderLibraryGrid() {
       plusBtn.type = "button";
       plusBtn.className = "grid-plus-btn";
       plusBtn.textContent = "+1";
-      plusBtn.disabled = false;
+      plusBtn.disabled = isAtCap;
       plusBtn.setAttribute("aria-label", `Increment ${item.title}`);
       plusBtn.onclick = (e) => {
         e.stopPropagation();
@@ -2664,6 +2783,7 @@ importFileInput.addEventListener("change", async (e) => {
         season: Math.max(1, parseInt(rawItem.season, 10) || 1),
         episode: category === "Movie" ? 0 : Math.max(1, parseInt(rawItem.episode, 10) || 1),
         totalEpisodes: parsePositiveIntOrNull(rawItem.totalEpisodes),
+        apiTotalEpisodes: parsePositiveIntOrNull(rawItem.apiTotalEpisodes) || parsePositiveIntOrNull(rawItem.totalEpisodes),
         maxSeasons: parsePositiveIntOrNull(rawItem.maxSeasons),
         timestamp: category === "Comic" ? "" : normalizeTimestamp(rawItem.timestamp),
         notes: rawItem.notes || "",
