@@ -2684,34 +2684,55 @@ function renderInRotation() {
   startRotationAutoScroll(activeItems.length);
 }
 
+const VALID_SORT_MODES = [
+  "recent_desc",
+  "recent_asc",
+  "az_asc",
+  "az_desc",
+  "progress_desc",
+  "progress_asc"
+];
+
 function getSavedSortOrder() {
   try {
     const saved = localStorage.getItem(SORT_PREF_KEY);
-    return ["recent", "az", "progress"].includes(saved) ? saved : "recent";
+    if (saved === "recent") return "recent_desc";
+    if (saved === "az") return "az_asc";
+    if (saved === "progress") return "progress_desc";
+    return VALID_SORT_MODES.includes(saved) ? saved : "recent_desc";
   } catch {
-    return "recent";
+    return "recent_desc";
   }
 }
 
 function sortLibraryEntries(list, sortMode) {
   const copy = [...list];
-  if (sortMode === "az") {
-    copy.sort((a, b) =>
-      String(a.title || "").localeCompare(String(b.title || ""), undefined, {
-        sensitivity: "base"
-      })
+  if (sortMode === "az_asc" || sortMode === "az_desc") {
+    const dir = sortMode === "az_asc" ? 1 : -1;
+    copy.sort(
+      (a, b) =>
+        dir *
+        String(a.title || "").localeCompare(String(b.title || ""), undefined, {
+          sensitivity: "base"
+        })
     );
-  } else if (sortMode === "progress") {
+  } else if (sortMode === "progress_desc" || sortMode === "progress_asc") {
+    const asc = sortMode === "progress_asc";
     copy.sort((a, b) => {
       const stA = normalizeStatusForCategory(a.status, a.category);
       const stB = normalizeStatusForCategory(b.status, b.category);
       const pA = getProgressPercent(a, stA);
       const pB = getProgressPercent(b, stB);
-      const rankA = pA !== null ? pA : stA === "Watching" || stA === "Reading" ? 1 : -1;
-      const rankB = pB !== null ? pB : stB === "Watching" || stB === "Reading" ? 1 : -1;
-      if (rankB !== rankA) return rankB - rankA;
+      const hasA = pA !== null;
+      const hasB = pB !== null;
+      if (hasA !== hasB) return hasA ? -1 : 1;
+      if (hasA && hasB && pA !== pB) {
+        return asc ? pA - pB : pB - pA;
+      }
       return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
+  } else if (sortMode === "recent_asc") {
+    copy.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
   } else {
     copy.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   }
@@ -2721,7 +2742,7 @@ function sortLibraryEntries(list, sortMode) {
 function renderLibraryGrid() {
   const statFilter = filterStatus.value;
   const query = searchFilterInput.value.trim().toLowerCase();
-  const sortMode = sortOrderSelect ? sortOrderSelect.value : "recent";
+  const sortMode = sortOrderSelect ? sortOrderSelect.value : "recent_desc";
 
   const filtered = entries.filter((item) => {
     const normalizedStat = normalizeStatusForCategory(item.status, item.category);
