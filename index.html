@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=2.0.5" />
+  <link rel="stylesheet" href="style.css?v=2.0.6" />
 </head>
 <body>
   <div class="app-shell">
@@ -93,6 +93,11 @@
           <option value="Completed">Completed</option>
           <option value="On Hold">On Hold</option>
           <option value="Dropped">Dropped</option>
+        </select>
+        <select id="sortOrder" aria-label="Sort library">
+          <option value="recent">Sort: Recent</option>
+          <option value="az">Sort: A–Z</option>
+          <option value="progress">Sort: Progress %</option>
         </select>
       </div>
     </section>
@@ -317,6 +322,6 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=2.0.5"></script>
+  <script type="module" src="script.js?v=2.0.6"></script>
 </body>
 </html>

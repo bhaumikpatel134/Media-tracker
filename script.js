@@ -46,6 +46,8 @@ try {
 // ==========================================
 const LOCAL_STORAGE_KEY = "personal_media_tracker_v1";
 const CLOUD_CACHE_PREFIX = "personal_media_tracker_cloud_";
+const OUTBOX_PREFIX = "personal_media_tracker_outbox_";
+const SORT_PREF_KEY = "personal_media_tracker_sort_v1";
 const INTERNAL_EMAIL_DOMAIN = "mediatracker.local";
 
 const VIDEO_STATUSES = ["Watching", "Plan to Watch", "Completed", "On Hold", "Dropped"];
@@ -98,6 +100,7 @@ const rotationDots = document.getElementById("rotationDots");
 
 const categoryFilterPills = document.getElementById("categoryFilterPills");
 const filterStatus = document.getElementById("filterStatus");
+const sortOrderSelect = document.getElementById("sortOrder");
 const searchFilterInput = document.getElementById("searchFilterInput");
 const countSummary = document.getElementById("countSummary");
 const mediaList = document.getElementById("mediaList");
@@ -718,12 +721,105 @@ async function mergeGuestWithCloudEntries(cloudList, guestList) {
   return { merged: working, mergedCount, didChange };
 }
 
+function getOutboxKey(uid) {
+  return `${OUTBOX_PREFIX}${uid}`;
+}
+
+function hasPendingOutbox(uid) {
+  if (!uid) return false;
+  try {
+    return localStorage.getItem(getOutboxKey(uid)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setPendingOutbox(uid, pending) {
+  if (!uid) return;
+  try {
+    if (pending) {
+      localStorage.setItem(getOutboxKey(uid), "1");
+    } else {
+      localStorage.removeItem(getOutboxKey(uid));
+    }
+  } catch {
+    // ignore storage quota edge cases
+  }
+}
+
+function updateSyncBadgeState(pending = false) {
+  if (!currentUser) {
+    syncStatusBadge.textContent = "Guest Mode";
+    syncStatusBadge.className = "sync-badge guest";
+    return;
+  }
+  if (pending || !navigator.onLine) {
+    syncStatusBadge.textContent = "Sync Pending";
+    syncStatusBadge.className = "sync-badge guest";
+  } else {
+    syncStatusBadge.textContent = "Cloud Synced";
+    syncStatusBadge.className = "sync-badge synced";
+  }
+}
+
+let isFlushingOutbox = false;
+
+async function flushOutboxIfNeeded(silent = false) {
+  if (isFlushingOutbox) return false;
+  if (!currentUser || !firebaseReady || !db) return false;
+  const uid = currentUser.uid;
+  if (!hasPendingOutbox(uid)) return true;
+  if (!navigator.onLine) {
+    updateSyncBadgeState(true);
+    return false;
+  }
+
+  isFlushingOutbox = true;
+  try {
+    const cachedEntries = loadCloudCache(uid);
+    const payloadEntries = cachedEntries.length || entries.length === 0 ? cachedEntries : entries;
+    await setDoc(
+      doc(db, "users", uid),
+      {
+        username: currentUsername || currentUser.email,
+        entries: payloadEntries,
+        updatedAt: Date.now()
+      },
+      { merge: true }
+    );
+    if (currentUser && currentUser.uid === uid) {
+      setPendingOutbox(uid, false);
+      updateSyncBadgeState(false);
+      if (!silent) showToast("Offline changes synced to cloud!");
+    }
+    return true;
+  } catch (err) {
+    console.warn("Outbox flush retry deferred:", err);
+    if (currentUser && currentUser.uid === uid) {
+      updateSyncBadgeState(true);
+    }
+    return false;
+  } finally {
+    isFlushingOutbox = false;
+  }
+}
+
+window.addEventListener("online", () => {
+  flushOutboxIfNeeded(false);
+});
+
+window.addEventListener("offline", () => {
+  if (currentUser) updateSyncBadgeState(true);
+});
+
 async function persistEntries() {
   if (currentUser && firebaseReady && db) {
-    saveCloudCache(currentUser.uid, entries);
+    const uid = currentUser.uid;
+    saveCloudCache(uid, entries);
+    setPendingOutbox(uid, true);
     try {
       await setDoc(
-        doc(db, "users", currentUser.uid),
+        doc(db, "users", uid),
         {
           username: currentUsername || currentUser.email,
           entries,
@@ -731,9 +827,16 @@ async function persistEntries() {
         },
         { merge: true }
       );
+      if (currentUser && currentUser.uid === uid) {
+        setPendingOutbox(uid, false);
+        updateSyncBadgeState(false);
+      }
     } catch (err) {
       console.error("Firestore save failed:", err);
-      showToast("Cloud sync delayed—cached locally");
+      if (currentUser && currentUser.uid === uid) {
+        updateSyncBadgeState(true);
+        showToast("Offline—saved locally, will auto-sync");
+      }
     }
   } else {
     saveLocalEntries(entries);
@@ -2581,9 +2684,44 @@ function renderInRotation() {
   startRotationAutoScroll(activeItems.length);
 }
 
+function getSavedSortOrder() {
+  try {
+    const saved = localStorage.getItem(SORT_PREF_KEY);
+    return ["recent", "az", "progress"].includes(saved) ? saved : "recent";
+  } catch {
+    return "recent";
+  }
+}
+
+function sortLibraryEntries(list, sortMode) {
+  const copy = [...list];
+  if (sortMode === "az") {
+    copy.sort((a, b) =>
+      String(a.title || "").localeCompare(String(b.title || ""), undefined, {
+        sensitivity: "base"
+      })
+    );
+  } else if (sortMode === "progress") {
+    copy.sort((a, b) => {
+      const stA = normalizeStatusForCategory(a.status, a.category);
+      const stB = normalizeStatusForCategory(b.status, b.category);
+      const pA = getProgressPercent(a, stA);
+      const pB = getProgressPercent(b, stB);
+      const rankA = pA !== null ? pA : stA === "Watching" || stA === "Reading" ? 1 : -1;
+      const rankB = pB !== null ? pB : stB === "Watching" || stB === "Reading" ? 1 : -1;
+      if (rankB !== rankA) return rankB - rankA;
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+  } else {
+    copy.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+  return copy;
+}
+
 function renderLibraryGrid() {
   const statFilter = filterStatus.value;
   const query = searchFilterInput.value.trim().toLowerCase();
+  const sortMode = sortOrderSelect ? sortOrderSelect.value : "recent";
 
   const filtered = entries.filter((item) => {
     const normalizedStat = normalizeStatusForCategory(item.status, item.category);
@@ -2593,10 +2731,12 @@ function renderLibraryGrid() {
     return true;
   });
 
-  countSummary.textContent = `${filtered.length} of ${entries.length} titles`;
+  const sorted = sortLibraryEntries(filtered, sortMode);
+
+  countSummary.textContent = `${sorted.length} of ${entries.length} titles`;
   mediaList.innerHTML = "";
 
-  if (!filtered.length) {
+  if (!sorted.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
     empty.textContent = "No titles match your filter. Tap + Add below to start tracking!";
@@ -2604,7 +2744,7 @@ function renderLibraryGrid() {
     return;
   }
 
-  filtered.forEach((item) => {
+  sorted.forEach((item) => {
     const normalizedStat = normalizeStatusForCategory(item.status, item.category);
     const safePoster = upgradePosterUrl(item.poster);
     const pct = getProgressPercent(item, normalizedStat);
@@ -2749,6 +2889,16 @@ categoryFilterPills.addEventListener("click", (e) => {
   syncFilterStatusOptions();
   renderLibraryGrid();
 });
+
+if (sortOrderSelect) {
+  sortOrderSelect.value = getSavedSortOrder();
+  sortOrderSelect.addEventListener("change", () => {
+    try {
+      localStorage.setItem(SORT_PREF_KEY, sortOrderSelect.value);
+    } catch {}
+    renderLibraryGrid();
+  });
+}
 
 filterStatus.addEventListener("change", renderLibraryGrid);
 searchFilterInput.addEventListener("input", renderLibraryGrid);
@@ -3089,8 +3239,7 @@ if (firebaseReady && auth && db) {
   onAuthStateChanged(auth, async (user) => {
     currentUser = user;
     if (user) {
-      syncStatusBadge.textContent = "Cloud Synced";
-      syncStatusBadge.className = "sync-badge synced";
+      updateSyncBadgeState(hasPendingOutbox(user.uid));
       openAuthBtn.textContent = "Account";
 
       if (isSigningUp) {
@@ -3101,12 +3250,28 @@ if (firebaseReady && auth && db) {
         return;
       }
 
+      const hadPendingOffline = hasPendingOutbox(user.uid);
+      if (hadPendingOffline && navigator.onLine) {
+        await flushOutboxIfNeeded(true);
+      }
+
       const userRef = doc(db, "users", user.uid);
-      const snap = await getDoc(userRef);
-      const data = snap.exists() ? snap.data() : {};
+      let data = {};
+      let usedOfflineCache = false;
+      try {
+        const snap = await getDoc(userRef);
+        data = snap.exists() ? snap.data() : {};
+      } catch (err) {
+        console.warn("Firestore fetch offline—using local cloud cache:", err);
+        usedOfflineCache = true;
+      }
+
       currentUsername = data.username || user.email.split("@")[0];
 
-      const rawCloudList = Array.isArray(data.entries) ? data.entries : loadCloudCache(user.uid);
+      const rawCloudList =
+        !usedOfflineCache && !hasPendingOutbox(user.uid) && Array.isArray(data.entries)
+          ? data.entries
+          : loadCloudCache(user.uid);
       const { upgraded: cloudList, changed: cloudUpgraded } = upgradeLoadedEntries(rawCloudList);
       const guestList = loadLocalEntries();
 
@@ -3140,8 +3305,7 @@ if (firebaseReady && auth && db) {
     } else {
       currentUsername = "";
       closeEntrySheet();
-      syncStatusBadge.textContent = "Guest Mode";
-      syncStatusBadge.className = "sync-badge guest";
+      updateSyncBadgeState(false);
       openAuthBtn.textContent = "Sign In";
 
       signedInView.classList.add("hidden");

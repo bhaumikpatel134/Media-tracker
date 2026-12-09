@@ -446,8 +446,12 @@ body.modal-open {
 
 .library-controls {
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.library-controls input[type="search"] {
+  grid-column: 1 / -1;
 }
 
 /* ==========================================
@@ -1371,8 +1375,13 @@ input::placeholder {
   }
 
   .library-controls {
-    width: 440px;
+    width: 560px;
+    grid-template-columns: 1.4fr 1fr 1fr;
     flex-shrink: 0;
+  }
+
+  .library-controls input[type="search"] {
+    grid-column: auto;
   }
 
   /* Multi-column poster grid on desktop */
