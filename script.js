@@ -2070,11 +2070,22 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   hideSuggestions();
 }
 
+let entrySheetCloseTimer = null;
+
+function revealEntrySheet() {
+  clearTimeout(entrySheetCloseTimer);
+  revealEntrySheet();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      entrySheetBackdrop.classList.add("is-open");
+    });
+  });
+}
+
 function openAddSheet() {
   batchSavedBanner.classList.add("hidden");
   resetSheetForm(false);
-  entrySheetBackdrop.classList.remove("hidden");
-  syncModalScrollState();
+  revealEntrySheet();
 }
 
 async function openEditSheet(item) {
@@ -2156,9 +2167,14 @@ async function openEditSheet(item) {
 }
 
 function closeEntrySheet() {
-  entrySheetBackdrop.classList.add("hidden");
   hideSuggestions();
-  syncModalScrollState();
+  if (entrySheetBackdrop.classList.contains("hidden")) return;
+  entrySheetBackdrop.classList.remove("is-open");
+  clearTimeout(entrySheetCloseTimer);
+  entrySheetCloseTimer = setTimeout(() => {
+    entrySheetBackdrop.classList.add("hidden");
+    syncModalScrollState();
+  }, 240);
 }
 
 openAddSheetBtn.addEventListener("click", openAddSheet);
@@ -2805,20 +2821,40 @@ function getSavedSortOrder() {
 
 // Custom Dark Picker Controller (Multi-Select Status Filter, Single-Select Sort, Single-Select Entry Status)
 let activePickerMode = null; // "multi_status" | "sort_order" | "entry_status"
+let pickerCloseTimer = null;
+
+function revealDarkPicker() {
+  clearTimeout(pickerCloseTimer);
+  revealDarkPicker();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      pickerBackdrop.classList.add("is-open");
+    });
+  });
+}
 
 function closeDarkPicker() {
-  pickerBackdrop.classList.add("hidden");
   activePickerMode = null;
   if (filterStatusBtn) filterStatusBtn.setAttribute("aria-expanded", "false");
   if (sortOrderBtn) sortOrderBtn.setAttribute("aria-expanded", "false");
   if (statusSelectBtn) statusSelectBtn.setAttribute("aria-expanded", "false");
-  syncModalScrollState();
+  if (pickerBackdrop.classList.contains("hidden")) return;
+  pickerBackdrop.classList.remove("is-open");
+  clearTimeout(pickerCloseTimer);
+  pickerCloseTimer = setTimeout(() => {
+    pickerBackdrop.classList.add("hidden");
+    syncModalScrollState();
+  }, 240);
 }
 
 function renderMultiStatusOptions() {
   const available = getAvailableFilterStatuses(libraryCategoryFilter);
   const effective = getEffectiveSelectedStatuses();
   const allExplicit = selectedFilterStatuses.size > 0 && isAllStatusesSelected();
+
+  if (pickerSelectAllBtn) {
+    pickerSelectAllBtn.disabled = effective.size === 0;
+  }
 
   pickerOptionsList.innerHTML = "";
   available.forEach((st) => {
@@ -2868,8 +2904,7 @@ function openMultiStatusPicker() {
   pickerFooter.classList.remove("hidden");
   if (filterStatusBtn) filterStatusBtn.setAttribute("aria-expanded", "true");
   renderMultiStatusOptions();
-  pickerBackdrop.classList.remove("hidden");
-  syncModalScrollState();
+  revealDarkPicker();
 }
 
 function openSortPicker() {
@@ -2912,8 +2947,7 @@ function openSortPicker() {
     pickerOptionsList.appendChild(row);
   });
 
-  pickerBackdrop.classList.remove("hidden");
-  syncModalScrollState();
+  revealDarkPicker();
 }
 
 function openEntryStatusPicker() {
@@ -2958,8 +2992,7 @@ function openEntryStatusPicker() {
     pickerOptionsList.appendChild(row);
   });
 
-  pickerBackdrop.classList.remove("hidden");
-  syncModalScrollState();
+  revealDarkPicker();
 }
 
 if (filterStatusBtn) filterStatusBtn.addEventListener("click", openMultiStatusPicker);
@@ -2968,6 +3001,7 @@ if (statusSelectBtn) statusSelectBtn.addEventListener("click", openEntryStatusPi
 
 if (pickerSelectAllBtn) {
   pickerSelectAllBtn.addEventListener("click", () => {
+    if (!selectedFilterStatuses.size) return;
     selectedFilterStatuses = new Set();
     saveStatusFilter();
     updateFilterStatusTriggerLabel();
