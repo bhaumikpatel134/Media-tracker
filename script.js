@@ -2729,7 +2729,7 @@ const FILTER_COMIC_STATUSES = [
 ];
 
 let activeSortMode = "recent_desc";
-let selectedFilterStatuses = new Set(); // empty set = All Statuses active
+let selectedFilterStatuses = new Set(); // empty set = no explicit filter (shows all titles)
 
 function getAvailableFilterStatuses(cat = libraryCategoryFilter) {
   if (cat === "All") return [...FILTER_ALL_STATUSES];
@@ -2761,10 +2761,7 @@ function saveStatusFilter() {
 
 function getEffectiveSelectedStatuses() {
   const available = getAvailableFilterStatuses(libraryCategoryFilter);
-  if (!selectedFilterStatuses.size) return new Set(available);
-  const matching = available.filter((st) => selectedFilterStatuses.has(st));
-  if (!matching.length) return new Set(available);
-  return new Set(matching);
+  return new Set(available.filter((st) => selectedFilterStatuses.has(st)));
 }
 
 function isAllStatusesSelected() {
@@ -2776,7 +2773,7 @@ function isAllStatusesSelected() {
 
 function updateFilterStatusTriggerLabel() {
   if (!filterStatusLabel) return;
-  if (isAllStatusesSelected()) {
+  if (!selectedFilterStatuses.size || isAllStatusesSelected()) {
     filterStatusLabel.textContent = "All Statuses";
     return;
   }
@@ -2821,11 +2818,11 @@ function closeDarkPicker() {
 function renderMultiStatusOptions() {
   const available = getAvailableFilterStatuses(libraryCategoryFilter);
   const effective = getEffectiveSelectedStatuses();
-  const isAll = isAllStatusesSelected();
+  const allExplicit = selectedFilterStatuses.size > 0 && isAllStatusesSelected();
 
   pickerOptionsList.innerHTML = "";
   available.forEach((st) => {
-    const isChecked = !isAll && effective.has(st);
+    const isChecked = allExplicit || effective.has(st);
     const row = document.createElement("button");
     row.type = "button";
     row.className = `picker-option-row ${isChecked ? "selected" : ""}`;
@@ -2847,22 +2844,14 @@ function renderMultiStatusOptions() {
     row.appendChild(left);
 
     row.addEventListener("click", () => {
-      const currentEffective = isAllStatusesSelected()
-        ? new Set(available)
-        : new Set(getEffectiveSelectedStatuses());
-
-      if (currentEffective.has(st)) {
-        currentEffective.delete(st);
+      const nextSet = new Set(selectedFilterStatuses);
+      if (nextSet.has(st)) {
+        nextSet.delete(st);
       } else {
-        currentEffective.add(st);
+        nextSet.add(st);
       }
 
-      if (!currentEffective.size || currentEffective.size === available.length) {
-        selectedFilterStatuses = new Set();
-      } else {
-        selectedFilterStatuses = currentEffective;
-      }
-
+      selectedFilterStatuses = nextSet;
       saveStatusFilter();
       updateFilterStatusTriggerLabel();
       renderLibraryGrid();
@@ -3039,12 +3028,12 @@ function resetStatusFilterToAll() {
 function renderLibraryGrid() {
   const query = searchFilterInput.value.trim().toLowerCase();
   const sortMode = activeSortMode || "recent_desc";
-  const allActive = isAllStatusesSelected();
+  const hasExplicitFilter = selectedFilterStatuses.size > 0;
   const effectiveStatuses = getEffectiveSelectedStatuses();
 
   const filtered = entries.filter((item) => {
     if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
-    if (!allActive && !effectiveStatuses.has(item.status)) return false;
+    if (hasExplicitFilter && !effectiveStatuses.has(item.status)) return false;
     if (query && !item.title.toLowerCase().includes(query)) return false;
     return true;
   });
@@ -3061,7 +3050,7 @@ function renderLibraryGrid() {
     msg.textContent = "No titles match your filter. Tap + Add below to start tracking!";
     empty.appendChild(msg);
 
-    if (!allActive) {
+    if (hasExplicitFilter) {
       const resetBtn = document.createElement("button");
       resetBtn.type = "button";
       resetBtn.className = "btn btn-secondary btn-sm empty-reset-btn";
