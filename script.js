@@ -2074,7 +2074,8 @@ let entrySheetCloseTimer = null;
 
 function revealEntrySheet() {
   clearTimeout(entrySheetCloseTimer);
-  revealEntrySheet();
+  entrySheetBackdrop.classList.remove("hidden");
+  syncModalScrollState();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       entrySheetBackdrop.classList.add("is-open");
@@ -2825,7 +2826,8 @@ let pickerCloseTimer = null;
 
 function revealDarkPicker() {
   clearTimeout(pickerCloseTimer);
-  revealDarkPicker();
+  pickerBackdrop.classList.remove("hidden");
+  syncModalScrollState();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       pickerBackdrop.classList.add("is-open");
