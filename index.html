@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=2.0.7" />
+  <link rel="stylesheet" href="style.css?v=2.0.8" />
 </head>
 <body>
   <div class="app-shell">
@@ -84,24 +84,30 @@
           placeholder="Search your library..."
           aria-label="Search saved titles"
         />
-        <select id="filterStatus" aria-label="Filter by status">
-          <option value="All">All Statuses</option>
-          <option value="Watching">Watching</option>
-          <option value="Reading">Reading</option>
-          <option value="Plan to Watch">Plan to Watch</option>
-          <option value="Plan to Read">Plan to Read</option>
-          <option value="Completed">Completed</option>
-          <option value="On Hold">On Hold</option>
-          <option value="Dropped">Dropped</option>
-        </select>
-          <select id="sortOrder" aria-label="Sort library">
-          <option value="recent_desc">Sort: Newest First</option>
-          <option value="recent_asc">Sort: Oldest First</option>
-          <option value="az_asc">Sort: Title (A–Z)</option>
-          <option value="az_desc">Sort: Title (Z–A)</option>
-          <option value="progress_desc">Sort: Almost Done</option>
-          <option value="progress_asc">Sort: Just Started</option>
-        </select>
+
+        <button
+          type="button"
+          id="filterStatusBtn"
+          class="custom-select-trigger"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-label="Filter by status"
+        >
+          <span id="filterStatusLabel" class="custom-select-label">All Statuses</span>
+          <span class="custom-select-chevron" aria-hidden="true">▾</span>
+        </button>
+
+        <button
+          type="button"
+          id="sortOrderBtn"
+          class="custom-select-trigger"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-label="Sort library"
+        >
+          <span id="sortOrderLabel" class="custom-select-label">Newest First</span>
+          <span class="custom-select-chevron" aria-hidden="true">▾</span>
+        </button>
       </div>
     </section>
 
@@ -152,6 +158,7 @@
         <input type="hidden" id="selectedTotalEpisodes" value="" />
         <input type="hidden" id="selectedApiTotalEpisodes" value="" />
         <input type="hidden" id="selectedMaxSeasons" value="" />
+        <input type="hidden" id="statusSelectValue" value="Watching" />
 
         <div class="form-group autocomplete-wrapper">
           <label for="titleInput">Title</label>
@@ -168,8 +175,17 @@
         </div>
 
         <div class="form-group">
-          <label for="statusSelect">Status</label>
-          <select id="statusSelect"></select>
+          <label for="statusSelectBtn">Status</label>
+          <button
+            type="button"
+            id="statusSelectBtn"
+            class="custom-select-trigger custom-select-block"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+          >
+            <span id="statusSelectLabel" class="custom-select-label">Watching</span>
+            <span class="custom-select-chevron" aria-hidden="true">▾</span>
+          </button>
         </div>
 
         <!-- MAL-Style Season & Episode/Chapter Steppers -->
@@ -229,6 +245,22 @@
           <button type="button" id="sheetDeleteBtn" class="btn btn-danger btn-full">Delete from Library</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Custom Dark Picker Sheet / Modal (Multi-Status, Sort, Entry Status) -->
+  <div id="pickerBackdrop" class="picker-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+    <div class="picker-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="picker-header">
+        <h2 id="pickerTitle">Select</h2>
+        <button type="button" id="pickerCloseBtn" class="icon-close" aria-label="Close picker">&times;</button>
+      </div>
+      <div id="pickerOptionsList" class="picker-options-list"></div>
+      <div id="pickerFooter" class="picker-footer hidden">
+        <button type="button" id="pickerSelectAllBtn" class="btn btn-secondary btn-sm">All Statuses</button>
+        <button type="button" id="pickerDoneBtn" class="btn btn-primary btn-sm">Done</button>
+      </div>
     </div>
   </div>
 
@@ -325,6 +357,6 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=2.0.7"></script>
+  <script type="module" src="script.js?v=2.0.8"></script>
 </body>
 </html>

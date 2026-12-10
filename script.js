@@ -48,6 +48,7 @@ const LOCAL_STORAGE_KEY = "personal_media_tracker_v1";
 const CLOUD_CACHE_PREFIX = "personal_media_tracker_cloud_";
 const OUTBOX_PREFIX = "personal_media_tracker_outbox_";
 const SORT_PREF_KEY = "personal_media_tracker_sort_v1";
+const STATUS_FILTER_KEY = "personal_media_tracker_status_filter_v1";
 const INTERNAL_EMAIL_DOMAIN = "mediatracker.local";
 
 const VIDEO_STATUSES = ["Watching", "Plan to Watch", "Completed", "On Hold", "Dropped"];
@@ -99,8 +100,21 @@ const rotationTrack = document.getElementById("rotationTrack");
 const rotationDots = document.getElementById("rotationDots");
 
 const categoryFilterPills = document.getElementById("categoryFilterPills");
-const filterStatus = document.getElementById("filterStatus");
-const sortOrderSelect = document.getElementById("sortOrder");
+const filterStatusBtn = document.getElementById("filterStatusBtn");
+const filterStatusLabel = document.getElementById("filterStatusLabel");
+const sortOrderBtn = document.getElementById("sortOrderBtn");
+const sortOrderLabel = document.getElementById("sortOrderLabel");
+const statusSelectBtn = document.getElementById("statusSelectBtn");
+const statusSelectLabel = document.getElementById("statusSelectLabel");
+const statusSelectValueInput = document.getElementById("statusSelectValue");
+
+const pickerBackdrop = document.getElementById("pickerBackdrop");
+const pickerTitle = document.getElementById("pickerTitle");
+const pickerOptionsList = document.getElementById("pickerOptionsList");
+const pickerFooter = document.getElementById("pickerFooter");
+const pickerSelectAllBtn = document.getElementById("pickerSelectAllBtn");
+const pickerDoneBtn = document.getElementById("pickerDoneBtn");
+const pickerCloseBtn = document.getElementById("pickerCloseBtn");
 const searchFilterInput = document.getElementById("searchFilterInput");
 const countSummary = document.getElementById("countSummary");
 const mediaList = document.getElementById("mediaList");
@@ -193,7 +207,8 @@ function syncModalScrollState() {
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
-    !entrySheetBackdrop.classList.contains("hidden");
+    !entrySheetBackdrop.classList.contains("hidden") ||
+    !pickerBackdrop.classList.contains("hidden");
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -354,14 +369,8 @@ function normalizeStatusForCategory(status, category) {
 function populateFormStatuses(category, selectedVal = "") {
   const list = category === "Comic" ? READING_STATUSES : VIDEO_STATUSES;
   const normalizedSelected = normalizeStatusForCategory(selectedVal || list[0], category);
-  statusSelect.innerHTML = "";
-  list.forEach((st) => {
-    const opt = document.createElement("option");
-    opt.value = st;
-    opt.textContent = st;
-    if (st === normalizedSelected) opt.selected = true;
-    statusSelect.appendChild(opt);
-  });
+  if (statusSelectValueInput) statusSelectValueInput.value = normalizedSelected;
+  if (statusSelectLabel) statusSelectLabel.textContent = normalizedSelected;
 }
 
 function parsePositiveIntOrNull(val) {
@@ -429,7 +438,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     btn.classList.toggle("active", btn.dataset.category === category);
   });
 
-  const currentStatus = preserveStatus ? statusSelect.value : "";
+  const currentStatus = preserveStatus ? (statusSelectValueInput ? statusSelectValueInput.value : "") : "";
   populateFormStatuses(category, currentStatus);
 
   if (category === "Anime") {
@@ -518,7 +527,8 @@ stepEpisodePlusBtn.addEventListener("click", () => {
   const nextEp = maxEp ? Math.min(maxEp, curEp + 1) : curEp + 1;
   episodeInput.value = String(nextEp);
   if (maxEp && nextEp === maxEp && activeCategory !== "Movie") {
-    statusSelect.value = "Completed";
+    if (statusSelectValueInput) statusSelectValueInput.value = "Completed";
+    if (statusSelectLabel) statusSelectLabel.textContent = "Completed";
   }
   syncStepperCapsUI();
 });
@@ -2027,7 +2037,7 @@ document.addEventListener("mousedown", (e) => {
 // 9. BOTTOM SHEET: ADD, EDIT, BATCH SAVE, DELETE
 // ==========================================
 function resetSheetForm(keepCategoryAndStatus = false) {
-  const prevStatus = statusSelect.value;
+  const prevStatus = statusSelectValueInput ? statusSelectValueInput.value : "";
   editEntryId.value = "";
   selectedPoster.value = "";
   selectedExternalId.value = "";
@@ -2172,7 +2182,7 @@ async function handleSaveEntry(addAnother = false) {
 
   const isEditing = Boolean(editEntryId.value);
   const existingItem = isEditing ? entries.find((x) => x.id === editEntryId.value) : null;
-  const normalizedStatus = normalizeStatusForCategory(statusSelect.value, activeCategory);
+  const normalizedStatus = normalizeStatusForCategory(statusSelectValueInput ? statusSelectValueInput.value : "", activeCategory);
 
   const resolvedTotalEp =
     activeCategory === "Movie"
@@ -2684,14 +2694,105 @@ function renderInRotation() {
   startRotationAutoScroll(activeItems.length);
 }
 
-const VALID_SORT_MODES = [
-  "recent_desc",
-  "recent_asc",
-  "az_asc",
-  "az_desc",
-  "progress_desc",
-  "progress_asc"
+const SORT_OPTIONS = [
+  { value: "recent_desc", label: "Newest First" },
+  { value: "recent_asc", label: "Oldest First" },
+  { value: "az_asc", label: "Title (A–Z)" },
+  { value: "az_desc", label: "Title (Z–A)" },
+  { value: "progress_desc", label: "Almost Done" },
+  { value: "progress_asc", label: "Just Started" }
 ];
+const VALID_SORT_MODES = SORT_OPTIONS.map((o) => o.value);
+
+const FILTER_ALL_STATUSES = [
+  "Watching",
+  "Reading",
+  "Plan to Watch",
+  "Plan to Read",
+  "Completed",
+  "On Hold",
+  "Dropped"
+];
+const FILTER_VIDEO_STATUSES = [
+  "Watching",
+  "Plan to Watch",
+  "Completed",
+  "On Hold",
+  "Dropped"
+];
+const FILTER_COMIC_STATUSES = [
+  "Reading",
+  "Plan to Read",
+  "Completed",
+  "On Hold",
+  "Dropped"
+];
+
+let activeSortMode = "recent_desc";
+let selectedFilterStatuses = new Set(); // empty set = All Statuses active
+
+function getAvailableFilterStatuses(cat = libraryCategoryFilter) {
+  if (cat === "All") return [...FILTER_ALL_STATUSES];
+  if (cat === "Comic") return [...FILTER_COMIC_STATUSES];
+  return [...FILTER_VIDEO_STATUSES];
+}
+
+function loadSavedStatusFilter() {
+  try {
+    const raw = localStorage.getItem(STATUS_FILTER_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr) || !arr.length) return new Set();
+    return new Set(arr.filter((s) => FILTER_ALL_STATUSES.includes(s)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveStatusFilter() {
+  try {
+    if (!selectedFilterStatuses.size) {
+      localStorage.removeItem(STATUS_FILTER_KEY);
+    } else {
+      localStorage.setItem(STATUS_FILTER_KEY, JSON.stringify([...selectedFilterStatuses]));
+    }
+  } catch {}
+}
+
+function getEffectiveSelectedStatuses() {
+  const available = getAvailableFilterStatuses(libraryCategoryFilter);
+  if (!selectedFilterStatuses.size) return new Set(available);
+  const matching = available.filter((st) => selectedFilterStatuses.has(st));
+  if (!matching.length) return new Set(available);
+  return new Set(matching);
+}
+
+function isAllStatusesSelected() {
+  const available = getAvailableFilterStatuses(libraryCategoryFilter);
+  if (!selectedFilterStatuses.size) return true;
+  const effective = getEffectiveSelectedStatuses();
+  return available.every((st) => effective.has(st));
+}
+
+function updateFilterStatusTriggerLabel() {
+  if (!filterStatusLabel) return;
+  if (isAllStatusesSelected()) {
+    filterStatusLabel.textContent = "All Statuses";
+    return;
+  }
+  const activeList = [...getEffectiveSelectedStatuses()];
+  if (activeList.length === 1) {
+    filterStatusLabel.textContent = activeList[0];
+  } else {
+    filterStatusLabel.textContent = `${activeList.length} Statuses`;
+  }
+}
+
+function updateSortTriggerLabel() {
+  if (!sortOrderLabel) return;
+  const found = SORT_OPTIONS.find((o) => o.value === activeSortMode) || SORT_OPTIONS[0];
+  sortOrderLabel.textContent = found.label;
+}
 
 function getSavedSortOrder() {
   try {
@@ -2703,6 +2804,195 @@ function getSavedSortOrder() {
   } catch {
     return "recent_desc";
   }
+}
+
+// Custom Dark Picker Controller (Multi-Select Status Filter, Single-Select Sort, Single-Select Entry Status)
+let activePickerMode = null; // "multi_status" | "sort_order" | "entry_status"
+
+function closeDarkPicker() {
+  pickerBackdrop.classList.add("hidden");
+  activePickerMode = null;
+  if (filterStatusBtn) filterStatusBtn.setAttribute("aria-expanded", "false");
+  if (sortOrderBtn) sortOrderBtn.setAttribute("aria-expanded", "false");
+  if (statusSelectBtn) statusSelectBtn.setAttribute("aria-expanded", "false");
+  syncModalScrollState();
+}
+
+function renderMultiStatusOptions() {
+  const available = getAvailableFilterStatuses(libraryCategoryFilter);
+  const effective = getEffectiveSelectedStatuses();
+  const isAll = isAllStatusesSelected();
+
+  pickerOptionsList.innerHTML = "";
+  available.forEach((st) => {
+    const isChecked = !isAll && effective.has(st);
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = `picker-option-row ${isChecked ? "selected" : ""}`;
+    row.setAttribute("role", "checkbox");
+    row.setAttribute("aria-checked", String(isChecked));
+
+    const left = document.createElement("span");
+    left.className = "picker-option-left";
+
+    const box = document.createElement("span");
+    box.className = "picker-checkbox";
+    box.textContent = isChecked ? "✓" : "";
+
+    const txt = document.createElement("span");
+    txt.textContent = st;
+
+    left.appendChild(box);
+    left.appendChild(txt);
+    row.appendChild(left);
+
+    row.addEventListener("click", () => {
+      const currentEffective = isAllStatusesSelected()
+        ? new Set(available)
+        : new Set(getEffectiveSelectedStatuses());
+
+      if (currentEffective.has(st)) {
+        currentEffective.delete(st);
+      } else {
+        currentEffective.add(st);
+      }
+
+      if (!currentEffective.size || currentEffective.size === available.length) {
+        selectedFilterStatuses = new Set();
+      } else {
+        selectedFilterStatuses = currentEffective;
+      }
+
+      saveStatusFilter();
+      updateFilterStatusTriggerLabel();
+      renderLibraryGrid();
+      renderMultiStatusOptions();
+    });
+
+    pickerOptionsList.appendChild(row);
+  });
+}
+
+function openMultiStatusPicker() {
+  activePickerMode = "multi_status";
+  pickerTitle.textContent = "Filter Statuses";
+  pickerFooter.classList.remove("hidden");
+  if (filterStatusBtn) filterStatusBtn.setAttribute("aria-expanded", "true");
+  renderMultiStatusOptions();
+  pickerBackdrop.classList.remove("hidden");
+  syncModalScrollState();
+}
+
+function openSortPicker() {
+  activePickerMode = "sort_order";
+  pickerTitle.textContent = "Sort Library";
+  pickerFooter.classList.add("hidden");
+  if (sortOrderBtn) sortOrderBtn.setAttribute("aria-expanded", "true");
+
+  pickerOptionsList.innerHTML = "";
+  SORT_OPTIONS.forEach((opt) => {
+    const isSelected = opt.value === activeSortMode;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = `picker-option-row ${isSelected ? "selected" : ""}`;
+    row.setAttribute("role", "radio");
+    row.setAttribute("aria-checked", String(isSelected));
+
+    const left = document.createElement("span");
+    left.className = "picker-option-left";
+    left.textContent = opt.label;
+
+    row.appendChild(left);
+    if (isSelected) {
+      const chk = document.createElement("span");
+      chk.className = "picker-check-icon";
+      chk.textContent = "✓";
+      row.appendChild(chk);
+    }
+
+    row.addEventListener("click", () => {
+      activeSortMode = opt.value;
+      try {
+        localStorage.setItem(SORT_PREF_KEY, activeSortMode);
+      } catch {}
+      updateSortTriggerLabel();
+      renderLibraryGrid();
+      closeDarkPicker();
+    });
+
+    pickerOptionsList.appendChild(row);
+  });
+
+  pickerBackdrop.classList.remove("hidden");
+  syncModalScrollState();
+}
+
+function openEntryStatusPicker() {
+  activePickerMode = "entry_status";
+  pickerTitle.textContent = "Select Status";
+  pickerFooter.classList.add("hidden");
+  if (statusSelectBtn) statusSelectBtn.setAttribute("aria-expanded", "true");
+
+  const list = activeCategory === "Comic" ? READING_STATUSES : VIDEO_STATUSES;
+  const currentVal = normalizeStatusForCategory(
+    statusSelectValueInput ? statusSelectValueInput.value : list[0],
+    activeCategory
+  );
+
+  pickerOptionsList.innerHTML = "";
+  list.forEach((st) => {
+    const isSelected = st === currentVal;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = `picker-option-row ${isSelected ? "selected" : ""}`;
+    row.setAttribute("role", "radio");
+    row.setAttribute("aria-checked", String(isSelected));
+
+    const left = document.createElement("span");
+    left.className = "picker-option-left";
+    left.textContent = st;
+
+    row.appendChild(left);
+    if (isSelected) {
+      const chk = document.createElement("span");
+      chk.className = "picker-check-icon";
+      chk.textContent = "✓";
+      row.appendChild(chk);
+    }
+
+    row.addEventListener("click", () => {
+      if (statusSelectValueInput) statusSelectValueInput.value = st;
+      if (statusSelectLabel) statusSelectLabel.textContent = st;
+      closeDarkPicker();
+    });
+
+    pickerOptionsList.appendChild(row);
+  });
+
+  pickerBackdrop.classList.remove("hidden");
+  syncModalScrollState();
+}
+
+if (filterStatusBtn) filterStatusBtn.addEventListener("click", openMultiStatusPicker);
+if (sortOrderBtn) sortOrderBtn.addEventListener("click", openSortPicker);
+if (statusSelectBtn) statusSelectBtn.addEventListener("click", openEntryStatusPicker);
+
+if (pickerSelectAllBtn) {
+  pickerSelectAllBtn.addEventListener("click", () => {
+    selectedFilterStatuses = new Set();
+    saveStatusFilter();
+    updateFilterStatusTriggerLabel();
+    renderLibraryGrid();
+    renderMultiStatusOptions();
+  });
+}
+
+if (pickerDoneBtn) pickerDoneBtn.addEventListener("click", closeDarkPicker);
+if (pickerCloseBtn) pickerCloseBtn.addEventListener("click", closeDarkPicker);
+if (pickerBackdrop) {
+  pickerBackdrop.addEventListener("click", (e) => {
+    if (e.target === pickerBackdrop) closeDarkPicker();
+  });
 }
 
 function sortLibraryEntries(list, sortMode) {
@@ -2739,15 +3029,22 @@ function sortLibraryEntries(list, sortMode) {
   return copy;
 }
 
+function resetStatusFilterToAll() {
+  selectedFilterStatuses = new Set();
+  saveStatusFilter();
+  updateFilterStatusTriggerLabel();
+  renderLibraryGrid();
+}
+
 function renderLibraryGrid() {
-  const statFilter = filterStatus.value;
   const query = searchFilterInput.value.trim().toLowerCase();
-  const sortMode = sortOrderSelect ? sortOrderSelect.value : "recent_desc";
+  const sortMode = activeSortMode || "recent_desc";
+  const allActive = isAllStatusesSelected();
+  const effectiveStatuses = getEffectiveSelectedStatuses();
 
   const filtered = entries.filter((item) => {
-    const normalizedStat = normalizeStatusForCategory(item.status, item.category);
     if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
-    if (statFilter !== "All" && normalizedStat !== statFilter) return false;
+    if (!allActive && !effectiveStatuses.has(item.status)) return false;
     if (query && !item.title.toLowerCase().includes(query)) return false;
     return true;
   });
@@ -2760,7 +3057,19 @@ function renderLibraryGrid() {
   if (!sorted.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
-    empty.textContent = "No titles match your filter. Tap + Add below to start tracking!";
+    const msg = document.createElement("div");
+    msg.textContent = "No titles match your filter. Tap + Add below to start tracking!";
+    empty.appendChild(msg);
+
+    if (!allActive) {
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "btn btn-secondary btn-sm empty-reset-btn";
+      resetBtn.textContent = "Reset Status Filter";
+      resetBtn.onclick = resetStatusFilterToAll;
+      empty.appendChild(resetBtn);
+    }
+
     mediaList.appendChild(empty);
     return;
   }
@@ -2850,54 +3159,8 @@ function renderAll() {
   renderLibraryGrid();
 }
 
-const FILTER_ALL_STATUSES = [
-  "All",
-  "Watching",
-  "Reading",
-  "Plan to Watch",
-  "Plan to Read",
-  "Completed",
-  "On Hold",
-  "Dropped"
-];
-const FILTER_VIDEO_STATUSES = [
-  "All",
-  "Watching",
-  "Plan to Watch",
-  "Completed",
-  "On Hold",
-  "Dropped"
-];
-const FILTER_COMIC_STATUSES = [
-  "All",
-  "Reading",
-  "Plan to Read",
-  "Completed",
-  "On Hold",
-  "Dropped"
-];
-
 function syncFilterStatusOptions() {
-  const cat = libraryCategoryFilter;
-  const current = filterStatus.value;
-  const list =
-    cat === "All"
-      ? FILTER_ALL_STATUSES
-      : cat === "Comic"
-      ? FILTER_COMIC_STATUSES
-      : FILTER_VIDEO_STATUSES;
-
-  const mapped =
-    cat === "All" || current === "All" ? current : normalizeStatusForCategory(current, cat);
-
-  filterStatus.innerHTML = "";
-  list.forEach((st) => {
-    const opt = document.createElement("option");
-    opt.value = st;
-    opt.textContent = st === "All" ? "All Statuses" : st;
-    if (st === mapped) opt.selected = true;
-    filterStatus.appendChild(opt);
-  });
+  updateFilterStatusTriggerLabel();
 }
 
 categoryFilterPills.addEventListener("click", (e) => {
@@ -2911,17 +3174,6 @@ categoryFilterPills.addEventListener("click", (e) => {
   renderLibraryGrid();
 });
 
-if (sortOrderSelect) {
-  sortOrderSelect.value = getSavedSortOrder();
-  sortOrderSelect.addEventListener("change", () => {
-    try {
-      localStorage.setItem(SORT_PREF_KEY, sortOrderSelect.value);
-    } catch {}
-    renderLibraryGrid();
-  });
-}
-
-filterStatus.addEventListener("change", renderLibraryGrid);
 searchFilterInput.addEventListener("input", renderLibraryGrid);
 
 // ==========================================
@@ -3343,6 +3595,9 @@ if (firebaseReady && auth && db) {
 // ==========================================
 // 13. INITIALIZE UI & SERVICE WORKER
 // ==========================================
+activeSortMode = getSavedSortOrder();
+selectedFilterStatuses = loadSavedStatusFilter();
+updateSortTriggerLabel();
 applyCategoryLayout("Anime", false);
 syncFilterStatusOptions();
 setAuthMode(false);
