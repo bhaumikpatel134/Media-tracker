@@ -2128,8 +2128,7 @@ async function openEditSheet(item) {
   syncStepperCapsUI();
   hideSuggestions();
 
-  entrySheetBackdrop.classList.remove("hidden");
-  syncModalScrollState();
+  revealEntrySheet();
 
   // Auto-hydrate missing totalEpisodes / HD poster in background if old 1.0.3 entry lacks them
   if (!item.totalEpisodes && item.category !== "Movie") {
@@ -2790,11 +2789,11 @@ function isAllStatusesSelected() {
 
 function updateFilterStatusTriggerLabel() {
   if (!filterStatusLabel) return;
-  if (!selectedFilterStatuses.size || isAllStatusesSelected()) {
+  const activeList = [...getEffectiveSelectedStatuses()];
+  if (!selectedFilterStatuses.size || !activeList.length || isAllStatusesSelected()) {
     filterStatusLabel.textContent = "All Statuses";
     return;
   }
-  const activeList = [...getEffectiveSelectedStatuses()];
   if (activeList.length === 1) {
     filterStatusLabel.textContent = activeList[0];
   } else {
@@ -3064,8 +3063,8 @@ function resetStatusFilterToAll() {
 function renderLibraryGrid() {
   const query = searchFilterInput.value.trim().toLowerCase();
   const sortMode = activeSortMode || "recent_desc";
-  const hasExplicitFilter = selectedFilterStatuses.size > 0;
   const effectiveStatuses = getEffectiveSelectedStatuses();
+  const hasExplicitFilter = effectiveStatuses.size > 0;
 
   const filtered = entries.filter((item) => {
     if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
