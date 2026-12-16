@@ -2077,7 +2077,10 @@ function stripHtmlTags(raw) {
   if (!raw) return "";
   const div = document.createElement("div");
   div.innerHTML = String(raw);
-  return (div.textContent || div.innerText || "").replace(/\s+/g, " ").trim();
+  return (div.textContent || div.innerText || "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*(?:\(Source:[^)]+\)|\[Written by[^\]]+\])\s*$/i, "")
+    .trim();
 }
 
 function getInitials(name) {
@@ -2177,7 +2180,7 @@ async function fetchAniListRichDetails(item, signal) {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ query: gql, variables })
-  }, 4200);
+  }, 5500);
 
   const m = json?.data?.Media;
   if (!m) return null;
@@ -2264,10 +2267,10 @@ async function fetchJikanRichFallback(item, signal) {
 
   let mediaData = null;
   if (malId) {
-    const res = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/full`, signal, {}, 3800);
+    const res = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/full`, signal, {}, 5000);
     mediaData = res?.data || null;
   } else {
-    const res = await fetchJSON(`https://api.jikan.moe/v4/${kind}?q=${encodeURIComponent(item.title)}&limit=1&sfw=true`, signal, {}, 3800);
+    const res = await fetchJSON(`https://api.jikan.moe/v4/${kind}?q=${encodeURIComponent(item.title)}&limit=1&sfw=true`, signal, {}, 5000);
     mediaData = res?.data?.[0] || null;
     if (mediaData?.mal_id) malId = String(mediaData.mal_id);
   }
@@ -2318,12 +2321,12 @@ async function fetchTVMazeRichDetails(item, signal) {
 
   if (ext.startsWith("tvmaze_")) {
     const id = ext.replace("tvmaze_", "");
-    show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(id)}?embed=cast`, signal, {}, 3800);
+    show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(id)}?embed=cast`, signal, {}, 5000);
   } else if (ext.startsWith("imdb_")) {
     const imdbId = ext.replace("imdb_", "");
     const looked = await lookupTVMazeByIMDb(imdbId, signal);
     if (looked?.id) {
-      show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(looked.id)}?embed=cast`, signal, {}, 3800);
+      show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(looked.id)}?embed=cast`, signal, {}, 5000);
     }
   }
 
@@ -2331,7 +2334,7 @@ async function fetchTVMazeRichDetails(item, signal) {
     const raw = await fetchTVMazeRaw(item.title, signal);
     const first = raw[0];
     if (first?.id) {
-      show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(first.id)}?embed=cast`, signal, {}, 3800);
+      show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(first.id)}?embed=cast`, signal, {}, 5000);
     }
   }
 
@@ -2354,12 +2357,44 @@ async function fetchTVMazeRichDetails(item, signal) {
     if (cast.length >= 10) break;
   }
 
+  if (!cast.length) {
+    try {
+      for (const name of imdbNameCandidates(item.title)) {
+        const imdbData = await jsonp(
+          () => `https://sg.media-imdb.com/suggests/${name[0]}/${encodeURIComponent(name)}.json`,
+          signal,
+          2800,
+          `imdb$${name}`
+        );
+        const hit = (imdbData?.d || []).find(
+          (r) =>
+            (show.externals?.imdb && r.id === show.externals.imdb) ||
+            normalizeTitle(r.l) === normalizeTitle(item.title)
+        );
+        if (hit?.s) {
+          hit.s.split(",").map((s) => s.trim()).filter(Boolean).forEach((actorName) => {
+            cast.push({
+              name: actorName,
+              subtitle: "Cast",
+              avatar: "",
+              bio: `${actorName} — Featured Cast`
+            });
+          });
+          break;
+        }
+      }
+    } catch {}
+  }
+
+  const rawStatus = String(show.status || "").trim();
   const airStatus =
-    show.status === "Running"
+    rawStatus === "Running"
       ? "Airing / Running"
-      : show.status === "Ended"
+      : rawStatus === "Ended"
       ? "Finished"
-      : show.status || "";
+      : /^to be determined$/i.test(rawStatus)
+      ? ""
+      : rawStatus;
 
   return {
     airStatus,
@@ -2445,30 +2480,112 @@ async function fetchMovieRichDetails(item, signal) {
   };
 }
 
-async function fetchKitsuAnimeRichFallback(item, signal) {
+function formatKitsuStatus(rawStatus) {
+  const s = String(rawStatus || "").toLowerCase().trim();
+  const map = {
+    current: "Airing / Releasing",
+    finished: "Finished",
+    upcoming: "Upcoming",
+    unreleased: "Upcoming",
+    tba: ""
+  };
+  if (s in map) return map[s];
+  return s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : "";
+}
+
+async function fetchKitsuRichFallback(item, signal) {
+  const isComic = item.category === "Comic";
+  const endpoint = isComic ? "manga" : "anime";
   const res = await fetchJSON(
-    `https://kitsu.io/api/edge/anime?filter%5Btext%5D=${encodeURIComponent(item.title)}&page%5Blimit%5D=1`,
+    `https://kitsu.io/api/edge/${endpoint}?filter%5Btext%5D=${encodeURIComponent(item.title)}&page%5Blimit%5D=1&include=characters.character`,
     signal,
     { headers: { Accept: "application/vnd.api+json" } },
-    3800
+    4800
   );
   const row = res?.data?.[0];
   const attr = row?.attributes;
   if (!attr) return null;
+
+  const included = Array.isArray(res?.included) ? res.included : [];
+  const charMap = new Map();
+  included.forEach((inc) => {
+    if (inc.type === "characters" && inc.id) {
+      charMap.set(String(inc.id), inc.attributes || {});
+    }
+  });
+
+  const cast = [];
+  for (const [, cAttr] of charMap.entries()) {
+    const cName = cAttr.name || cAttr.canonicalName || "";
+    if (!cName) continue;
+    cast.push({
+      name: cName,
+      subtitle: "Character",
+      avatar: upgradePosterUrl(cAttr.image?.original || cAttr.image?.medium || ""),
+      bio: `${cName} — Character`
+    });
+    if (cast.length >= 10) break;
+  }
+
   const ratingNum = Number(attr.averageRating);
   return {
-    airStatus: attr.status ? String(attr.status).replace(/_/g, " ") : "",
+    airStatus: formatKitsuStatus(attr.status),
     score: ratingNum > 0 ? `${(ratingNum / 10).toFixed(1)} ★` : "",
     subline: [
-      attr.subtype ? String(attr.subtype).toUpperCase() : "ANIME",
+      attr.subtype ? String(attr.subtype).toUpperCase() : isComic ? "COMIC" : "ANIME",
       attr.startDate ? attr.startDate.slice(0, 4) : ""
     ].filter(Boolean).join(" • "),
     genres: [],
     synopsis: stripHtmlTags(attr.synopsis),
-    trailerUrl: attr.youtubeVideoId
-      ? `https://www.youtube.com/watch?v=${encodeURIComponent(attr.youtubeVideoId)}`
-      : buildTrailerUrl(null, item.title, "Anime"),
-    castHeading: "Characters & Voice Cast",
+    trailerUrl: !isComic
+      ? attr.youtubeVideoId
+        ? `https://www.youtube.com/watch?v=${encodeURIComponent(attr.youtubeVideoId)}`
+        : buildTrailerUrl(null, item.title, "Anime")
+      : "",
+    castHeading: isComic ? "Characters" : "Characters & Voice Cast",
+    cast,
+    relations: []
+  };
+}
+
+async function fetchMangaDexComicFallback(item, signal) {
+  const res = await fetchJSON(
+    `https://api.mangadex.org/manga?title=${encodeURIComponent(item.title)}&limit=1&contentRating[]=safe&contentRating[]=suggestive`,
+    signal,
+    {},
+    4800
+  );
+  const m = res?.data?.[0];
+  const attr = m?.attributes;
+  if (!attr) return null;
+
+  const descObj = attr.description || {};
+  const rawDesc = descObj.en || Object.values(descObj)[0] || "";
+  const originMap = { ko: "Manhwa", ja: "Manga", zh: "Manhua", "zh-hk": "Manhua" };
+  const genres = (attr.tags || [])
+    .filter((t) => t.attributes?.group === "genre")
+    .map((t) => t.attributes?.name?.en)
+    .filter(Boolean)
+    .slice(0, 5);
+
+  const mdStatusMap = {
+    ongoing: "Airing / Releasing",
+    completed: "Finished",
+    hiatus: "On Hiatus",
+    cancelled: "Cancelled"
+  };
+
+  return {
+    airStatus: mdStatusMap[String(attr.status || "").toLowerCase()] || "",
+    score: "",
+    subline: [
+      originMap[attr.originalLanguage] || "Comic",
+      attr.year || ""
+    ].filter(Boolean).join(" • "),
+    genres,
+    synopsis: stripHtmlTags(rawDesc),
+    trailerUrl: "",
+    castHeading: "Characters",
     cast: [],
     relations: []
   };
@@ -2492,9 +2609,16 @@ async function fetchRichDetailsForItem(item, signal) {
         if (err.name === "AbortError") throw err;
       }
     }
-    if (!data && item.category === "Anime") {
+    if (!data) {
       try {
-        data = await fetchKitsuAnimeRichFallback(item, signal);
+        data = await fetchKitsuRichFallback(item, signal);
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+      }
+    }
+    if (!data && item.category === "Comic") {
+      try {
+        data = await fetchMangaDexComicFallback(item, signal);
       } catch (err) {
         if (err.name === "AbortError") throw err;
       }
