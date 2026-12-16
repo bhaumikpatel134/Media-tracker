@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=2.0.8" />
+  <link rel="stylesheet" href="style.css?v=2.0.9" />
 </head>
 <body>
   <div class="app-shell">
@@ -121,7 +121,7 @@
     <span>Add</span>
   </button>
 
-  <!-- Add / Edit Bottom Sheet -->
+  <!-- Details / Add / Edit Bottom Sheet -->
   <div id="entrySheetBackdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="bottom-sheet">
       <div class="sheet-grabber" aria-hidden="true"></div>
@@ -135,10 +135,70 @@
           </div>
         </div>
         <div class="sheet-header-actions">
+          <button type="button" id="sheetSwitchToEditBtn" class="btn btn-secondary btn-sm hidden" aria-label="Edit entry">✎ Edit</button>
+          <button type="button" id="sheetBackToDetailsBtn" class="btn btn-secondary btn-sm hidden" aria-label="Back to details">← Details</button>
           <button type="button" id="sheetRefreshBtn" class="btn btn-icon hidden" title="Refresh poster & episode count" aria-label="Refresh metadata">↻</button>
           <button type="button" id="closeEntrySheetBtn" class="icon-close" aria-label="Close sheet">&times;</button>
         </div>
       </div>
+
+      <!-- Details-First View (v2.0.9) -->
+      <section id="entryDetailsView" class="details-view hidden" aria-label="Media Details">
+        <div class="details-hero-card">
+          <div class="details-poster-box" id="detailsPosterBox"></div>
+          <div class="details-hero-info">
+            <div class="details-badges-row" id="detailsBadgesRow"></div>
+            <p class="details-subline" id="detailsSubline"></p>
+            <div class="details-genre-chips" id="detailsGenreChips"></div>
+            <div class="details-links-row" id="detailsLinksRow"></div>
+          </div>
+        </div>
+
+        <div class="details-progress-box">
+          <div class="details-progress-top">
+            <div>
+              <span class="details-status-pill" id="detailsStatusPill">Watching</span>
+              <span class="details-progress-text" id="detailsProgressText">Ep 1 / ?</span>
+            </div>
+            <button type="button" id="detailsQuickPlusBtn" class="btn btn-primary btn-sm">+1 Ep</button>
+          </div>
+          <div class="details-progress-track" id="detailsProgressTrack">
+            <div class="details-progress-fill" id="detailsProgressFill"></div>
+          </div>
+        </div>
+
+        <div id="detailsNoteBox" class="details-note-box hidden">
+          <span class="details-section-label">Your Note</span>
+          <p id="detailsNoteText" class="details-note-text"></p>
+        </div>
+
+        <div id="detailsLoadingBar" class="details-loading hidden">Loading synopsis &amp; cast...</div>
+
+        <div id="detailsSynopsisSection" class="details-section hidden">
+          <span class="details-section-label">Synopsis</span>
+          <p id="detailsSynopsisText" class="details-synopsis clamped"></p>
+          <button type="button" id="detailsSynopsisToggle" class="link-btn hidden">Read more</button>
+        </div>
+
+        <div id="detailsCastSection" class="details-section hidden">
+          <div class="details-section-head">
+            <span class="details-section-label" id="detailsCastHeading">Cast &amp; Characters</span>
+            <span class="details-section-hint">Tap card for role</span>
+          </div>
+          <div id="detailsCastStrip" class="details-cast-strip"></div>
+          <div id="detailsCastBioCard" class="details-cast-bio hidden"></div>
+        </div>
+
+        <div id="detailsRelationsSection" class="details-section hidden">
+          <span class="details-section-label">Related Seasons &amp; Sequels</span>
+          <div id="detailsRelationsStrip" class="details-relations-strip"></div>
+        </div>
+
+        <div class="details-footer-actions">
+          <button type="button" id="detailsEditFooterBtn" class="btn btn-primary btn-full">✎ Edit Progress &amp; Info</button>
+          <button type="button" id="detailsCloseFooterBtn" class="btn btn-secondary btn-full">Close</button>
+        </div>
+      </section>
 
       <div id="batchSavedBanner" class="batch-banner hidden" role="status"></div>
 
@@ -357,6 +417,6 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=2.0.8"></script>
+  <script type="module" src="script.js?v=2.0.9"></script>
 </body>
 </html>

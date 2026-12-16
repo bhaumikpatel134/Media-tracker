@@ -123,11 +123,40 @@ const openAddSheetBtn = document.getElementById("openAddSheetBtn");
 // Bottom Sheet
 const entrySheetBackdrop = document.getElementById("entrySheetBackdrop");
 const closeEntrySheetBtn = document.getElementById("closeEntrySheetBtn");
+const sheetSwitchToEditBtn = document.getElementById("sheetSwitchToEditBtn");
+const sheetBackToDetailsBtn = document.getElementById("sheetBackToDetailsBtn");
 const sheetRefreshBtn = document.getElementById("sheetRefreshBtn");
 const sheetCoverPreview = document.getElementById("sheetCoverPreview");
 const sheetModeBadge = document.getElementById("sheetModeBadge");
 const sheetTitle = document.getElementById("sheetTitle");
 const batchSavedBanner = document.getElementById("batchSavedBanner");
+
+// Details-First View Elements (v2.0.9)
+const entryDetailsView = document.getElementById("entryDetailsView");
+const detailsPosterBox = document.getElementById("detailsPosterBox");
+const detailsBadgesRow = document.getElementById("detailsBadgesRow");
+const detailsSubline = document.getElementById("detailsSubline");
+const detailsGenreChips = document.getElementById("detailsGenreChips");
+const detailsLinksRow = document.getElementById("detailsLinksRow");
+const detailsStatusPill = document.getElementById("detailsStatusPill");
+const detailsProgressText = document.getElementById("detailsProgressText");
+const detailsQuickPlusBtn = document.getElementById("detailsQuickPlusBtn");
+const detailsProgressTrack = document.getElementById("detailsProgressTrack");
+const detailsProgressFill = document.getElementById("detailsProgressFill");
+const detailsNoteBox = document.getElementById("detailsNoteBox");
+const detailsNoteText = document.getElementById("detailsNoteText");
+const detailsLoadingBar = document.getElementById("detailsLoadingBar");
+const detailsSynopsisSection = document.getElementById("detailsSynopsisSection");
+const detailsSynopsisText = document.getElementById("detailsSynopsisText");
+const detailsSynopsisToggle = document.getElementById("detailsSynopsisToggle");
+const detailsCastSection = document.getElementById("detailsCastSection");
+const detailsCastHeading = document.getElementById("detailsCastHeading");
+const detailsCastStrip = document.getElementById("detailsCastStrip");
+const detailsCastBioCard = document.getElementById("detailsCastBioCard");
+const detailsRelationsSection = document.getElementById("detailsRelationsSection");
+const detailsRelationsStrip = document.getElementById("detailsRelationsStrip");
+const detailsEditFooterBtn = document.getElementById("detailsEditFooterBtn");
+const detailsCloseFooterBtn = document.getElementById("detailsCloseFooterBtn");
 
 const categoryTabs = document.getElementById("categoryTabs");
 const mediaForm = document.getElementById("mediaForm");
@@ -1921,12 +1950,16 @@ refreshAllBtn.addEventListener("click", async () => {
 });
 
 sheetRefreshBtn.addEventListener("click", async () => {
-  const item = entries.find((x) => x.id === editEntryId.value);
+  const item = entries.find((x) => x.id === (editEntryId.value || activeDetailsItemId));
   if (!item) return;
   sheetRefreshBtn.classList.add("spinning");
   try {
+    const cacheKey = `${item.category}::${item.externalId || normalizeTitle(item.title)}`;
+    detailsCache.delete(cacheKey);
     await refreshSingleEntryMetadata(item, false);
-    if (editEntryId.value === item.id) {
+    if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
+      openDetailsSheet(item);
+    } else if (editEntryId.value === item.id) {
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
       selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
@@ -2033,6 +2066,740 @@ document.addEventListener("mousedown", (e) => {
   if (!e.target.closest(".autocomplete-wrapper")) hideSuggestions();
 });
 
+
+// ==========================================
+// 8C. ON-DEMAND DETAILS, CAST, TRAILER & RELATIONS FETCHER (v2.0.9)
+// ==========================================
+const detailsCache = new Map();
+let activeDetailsItemId = "";
+let activeDetailsFetchToken = 0;
+
+function stripHtmlTags(raw) {
+  if (!raw) return "";
+  const div = document.createElement("div");
+  div.innerHTML = String(raw);
+  return (div.textContent || div.innerText || "").replace(/\s+/g, " ").trim();
+}
+
+function getInitials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function formatAniListStatus(status) {
+  const map = {
+    RELEASING: "Airing / Releasing",
+    FINISHED: "Finished",
+    NOT_YET_RELEASED: "Upcoming",
+    CANCELLED: "Cancelled",
+    HIATUS: "On Hiatus"
+  };
+  return map[String(status || "").toUpperCase()] || "";
+}
+
+function buildTrailerUrl(trailerObj, title, category) {
+  if (trailerObj && trailerObj.id) {
+    const site = String(trailerObj.site || "youtube").toLowerCase();
+    if (site === "youtube") return `https://www.youtube.com/watch?v=${encodeURIComponent(trailerObj.id)}`;
+    if (site === "dailymotion") return `https://www.dailymotion.com/video/${encodeURIComponent(trailerObj.id)}`;
+  }
+  if (category === "Comic") return "";
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${category} official trailer`)}`;
+}
+
+async function fetchAniListRichDetails(item, signal) {
+  const isComic = item.category === "Comic";
+  const mediaType = isComic ? "MANGA" : "ANIME";
+  const ext = String(item.externalId || "");
+  let idVarDecl = "";
+  let mediaArgs = `search: $search, type: ${mediaType}, isAdult: false`;
+  const variables = { search: item.title };
+
+  if (ext.startsWith("anilist_manga_")) {
+    idVarDecl = ", $id: Int";
+    mediaArgs = `id: $id, type: MANGA`;
+    variables.id = Number(ext.replace("anilist_manga_", ""));
+  } else if (ext.startsWith("anilist_")) {
+    idVarDecl = ", $id: Int";
+    mediaArgs = `id: $id, type: ANIME`;
+    variables.id = Number(ext.replace("anilist_", ""));
+  } else if (ext.startsWith("mal_manga_")) {
+    idVarDecl = ", $idMal: Int";
+    mediaArgs = `idMal: $idMal, type: MANGA`;
+    variables.idMal = Number(ext.replace("mal_manga_", ""));
+  } else if (ext.startsWith("mal_")) {
+    idVarDecl = ", $idMal: Int";
+    mediaArgs = `idMal: $idMal, type: ANIME`;
+    variables.idMal = Number(ext.replace("mal_", ""));
+  }
+
+  const gql = `query ($search: String${idVarDecl}) {
+    Media(${mediaArgs}) {
+      id idMal
+      title { english romaji }
+      status
+      seasonYear
+      format
+      episodes
+      chapters
+      averageScore
+      genres
+      description(asHtml: false)
+      trailer { id site }
+      studios(isMain: true) { nodes { name } }
+      staff(perPage: 4) {
+        edges { role node { name { full } } }
+      }
+      characters(sort: [ROLE, RELEVANCE], perPage: 10) {
+        edges {
+          role
+          node { name { full } image { medium large } }
+          voiceActors(language: JAPANESE, sort: [RELEVANCE]) {
+            name { full }
+          }
+        }
+      }
+      relations {
+        edges {
+          relationType
+          node {
+            id idMal type format episodes chapters
+            title { english romaji }
+            coverImage { large medium }
+          }
+        }
+      }
+    }
+  }`;
+
+  const json = await fetchJSON("https://graphql.anilist.co", signal, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query: gql, variables })
+  }, 4200);
+
+  const m = json?.data?.Media;
+  if (!m) return null;
+
+  const studioNames = (m.studios?.nodes || []).map((s) => s.name).filter(Boolean);
+  const authorNames = (m.staff?.edges || [])
+    .filter((e) => /story|art|original/i.test(e.role || ""))
+    .map((e) => e.node?.name?.full)
+    .filter(Boolean);
+
+  const cast = (m.characters?.edges || []).map((edge) => {
+    const charName = edge.node?.name?.full || "Unknown";
+    const vaName = edge.voiceActors?.[0]?.name?.full || "";
+    const roleLabel = edge.role === "MAIN" ? "Main" : "Supporting";
+    return {
+      name: charName,
+      subtitle: vaName ? `VA: ${vaName}` : roleLabel,
+      avatar: upgradePosterUrl(edge.node?.image?.large || edge.node?.image?.medium || ""),
+      bio: vaName
+        ? `${charName} (${roleLabel} character) — Voiced by ${vaName}`
+        : `${charName} (${roleLabel} character)`
+    };
+  });
+
+  const allowedRelTypes = new Set(["SEQUEL", "PREQUEL", "SIDE_STORY", "SPIN_OFF", "PARENT"]);
+  const relations = (m.relations?.edges || [])
+    .filter((e) => allowedRelTypes.has(e.relationType) && e.node)
+    .slice(0, 8)
+    .map((e) => {
+      const n = e.node;
+      const relTitle = n.title?.english || n.title?.romaji || "";
+      const isRelMovie = String(n.format || "").toUpperCase() === "MOVIE";
+      const relCategory = n.type === "MANGA" ? "Comic" : isRelMovie ? "Movie" : "Anime";
+      const totalCount =
+        relCategory === "Comic"
+          ? Number(n.chapters) || null
+          : relCategory === "Anime"
+          ? Number(n.episodes) || null
+          : null;
+      return {
+        relationLabel: String(e.relationType).replace(/_/g, " "),
+        title: relTitle,
+        category: relCategory,
+        poster: upgradePosterUrl(n.coverImage?.large || n.coverImage?.medium || ""),
+        externalId:
+          n.type === "MANGA"
+            ? n.idMal
+              ? `mal_manga_${n.idMal}`
+              : `anilist_manga_${n.id}`
+            : n.idMal
+            ? `mal_${n.idMal}`
+            : `anilist_${n.id}`,
+        totalEpisodes: totalCount
+      };
+    })
+    .filter((r) => r.title);
+
+  return {
+    airStatus: formatAniListStatus(m.status),
+    score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)} ★` : "",
+    subline: [
+      m.format ? String(m.format).replace(/_/g, " ") : "",
+      m.seasonYear || "",
+      studioNames[0] || authorNames[0] || ""
+    ]
+      .filter(Boolean)
+      .join(" • "),
+    genres: Array.isArray(m.genres) ? m.genres.slice(0, 5) : [],
+    synopsis: stripHtmlTags(m.description),
+    trailerUrl: buildTrailerUrl(m.trailer, item.title, item.category),
+    castHeading: "Characters & Voice Cast",
+    cast,
+    relations
+  };
+}
+
+async function fetchJikanRichFallback(item, signal) {
+  const isComic = item.category === "Comic";
+  const kind = isComic ? "manga" : "anime";
+  const ext = String(item.externalId || "");
+  let malId = "";
+  if (ext.startsWith("mal_manga_")) malId = ext.replace("mal_manga_", "");
+  else if (ext.startsWith("mal_")) malId = ext.replace("mal_", "");
+
+  let mediaData = null;
+  if (malId) {
+    const res = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/full`, signal, {}, 3800);
+    mediaData = res?.data || null;
+  } else {
+    const res = await fetchJSON(`https://api.jikan.moe/v4/${kind}?q=${encodeURIComponent(item.title)}&limit=1&sfw=true`, signal, {}, 3800);
+    mediaData = res?.data?.[0] || null;
+    if (mediaData?.mal_id) malId = String(mediaData.mal_id);
+  }
+  if (!mediaData) return null;
+
+  let cast = [];
+  if (malId) {
+    try {
+      const charRes = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/characters`, signal, {}, 3500);
+      cast = (charRes?.data || []).slice(0, 10).map((c) => {
+        const va = (c.voice_actors || []).find((v) => v.language === "Japanese") || c.voice_actors?.[0];
+        const charName = c.character?.name || "Unknown";
+        const vaName = va?.person?.name || "";
+        return {
+          name: charName,
+          subtitle: vaName ? `VA: ${vaName}` : c.role || "",
+          avatar: upgradePosterUrl(c.character?.images?.jpg?.image_url || ""),
+          bio: vaName ? `${charName} (${c.role || "Character"}) — Voiced by ${vaName}` : `${charName} (${c.role || "Character"})`
+        };
+      });
+    } catch {}
+  }
+
+  return {
+    airStatus: mediaData.airing || mediaData.publishing ? "Airing / Releasing" : mediaData.status || "",
+    score: mediaData.score ? `${Number(mediaData.score).toFixed(1)} ★` : "",
+    subline: [
+      mediaData.type || "",
+      mediaData.year || "",
+      mediaData.studios?.[0]?.name || mediaData.authors?.[0]?.name || ""
+    ]
+      .filter(Boolean)
+      .join(" • "),
+    genres: (mediaData.genres || []).map((g) => g.name).slice(0, 5),
+    synopsis: stripHtmlTags(mediaData.synopsis),
+    trailerUrl: mediaData.trailer?.youtube_id
+      ? `https://www.youtube.com/watch?v=${encodeURIComponent(mediaData.trailer.youtube_id)}`
+      : buildTrailerUrl(null, item.title, item.category),
+    castHeading: "Characters & Voice Cast",
+    cast,
+    relations: []
+  };
+}
+
+async function fetchTVMazeRichDetails(item, signal) {
+  const ext = String(item.externalId || "");
+  let show = null;
+
+  if (ext.startsWith("tvmaze_")) {
+    const id = ext.replace("tvmaze_", "");
+    show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(id)}?embed=cast`, signal, {}, 3800);
+  } else if (ext.startsWith("imdb_")) {
+    const imdbId = ext.replace("imdb_", "");
+    const looked = await lookupTVMazeByIMDb(imdbId, signal);
+    if (looked?.id) {
+      show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(looked.id)}?embed=cast`, signal, {}, 3800);
+    }
+  }
+
+  if (!show) {
+    const raw = await fetchTVMazeRaw(item.title, signal);
+    const first = raw[0];
+    if (first?.id) {
+      show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(first.id)}?embed=cast`, signal, {}, 3800);
+    }
+  }
+
+  if (!show) return null;
+
+  const castRaw = show._embedded?.cast || [];
+  const seenActors = new Set();
+  const cast = [];
+  for (const c of castRaw) {
+    const actor = c.person?.name || "";
+    const charName = c.character?.name || "";
+    if (!actor || seenActors.has(actor)) continue;
+    seenActors.add(actor);
+    cast.push({
+      name: actor,
+      subtitle: charName ? `as ${charName}` : "Cast",
+      avatar: upgradePosterUrl(c.character?.image?.medium || c.person?.image?.medium || ""),
+      bio: charName ? `${actor} plays ${charName}` : actor
+    });
+    if (cast.length >= 10) break;
+  }
+
+  const airStatus =
+    show.status === "Running"
+      ? "Airing / Running"
+      : show.status === "Ended"
+      ? "Finished"
+      : show.status || "";
+
+  return {
+    airStatus,
+    score: show.rating?.average ? `${Number(show.rating.average).toFixed(1)} ★` : "",
+    subline: [
+      show.network?.name || show.webChannel?.name || show.language || "",
+      show.premiered ? show.premiered.slice(0, 4) : "",
+      show.runtime ? `${show.runtime} min` : ""
+    ]
+      .filter(Boolean)
+      .join(" • "),
+    genres: Array.isArray(show.genres) ? show.genres.slice(0, 5) : [],
+    synopsis: stripHtmlTags(show.summary),
+    trailerUrl: buildTrailerUrl(null, item.title, item.category),
+    castHeading: "Cast",
+    cast,
+    relations: []
+  };
+}
+
+async function fetchMovieRichDetails(item, signal) {
+  let synopsis = "";
+  let sublineParts = [];
+  let cast = [];
+
+  // 1. IMDb Suggest for release year & top-billed stars
+  try {
+    const clean = item.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (clean) {
+      const imdbData = await jsonp(
+        () => `https://sg.media-imdb.com/suggests/${clean[0]}/${encodeURIComponent(clean)}.json`,
+        signal,
+        2800,
+        `imdb$${clean}`
+      );
+      const hit = (imdbData?.d || []).find(
+        (r) =>
+          (item.externalId && `imdb_${r.id}` === item.externalId) ||
+          normalizeTitle(r.l) === normalizeTitle(item.title)
+      );
+      if (hit) {
+        if (hit.y) sublineParts.push(String(hit.y));
+        if (hit.s) {
+          const stars = hit.s.split(",").map((s) => s.trim()).filter(Boolean);
+          cast = stars.map((name) => ({
+            name,
+            subtitle: "Starring",
+            avatar: "",
+            bio: `${name} — Featured Cast`
+          }));
+        }
+      }
+    }
+  } catch {}
+
+  // 2. Wikipedia Summary for plot overview
+  try {
+    const searchUrl =
+      "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search" +
+      `&gsrsearch=${encodeURIComponent(item.title + " film")}&gsrlimit=3` +
+      "&prop=extracts%7Cdescription&exintro=1&explaintext=1&exsentences=4";
+    const wikiJson = await fetchJSON(searchUrl, signal, {}, 3200);
+    const pages = Object.values(wikiJson?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+    const bestPage = pages.find((p) => /film|movie/i.test(`${p.title} ${p.description || ""}`)) || pages[0];
+    if (bestPage?.extract) {
+      synopsis = stripHtmlTags(bestPage.extract);
+    }
+    if (bestPage?.description && !sublineParts.length) {
+      sublineParts.push(bestPage.description);
+    }
+  } catch {}
+
+  return {
+    airStatus: "Released",
+    score: "",
+    subline: sublineParts.join(" • ") || "Feature Film",
+    genres: [],
+    synopsis,
+    trailerUrl: buildTrailerUrl(null, item.title, "Movie"),
+    castHeading: "Top Cast",
+    cast,
+    relations: []
+  };
+}
+
+async function fetchRichDetailsForItem(item, signal) {
+  const cacheKey = `${item.category}::${item.externalId || normalizeTitle(item.title)}`;
+  if (detailsCache.has(cacheKey)) return detailsCache.get(cacheKey);
+
+  let data = null;
+  if (item.category === "Anime" || item.category === "Comic") {
+    try {
+      data = await fetchAniListRichDetails(item, signal);
+    } catch (err) {
+      if (err.name === "AbortError") throw err;
+    }
+    if (!data) {
+      data = await fetchJikanRichFallback(item, signal);
+    }
+  } else if (item.category === "Series" || item.category === "K-Drama") {
+    data = await fetchTVMazeRichDetails(item, signal);
+  } else if (item.category === "Movie") {
+    data = await fetchMovieRichDetails(item, signal);
+  }
+
+  if (data) {
+    detailsCache.set(cacheKey, data);
+  }
+  return data;
+}
+
+function syncDetailsProgressCard(item) {
+  if (!item) return;
+  const normalizedStat = normalizeStatusForCategory(item.status, item.category);
+  const pct = getProgressPercent(item, normalizedStat);
+  const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
+  const isAtCap = Boolean(maxEp && (parseInt(item.episode, 10) || 0) >= maxEp);
+
+  detailsStatusPill.textContent = normalizedStat;
+  detailsStatusPill.classList.toggle("completed", normalizedStat === "Completed");
+  detailsProgressText.textContent = formatCardProgressText(item, normalizedStat);
+
+  if (pct !== null) {
+    detailsProgressTrack.classList.remove("hidden");
+    detailsProgressFill.style.width = `${pct}%`;
+    detailsProgressFill.classList.toggle("completed", normalizedStat === "Completed");
+  } else {
+    detailsProgressTrack.classList.add("hidden");
+  }
+
+  if (normalizedStat === "Completed") {
+    detailsQuickPlusBtn.classList.add("hidden");
+  } else {
+    detailsQuickPlusBtn.classList.remove("hidden");
+    if (item.category === "Movie") {
+      detailsQuickPlusBtn.textContent = "Mark Completed";
+      detailsQuickPlusBtn.disabled = false;
+    } else if (item.category === "Comic") {
+      detailsQuickPlusBtn.textContent = "+1 Ch";
+      detailsQuickPlusBtn.disabled = isAtCap;
+    } else {
+      detailsQuickPlusBtn.textContent = "+1 Ep";
+      detailsQuickPlusBtn.disabled = isAtCap;
+    }
+  }
+}
+
+function renderRichDetailsPayload(rich, item) {
+  detailsBadgesRow.innerHTML = "";
+  detailsGenreChips.innerHTML = "";
+  detailsLinksRow.innerHTML = "";
+  detailsCastStrip.innerHTML = "";
+  detailsCastBioCard.classList.add("hidden");
+  detailsRelationsStrip.innerHTML = "";
+
+  const catBadge = document.createElement("span");
+  catBadge.className = "details-badge";
+  catBadge.textContent = item.category;
+  detailsBadgesRow.appendChild(catBadge);
+
+  if (rich?.airStatus) {
+    const airBadge = document.createElement("span");
+    const isAiring = /airing|releasing|running/i.test(rich.airStatus);
+    const isUpcoming = /upcoming/i.test(rich.airStatus);
+    airBadge.className = `details-badge ${isAiring ? "airing" : isUpcoming ? "upcoming" : ""}`;
+    airBadge.textContent = rich.airStatus;
+    detailsBadgesRow.appendChild(airBadge);
+  }
+
+  if (rich?.score) {
+    const scoreBadge = document.createElement("span");
+    scoreBadge.className = "details-badge score";
+    scoreBadge.textContent = rich.score;
+    detailsBadgesRow.appendChild(scoreBadge);
+  }
+
+  detailsSubline.textContent = rich?.subline || "";
+  detailsSubline.classList.toggle("hidden", !detailsSubline.textContent);
+
+  (rich?.genres || []).forEach((g) => {
+    const chip = document.createElement("span");
+    chip.className = "details-genre-chip";
+    chip.textContent = g;
+    detailsGenreChips.appendChild(chip);
+  });
+
+  if (rich?.trailerUrl) {
+    const trailerLink = document.createElement("a");
+    trailerLink.className = "details-trailer-btn";
+    trailerLink.href = rich.trailerUrl;
+    trailerLink.target = "_blank";
+    trailerLink.rel = "noopener noreferrer";
+    trailerLink.textContent = "▶ Watch Trailer";
+    detailsLinksRow.appendChild(trailerLink);
+  }
+
+  if (rich?.synopsis) {
+    detailsSynopsisText.textContent = rich.synopsis;
+    detailsSynopsisText.classList.add("clamped");
+    detailsSynopsisSection.classList.remove("hidden");
+    if (rich.synopsis.length > 180) {
+      detailsSynopsisToggle.textContent = "Read more";
+      detailsSynopsisToggle.classList.remove("hidden");
+      detailsSynopsisToggle.onclick = () => {
+        const isClamped = detailsSynopsisText.classList.toggle("clamped");
+        detailsSynopsisToggle.textContent = isClamped ? "Read more" : "Show less";
+      };
+    } else {
+      detailsSynopsisToggle.classList.add("hidden");
+    }
+  } else {
+    detailsSynopsisSection.classList.add("hidden");
+  }
+
+  if (rich?.cast && rich.cast.length) {
+    detailsCastHeading.textContent = rich.castHeading || "Cast & Characters";
+    rich.cast.forEach((person) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "cast-mini-card";
+
+      if (person.avatar) {
+        const img = document.createElement("img");
+        img.className = "cast-avatar";
+        img.src = person.avatar;
+        img.alt = person.name;
+        img.loading = "lazy";
+        img.referrerPolicy = "no-referrer";
+        img.onerror = () => {
+          const fallback = document.createElement("div");
+          fallback.className = "cast-avatar";
+          fallback.textContent = getInitials(person.name);
+          img.replaceWith(fallback);
+        };
+        card.appendChild(img);
+      } else {
+        const initials = document.createElement("div");
+        initials.className = "cast-avatar";
+        initials.textContent = getInitials(person.name);
+        card.appendChild(initials);
+      }
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "cast-name";
+      nameEl.textContent = person.name;
+
+      const roleEl = document.createElement("span");
+      roleEl.className = "cast-role";
+      roleEl.textContent = person.subtitle || "";
+
+      card.appendChild(nameEl);
+      card.appendChild(roleEl);
+
+      card.addEventListener("click", () => {
+        const wasActive = card.classList.contains("active");
+        detailsCastStrip.querySelectorAll(".cast-mini-card").forEach((c) => c.classList.remove("active"));
+        if (wasActive) {
+          detailsCastBioCard.classList.add("hidden");
+        } else {
+          card.classList.add("active");
+          detailsCastBioCard.textContent = person.bio || `${person.name} — ${person.subtitle}`;
+          detailsCastBioCard.classList.remove("hidden");
+        }
+      });
+
+      detailsCastStrip.appendChild(card);
+    });
+    detailsCastSection.classList.remove("hidden");
+  } else {
+    detailsCastSection.classList.add("hidden");
+  }
+
+  if (rich?.relations && rich.relations.length) {
+    rich.relations.forEach((rel) => {
+      const relCard = document.createElement("div");
+      relCard.className = "relation-pill-card";
+
+      if (rel.poster) {
+        const img = document.createElement("img");
+        img.className = "relation-thumb";
+        img.src = rel.poster;
+        img.alt = "";
+        img.loading = "lazy";
+        img.referrerPolicy = "no-referrer";
+        relCard.appendChild(img);
+      }
+
+      const info = document.createElement("div");
+      info.className = "relation-info";
+
+      const typeEl = document.createElement("span");
+      typeEl.className = "relation-type";
+      typeEl.textContent = rel.relationLabel;
+
+      const titleEl = document.createElement("span");
+      titleEl.className = "relation-title";
+      titleEl.textContent = rel.title;
+
+      const existingMatch = entries.find(
+        (x) =>
+          x.category === rel.category &&
+          ((rel.externalId && x.externalId === rel.externalId) ||
+            normalizeTitle(x.title) === normalizeTitle(rel.title))
+      );
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      if (existingMatch) {
+        btn.className = "relation-action-btn in-lib";
+        btn.textContent = `In Library • ${existingMatch.status}`;
+        btn.onclick = () => openDetailsSheet(existingMatch);
+      } else {
+        btn.className = "relation-action-btn";
+        btn.textContent = "+ Add";
+        btn.onclick = () => {
+          openAddSheetWithPrefill({
+            category: rel.category,
+            title: rel.title,
+            poster: rel.poster,
+            externalId: rel.externalId,
+            totalEpisodes: rel.totalEpisodes
+          });
+        };
+      }
+
+      info.appendChild(typeEl);
+      info.appendChild(titleEl);
+      info.appendChild(btn);
+      relCard.appendChild(info);
+      detailsRelationsStrip.appendChild(relCard);
+    });
+    detailsRelationsSection.classList.remove("hidden");
+  } else {
+    detailsRelationsSection.classList.add("hidden");
+  }
+}
+
+function setSheetDisplayMode(mode) {
+  // mode: "details" | "edit" | "add"
+  if (mode === "details") {
+    entryDetailsView.classList.remove("hidden");
+    categoryTabs.classList.add("hidden");
+    mediaForm.classList.add("hidden");
+    batchSavedBanner.classList.add("hidden");
+    sheetCoverPreview.classList.add("hidden");
+    sheetSwitchToEditBtn.classList.remove("hidden");
+    sheetBackToDetailsBtn.classList.add("hidden");
+    sheetRefreshBtn.classList.remove("hidden");
+  } else if (mode === "edit") {
+    entryDetailsView.classList.add("hidden");
+    categoryTabs.classList.remove("hidden");
+    mediaForm.classList.remove("hidden");
+    sheetSwitchToEditBtn.classList.add("hidden");
+    sheetBackToDetailsBtn.classList.remove("hidden");
+    sheetRefreshBtn.classList.remove("hidden");
+  } else {
+    entryDetailsView.classList.add("hidden");
+    categoryTabs.classList.remove("hidden");
+    mediaForm.classList.remove("hidden");
+    sheetSwitchToEditBtn.classList.add("hidden");
+    sheetBackToDetailsBtn.classList.add("hidden");
+    sheetRefreshBtn.classList.add("hidden");
+  }
+}
+
+async function openDetailsSheet(item) {
+  if (!item) return;
+  activeDetailsItemId = item.id;
+  editEntryId.value = item.id;
+  const fetchToken = ++activeDetailsFetchToken;
+
+  setSheetDisplayMode("details");
+  sheetModeBadge.textContent = item.category;
+  sheetTitle.textContent = item.title;
+
+  const hdPoster = upgradePosterUrl(item.poster);
+  detailsPosterBox.innerHTML = "";
+  if (hdPoster) {
+    const img = document.createElement("img");
+    img.src = hdPoster;
+    img.alt = `${item.title} poster`;
+    img.referrerPolicy = "no-referrer";
+    img.onerror = () => {
+      detailsPosterBox.textContent = item.category;
+    };
+    detailsPosterBox.appendChild(img);
+  } else {
+    detailsPosterBox.textContent = item.category;
+  }
+
+  syncDetailsProgressCard(item);
+
+  if (item.notes && item.notes.trim()) {
+    detailsNoteText.textContent = item.notes.trim();
+    detailsNoteBox.classList.remove("hidden");
+  } else {
+    detailsNoteBox.classList.add("hidden");
+  }
+
+  renderRichDetailsPayload(null, item);
+  detailsLoadingBar.classList.remove("hidden");
+
+  revealEntrySheet();
+
+  try {
+    const ctrl = new AbortController();
+    const rich = await fetchRichDetailsForItem(item, ctrl.signal);
+    if (fetchToken !== activeDetailsFetchToken || activeDetailsItemId !== item.id) return;
+    detailsLoadingBar.classList.add("hidden");
+    if (rich) {
+      renderRichDetailsPayload(rich, item);
+    }
+  } catch {
+    if (fetchToken === activeDetailsFetchToken) {
+      detailsLoadingBar.classList.add("hidden");
+    }
+  }
+}
+
+function openAddSheetWithPrefill(prefill) {
+  batchSavedBanner.classList.add("hidden");
+  resetSheetForm(false);
+  setSheetDisplayMode("add");
+  applyCategoryLayout(prefill.category || "Anime", false);
+  titleInput.value = prefill.title || "";
+  const hdPoster = upgradePosterUrl(prefill.poster || "");
+  selectedPoster.value = hdPoster;
+  selectedExternalId.value = prefill.externalId || "";
+  selectedTotalEpisodes.value = prefill.totalEpisodes ? String(prefill.totalEpisodes) : "";
+  selectedApiTotalEpisodes.value = prefill.totalEpisodes ? String(prefill.totalEpisodes) : "";
+  manualTotalInput.value = prefill.totalEpisodes ? String(prefill.totalEpisodes) : "";
+  if (hdPoster) {
+    sheetCoverPreview.src = hdPoster;
+    sheetCoverPreview.classList.remove("hidden");
+  }
+  syncStepperCapsUI();
+  revealEntrySheet();
+}
+
 // ==========================================
 // 9. BOTTOM SHEET: ADD, EDIT, BATCH SAVE, DELETE
 // ==========================================
@@ -2084,13 +2851,17 @@ function revealEntrySheet() {
 }
 
 function openAddSheet() {
+  activeDetailsItemId = "";
   batchSavedBanner.classList.add("hidden");
   resetSheetForm(false);
+  setSheetDisplayMode("add");
   revealEntrySheet();
 }
 
 async function openEditSheet(item) {
+  activeDetailsItemId = item.id;
   batchSavedBanner.classList.add("hidden");
+  setSheetDisplayMode("edit");
   applyCategoryLayout(item.category, false);
 
   editEntryId.value = item.id;
@@ -2179,6 +2950,41 @@ function closeEntrySheet() {
 
 openAddSheetBtn.addEventListener("click", openAddSheet);
 closeEntrySheetBtn.addEventListener("click", closeEntrySheet);
+
+if (sheetSwitchToEditBtn) {
+  sheetSwitchToEditBtn.addEventListener("click", () => {
+    const item = entries.find((x) => x.id === activeDetailsItemId);
+    if (item) openEditSheet(item);
+  });
+}
+
+if (detailsEditFooterBtn) {
+  detailsEditFooterBtn.addEventListener("click", () => {
+    const item = entries.find((x) => x.id === activeDetailsItemId);
+    if (item) openEditSheet(item);
+  });
+}
+
+if (sheetBackToDetailsBtn) {
+  sheetBackToDetailsBtn.addEventListener("click", () => {
+    const item = entries.find((x) => x.id === editEntryId.value);
+    if (item) openDetailsSheet(item);
+  });
+}
+
+if (detailsCloseFooterBtn) {
+  detailsCloseFooterBtn.addEventListener("click", closeEntrySheet);
+}
+
+if (detailsQuickPlusBtn) {
+  detailsQuickPlusBtn.addEventListener("click", async () => {
+    const item = entries.find((x) => x.id === activeDetailsItemId);
+    if (!item) return;
+    await quickIncrementCard(item.id);
+    syncDetailsProgressCard(item);
+  });
+}
+
 entrySheetBackdrop.addEventListener("click", (e) => {
   if (e.target === entrySheetBackdrop) closeEntrySheet();
 });
@@ -2573,7 +3379,7 @@ function renderInRotation() {
 
     const card = document.createElement("article");
     card.className = "hero-card";
-    card.onclick = () => openEditSheet(item);
+    card.onclick = () => openDetailsSheet(item);
 
     if (safePoster) {
       const bg = document.createElement("div");
@@ -3107,7 +3913,7 @@ function renderLibraryGrid() {
 
     const card = document.createElement("article");
     card.className = "grid-card";
-    card.onclick = () => openEditSheet(item);
+    card.onclick = () => openDetailsSheet(item);
 
     const posterWrap = document.createElement("div");
     posterWrap.className = "grid-poster-wrap";
