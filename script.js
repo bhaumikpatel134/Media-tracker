@@ -123,7 +123,6 @@ const openAddSheetBtn = document.getElementById("openAddSheetBtn");
 // Bottom Sheet
 const entrySheetBackdrop = document.getElementById("entrySheetBackdrop");
 const closeEntrySheetBtn = document.getElementById("closeEntrySheetBtn");
-const sheetSwitchToEditBtn = document.getElementById("sheetSwitchToEditBtn");
 const sheetBackToDetailsBtn = document.getElementById("sheetBackToDetailsBtn");
 const sheetRefreshBtn = document.getElementById("sheetRefreshBtn");
 const sheetCoverPreview = document.getElementById("sheetCoverPreview");
@@ -2446,6 +2445,35 @@ async function fetchMovieRichDetails(item, signal) {
   };
 }
 
+async function fetchKitsuAnimeRichFallback(item, signal) {
+  const res = await fetchJSON(
+    `https://kitsu.io/api/edge/anime?filter%5Btext%5D=${encodeURIComponent(item.title)}&page%5Blimit%5D=1`,
+    signal,
+    { headers: { Accept: "application/vnd.api+json" } },
+    3800
+  );
+  const row = res?.data?.[0];
+  const attr = row?.attributes;
+  if (!attr) return null;
+  const ratingNum = Number(attr.averageRating);
+  return {
+    airStatus: attr.status ? String(attr.status).replace(/_/g, " ") : "",
+    score: ratingNum > 0 ? `${(ratingNum / 10).toFixed(1)} ★` : "",
+    subline: [
+      attr.subtype ? String(attr.subtype).toUpperCase() : "ANIME",
+      attr.startDate ? attr.startDate.slice(0, 4) : ""
+    ].filter(Boolean).join(" • "),
+    genres: [],
+    synopsis: stripHtmlTags(attr.synopsis),
+    trailerUrl: attr.youtubeVideoId
+      ? `https://www.youtube.com/watch?v=${encodeURIComponent(attr.youtubeVideoId)}`
+      : buildTrailerUrl(null, item.title, "Anime"),
+    castHeading: "Characters & Voice Cast",
+    cast: [],
+    relations: []
+  };
+}
+
 async function fetchRichDetailsForItem(item, signal) {
   const cacheKey = `${item.category}::${item.externalId || normalizeTitle(item.title)}`;
   if (detailsCache.has(cacheKey)) return detailsCache.get(cacheKey);
@@ -2458,7 +2486,18 @@ async function fetchRichDetailsForItem(item, signal) {
       if (err.name === "AbortError") throw err;
     }
     if (!data) {
-      data = await fetchJikanRichFallback(item, signal);
+      try {
+        data = await fetchJikanRichFallback(item, signal);
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+      }
+    }
+    if (!data && item.category === "Anime") {
+      try {
+        data = await fetchKitsuAnimeRichFallback(item, signal);
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+      }
     }
   } else if (item.category === "Series" || item.category === "K-Drama") {
     data = await fetchTVMazeRichDetails(item, signal);
@@ -2698,29 +2737,30 @@ function renderRichDetailsPayload(rich, item) {
   }
 }
 
+const bottomSheetEl = entrySheetBackdrop ? entrySheetBackdrop.querySelector(".bottom-sheet") : null;
+let activeDetailsAbortController = null;
+
 function setSheetDisplayMode(mode) {
   // mode: "details" | "edit" | "add"
+  if (bottomSheetEl) bottomSheetEl.scrollTop = 0;
   if (mode === "details") {
     entryDetailsView.classList.remove("hidden");
     categoryTabs.classList.add("hidden");
     mediaForm.classList.add("hidden");
     batchSavedBanner.classList.add("hidden");
     sheetCoverPreview.classList.add("hidden");
-    sheetSwitchToEditBtn.classList.remove("hidden");
     sheetBackToDetailsBtn.classList.add("hidden");
     sheetRefreshBtn.classList.remove("hidden");
   } else if (mode === "edit") {
     entryDetailsView.classList.add("hidden");
     categoryTabs.classList.remove("hidden");
     mediaForm.classList.remove("hidden");
-    sheetSwitchToEditBtn.classList.add("hidden");
     sheetBackToDetailsBtn.classList.remove("hidden");
     sheetRefreshBtn.classList.remove("hidden");
   } else {
     entryDetailsView.classList.add("hidden");
     categoryTabs.classList.remove("hidden");
     mediaForm.classList.remove("hidden");
-    sheetSwitchToEditBtn.classList.add("hidden");
     sheetBackToDetailsBtn.classList.add("hidden");
     sheetRefreshBtn.classList.add("hidden");
   }
@@ -2728,6 +2768,10 @@ function setSheetDisplayMode(mode) {
 
 async function openDetailsSheet(item) {
   if (!item) return;
+  if (activeDetailsAbortController) {
+    activeDetailsAbortController.abort();
+    activeDetailsAbortController = null;
+  }
   activeDetailsItemId = item.id;
   editEntryId.value = item.id;
   const fetchToken = ++activeDetailsFetchToken;
@@ -2767,15 +2811,25 @@ async function openDetailsSheet(item) {
 
   try {
     const ctrl = new AbortController();
+    activeDetailsAbortController = ctrl;
     const rich = await fetchRichDetailsForItem(item, ctrl.signal);
+    if (activeDetailsAbortController === ctrl) activeDetailsAbortController = null;
     if (fetchToken !== activeDetailsFetchToken || activeDetailsItemId !== item.id) return;
     detailsLoadingBar.classList.add("hidden");
     if (rich) {
       renderRichDetailsPayload(rich, item);
+    } else {
+      detailsSubline.textContent = "Extra details unavailable right now • Tap ↻ to retry";
+      detailsSubline.classList.remove("hidden");
     }
-  } catch {
+  } catch (err) {
+    if (activeDetailsAbortController && activeDetailsAbortController.signal.aborted) return;
     if (fetchToken === activeDetailsFetchToken) {
       detailsLoadingBar.classList.add("hidden");
+      if (err?.name !== "AbortError") {
+        detailsSubline.textContent = "Could not load details • Tap ↻ to retry";
+        detailsSubline.classList.remove("hidden");
+      }
     }
   }
 }
@@ -2950,13 +3004,6 @@ function closeEntrySheet() {
 
 openAddSheetBtn.addEventListener("click", openAddSheet);
 closeEntrySheetBtn.addEventListener("click", closeEntrySheet);
-
-if (sheetSwitchToEditBtn) {
-  sheetSwitchToEditBtn.addEventListener("click", () => {
-    const item = entries.find((x) => x.id === activeDetailsItemId);
-    if (item) openEditSheet(item);
-  });
-}
 
 if (detailsEditFooterBtn) {
   detailsEditFooterBtn.addEventListener("click", () => {

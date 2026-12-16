@@ -1967,7 +1967,8 @@ input::placeholder {
 }
 
 .cast-mini-card {
-  flex: 0 0 82px;
+  flex: 0 0 74px;
+  max-width: 78px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 11px;
