@@ -2191,19 +2191,22 @@ async function fetchAniListRichDetails(item, signal) {
     .map((e) => e.node?.name?.full)
     .filter(Boolean);
 
-  const cast = (m.characters?.edges || []).map((edge) => {
-    const charName = edge.node?.name?.full || "Unknown";
-    const vaName = edge.voiceActors?.[0]?.name?.full || "";
-    const roleLabel = edge.role === "MAIN" ? "Main" : "Supporting";
-    return {
-      name: charName,
-      subtitle: vaName ? `VA: ${vaName}` : roleLabel,
-      avatar: upgradePosterUrl(edge.node?.image?.large || edge.node?.image?.medium || ""),
-      bio: vaName
-        ? `${charName} (${roleLabel} character) — Voiced by ${vaName}`
-        : `${charName} (${roleLabel} character)`
-    };
-  });
+  const cast = (m.characters?.edges || [])
+    .slice()
+    .sort((a, b) => (a.role === "MAIN" ? 0 : 1) - (b.role === "MAIN" ? 0 : 1))
+    .map((edge) => {
+      const charName = edge.node?.name?.full || "Unknown";
+      const vaName = edge.voiceActors?.[0]?.name?.full || "";
+      const roleLabel = edge.role === "MAIN" ? "Main" : "Supporting";
+      return {
+        name: charName,
+        subtitle: vaName ? `VA: ${vaName}` : roleLabel,
+        avatar: upgradePosterUrl(edge.node?.image?.large || edge.node?.image?.medium || ""),
+        bio: vaName
+          ? `${charName} (${roleLabel} character) — Voiced by ${vaName}`
+          : `${charName} (${roleLabel} character)`
+      };
+    });
 
   const allowedRelTypes = new Set(["SEQUEL", "PREQUEL", "SIDE_STORY", "SPIN_OFF", "PARENT"]);
   const relations = (m.relations?.edges || [])
@@ -2279,8 +2282,12 @@ async function fetchJikanRichFallback(item, signal) {
   let cast = [];
   if (malId) {
     try {
-      const charRes = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/characters`, signal, {}, 3500);
-      cast = (charRes?.data || []).slice(0, 10).map((c) => {
+      const charRes = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/characters`, signal, {}, 4500);
+      cast = (charRes?.data || [])
+        .slice()
+        .sort((a, b) => (String(a.role).toLowerCase() === "main" ? 0 : 1) - (String(b.role).toLowerCase() === "main" ? 0 : 1))
+        .slice(0, 10)
+        .map((c) => {
         const va = (c.voice_actors || []).find((v) => v.language === "Japanese") || c.voice_actors?.[0];
         const charName = c.character?.name || "Unknown";
         const vaName = va?.person?.name || "";
