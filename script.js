@@ -2501,6 +2501,44 @@ async function fetchJikanRichFallback(item, signal) {
   };
 }
 
+const actorAvatarCache = new Map();
+
+async function fetchWikiActorAvatar(name, signal) {
+  const key = String(name || "").trim().toLowerCase();
+  if (!key) return "";
+  if (actorAvatarCache.has(key)) return actorAvatarCache.get(key);
+  try {
+    const url =
+      "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*" +
+      `&titles=${encodeURIComponent(name.trim())}` +
+      "&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=300";
+    const json = await fetchJSON(url, signal, {}, 2600);
+    const pages = Object.values(json?.query?.pages || {});
+    const src = pages[0]?.thumbnail?.source ? secureUrl(pages[0].thumbnail.source) : "";
+    actorAvatarCache.set(key, src);
+    return src;
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    actorAvatarCache.set(key, "");
+    return "";
+  }
+}
+
+async function hydrateCastAvatars(cast, signal) {
+  if (!Array.isArray(cast) || !cast.length) return cast;
+  const targets = cast.filter((p) => p && p.name && !p.avatar).slice(0, 8);
+  if (!targets.length) return cast;
+  await Promise.all(
+    targets.map(async (person) => {
+      try {
+        const avatar = await fetchWikiActorAvatar(person.name, signal);
+        if (avatar) person.avatar = avatar;
+      } catch {}
+    })
+  );
+  return cast;
+}
+
 async function fetchTVMazeRichDetails(item, signal) {
   const ext = String(item.externalId || "");
   let show = null;
@@ -2581,6 +2619,8 @@ async function fetchTVMazeRichDetails(item, signal) {
       : /^to be determined$/i.test(rawStatus)
       ? ""
       : rawStatus;
+
+  await hydrateCastAvatars(cast, signal);
 
   return {
     airStatus,
@@ -2682,6 +2722,8 @@ async function fetchMovieRichDetails(item, signal) {
       sublineParts.push(bestPage.description);
     }
   } catch {}
+
+  await hydrateCastAvatars(cast, signal);
 
   return {
     airStatus: "Released",
