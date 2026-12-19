@@ -2379,6 +2379,39 @@ async function fetchJikanRichFallback(item, signal) {
     } catch {}
   }
 
+  let relations = [];
+  if (malId) {
+    try {
+      const relRes = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/relations`, signal, {}, 4000);
+      const allowedRelMap = {
+        "Sequel": "SEQUEL",
+        "Prequel": "PREQUEL",
+        "Side story": "SIDE STORY",
+        "Spin-off": "SPIN OFF",
+        "Parent story": "PARENT"
+      };
+      for (const group of (relRes?.data || [])) {
+        const relLabel = allowedRelMap[group.relation];
+        if (!relLabel) continue;
+        for (const entry of (group.entry || [])) {
+          if (!entry?.name || !entry?.mal_id) continue;
+          const isRelManga = String(entry.type || "").toLowerCase() === "manga";
+          const relCategory = isRelManga ? "Comic" : "Anime";
+          relations.push({
+            relationLabel: relLabel,
+            title: entry.name,
+            category: relCategory,
+            poster: "",
+            externalId: isRelManga ? `mal_manga_${entry.mal_id}` : `mal_${entry.mal_id}`,
+            totalEpisodes: null
+          });
+          if (relations.length >= 8) break;
+        }
+        if (relations.length >= 8) break;
+      }
+    } catch {}
+  }
+
   return {
     airStatus: mediaData.airing || mediaData.publishing ? "Airing / Releasing" : mediaData.status || "",
     score: mediaData.score ? `${Number(mediaData.score).toFixed(1)} ★` : "",
@@ -2396,7 +2429,7 @@ async function fetchJikanRichFallback(item, signal) {
       : buildTrailerUrl(null, item.title, item.category),
     castHeading: "Characters & Voice Cast",
     cast,
-    relations: []
+    relations
   };
 }
 
@@ -2481,6 +2514,29 @@ async function fetchTVMazeRichDetails(item, signal) {
       ? ""
       : rawStatus;
 
+  let relations = [];
+  if (show.id) {
+    try {
+      const seasonMeta = await fetchTVMazeSeasonsMetadata(String(show.id));
+      if (seasonMeta && seasonMeta.epMap) {
+        const curSeason = Math.max(1, parseInt(item.season, 10) || 1);
+        const seasonNums = Object.keys(seasonMeta.epMap)
+          .map(Number)
+          .filter((n) => n > 0 && n !== curSeason)
+          .sort((a, b) => a - b)
+          .slice(0, 8);
+        relations = seasonNums.map((sNum) => ({
+          relationLabel: sNum < curSeason ? `SEASON ${sNum}` : `SEASON ${sNum}`,
+          title: `${show.name} — Season ${sNum}`,
+          category: item.category,
+          poster: upgradePosterUrl(show.image?.medium || show.image?.original || item.poster || ""),
+          externalId: `tvmaze_${show.id}_s${sNum}`,
+          totalEpisodes: seasonMeta.epMap[sNum] || null
+        }));
+      }
+    } catch {}
+  }
+
   return {
     airStatus,
     score: show.rating?.average ? `${Number(show.rating.average).toFixed(1)} ★` : "",
@@ -2496,7 +2552,7 @@ async function fetchTVMazeRichDetails(item, signal) {
     trailerUrl: buildTrailerUrl(null, item.title, item.category),
     castHeading: "Cast",
     cast,
-    relations: []
+    relations
   };
 }
 
@@ -2504,8 +2560,9 @@ async function fetchMovieRichDetails(item, signal) {
   let synopsis = "";
   let sublineParts = [];
   let cast = [];
+  let relations = [];
 
-  // 1. IMDb Suggest for release year & top-billed stars
+  // 1. IMDb Suggest for release year, top-billed stars & related franchise titles
   try {
     const clean = item.title.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (clean) {
@@ -2515,7 +2572,8 @@ async function fetchMovieRichDetails(item, signal) {
         2800,
         `imdb$${clean}`
       );
-      const hit = (imdbData?.d || []).find(
+      const allHits = Array.isArray(imdbData?.d) ? imdbData.d : [];
+      const hit = allHits.find(
         (r) =>
           (item.externalId && `imdb_${r.id}` === item.externalId) ||
           normalizeTitle(r.l) === normalizeTitle(item.title)
@@ -2532,6 +2590,34 @@ async function fetchMovieRichDetails(item, signal) {
           }));
         }
       }
+
+      const movieTypes = new Set(["feature", "movie", "tvMovie", "video"]);
+      const baseTitle = extractFranchiseBase(item.title);
+      const normCurrent = normalizeTitle(item.title);
+      relations = allHits
+        .filter((r) => {
+          if (!r || !r.l || !String(r.id || "").startsWith("tt") || !movieTypes.has(r.qid)) return false;
+          if (hit && r.id === hit.id) return false;
+          const normCand = normalizeTitle(r.l);
+          if (normCand === normCurrent) return false;
+          return isRelatedFranchiseTitle(baseTitle, extractFranchiseBase(r.l));
+        })
+        .slice(0, 8)
+        .map((r) => {
+          const rawImg = Array.isArray(r.i) ? r.i[0] : (r.i?.imageUrl || "");
+          const thumbUrl = rawImg ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_QL80_UX600_.jpg") : "";
+          const relLabel = hit?.y && r.y
+            ? (Number(r.y) < Number(hit.y) ? "PREQUEL / EARLIER" : "SEQUEL / RELATED")
+            : "RELATED";
+          return {
+            relationLabel: relLabel,
+            title: r.l,
+            category: "Movie",
+            poster: secureUrl(thumbUrl),
+            externalId: `imdb_${r.id}`,
+            totalEpisodes: null
+          };
+        });
     }
   } catch {}
 
@@ -2561,7 +2647,7 @@ async function fetchMovieRichDetails(item, signal) {
     trailerUrl: buildTrailerUrl(null, item.title, "Movie"),
     castHeading: "Top Cast",
     cast,
-    relations: []
+    relations
   };
 }
 
