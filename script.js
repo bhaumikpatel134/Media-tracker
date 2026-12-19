@@ -280,6 +280,48 @@ function showToast(msg) {
   toastTimeout = setTimeout(() => toastBanner.classList.add("hidden"), 2800);
 }
 
+let undoToastTimer = null;
+function showUndoToast(message, onUndo, durationMs = 4500) {
+  const existing = document.getElementById("undoToast");
+  if (existing) existing.remove();
+  if (undoToastTimer) {
+    clearTimeout(undoToastTimer);
+    undoToastTimer = null;
+  }
+
+  const toast = document.createElement("div");
+  toast.id = "undoToast";
+  toast.className = "undo-toast";
+
+  const text = document.createElement("span");
+  text.className = "undo-toast-text";
+  text.textContent = message;
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "undo-toast-btn";
+  btn.textContent = "Undo";
+  btn.addEventListener("click", async () => {
+    clearTimeout(undoToastTimer);
+    undoToastTimer = null;
+    toast.classList.remove("is-visible");
+    setTimeout(() => toast.remove(), 180);
+    if (typeof onUndo === "function") await onUndo();
+  });
+
+  toast.appendChild(text);
+  toast.appendChild(btn);
+  document.body.appendChild(toast);
+
+  requestAnimationFrame(() => toast.classList.add("is-visible"));
+
+  undoToastTimer = setTimeout(() => {
+    toast.classList.remove("is-visible");
+    setTimeout(() => toast.remove(), 180);
+  }, durationMs);
+}
+
+
 let activeDialogResolver = null;
 function showDarkDialog({ title, message, buttons }) {
   if (activeDialogResolver) {
@@ -1953,7 +1995,7 @@ sheetRefreshBtn.addEventListener("click", async () => {
   if (!item) return;
   sheetRefreshBtn.classList.add("spinning");
   try {
-    const cacheKey = `${item.category}::${item.externalId || normalizeTitle(item.title)}`;
+    const cacheKey = getDetailsCacheKey(item);
     detailsCache.delete(cacheKey);
     await refreshSingleEntryMetadata(item, false);
     if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
@@ -2070,8 +2112,44 @@ document.addEventListener("mousedown", (e) => {
 // 8C. ON-DEMAND DETAILS, CAST, TRAILER & RELATIONS FETCHER (v2.0.9)
 // ==========================================
 const detailsCache = new Map();
+const DETAILS_TTL_FULL_MS = 30 * 60 * 1000;
+const DETAILS_TTL_PARTIAL_MS = 2 * 60 * 1000;
 let activeDetailsItemId = "";
 let activeDetailsFetchToken = 0;
+
+function getDetailsCacheKey(item) {
+  return `${item.category}::${item.externalId || normalizeTitle(item.title)}`;
+}
+
+function isPartialDetailsPayload(payload) {
+  if (!payload) return true;
+  const hasCast = Array.isArray(payload.cast) && payload.cast.length > 0;
+  const hasGenres = Array.isArray(payload.genres) && payload.genres.length > 0;
+  const hasScore = Boolean(payload.score);
+  return !hasCast || (!hasGenres && !hasScore);
+}
+
+function getCachedDetails(cacheKey) {
+  const entry = detailsCache.get(cacheKey);
+  if (!entry) return null;
+  if (typeof entry !== "object" || !("expiresAt" in entry)) return entry;
+  if (Date.now() > entry.expiresAt) {
+    detailsCache.delete(cacheKey);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedDetails(cacheKey, payload) {
+  if (!payload) return;
+  const ttl = isPartialDetailsPayload(payload)
+    ? DETAILS_TTL_PARTIAL_MS
+    : DETAILS_TTL_FULL_MS;
+  detailsCache.set(cacheKey, {
+    data: payload,
+    expiresAt: Date.now() + ttl
+  });
+}
 
 function stripHtmlTags(raw) {
   if (!raw) return "";
@@ -2599,8 +2677,9 @@ async function fetchMangaDexComicFallback(item, signal) {
 }
 
 async function fetchRichDetailsForItem(item, signal) {
-  const cacheKey = `${item.category}::${item.externalId || normalizeTitle(item.title)}`;
-  if (detailsCache.has(cacheKey)) return detailsCache.get(cacheKey);
+  const cacheKey = getDetailsCacheKey(item);
+  const cached = getCachedDetails(cacheKey);
+  if (cached) return cached;
 
   let data = null;
   if (item.category === "Anime" || item.category === "Comic") {
@@ -2637,7 +2716,7 @@ async function fetchRichDetailsForItem(item, signal) {
   }
 
   if (data) {
-    detailsCache.set(cacheKey, data);
+    setCachedDetails(cacheKey, data);
   }
   return data;
 }
@@ -3394,45 +3473,65 @@ async function quickIncrementCard(id) {
   const item = entries.find((x) => x.id === id);
   if (!item) return;
 
+  const prevSnapshot = {
+    status: item.status,
+    season: item.season,
+    episode: item.episode,
+    timestamp: item.timestamp,
+    updatedAt: item.updatedAt
+  };
+
+  let toastMsg = "";
+
   if (item.category === "Movie") {
     item.status = "Completed";
     item.timestamp = "";
     item.updatedAt = Date.now();
-    renderAll();
-    await persistEntries();
-    showToast(`Completed "${item.title}"`);
-    return;
+    toastMsg = `Completed "${item.title}"`;
+  } else {
+    const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
+    const currentEp = Math.max(1, parseInt(item.episode, 10) || 1);
+
+    if (maxEp && currentEp >= maxEp) {
+      item.episode = maxEp;
+      item.status = "Completed";
+      if (item.category !== "Comic") item.timestamp = "";
+      item.updatedAt = Date.now();
+      toastMsg = `Completed "${item.title}"`;
+    } else {
+      const nextEp = maxEp ? Math.min(maxEp, currentEp + 1) : currentEp + 1;
+      item.episode = nextEp;
+      if (item.category !== "Comic") {
+        item.timestamp = "";
+      }
+
+      if (item.status === "Plan to Watch") item.status = "Watching";
+      if (item.status === "Plan to Read") item.status = "Reading";
+      if (maxEp && item.episode >= maxEp) {
+        item.status = "Completed";
+        toastMsg = `Completed "${item.title}"!`;
+      } else {
+        const unit = item.category === "Comic" ? `Ch ${nextEp}` : `Ep ${nextEp}`;
+        toastMsg = `${item.title} → ${unit}`;
+      }
+      item.updatedAt = Date.now();
+    }
   }
 
-  const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
-  const currentEp = Math.max(1, parseInt(item.episode, 10) || 1);
-
-  if (maxEp && currentEp >= maxEp) {
-    item.episode = maxEp;
-    item.status = "Completed";
-    if (item.category !== "Comic") item.timestamp = "";
-    item.updatedAt = Date.now();
-    renderAll();
-    await persistEntries();
-    return;
-  }
-
-  const nextEp = maxEp ? Math.min(maxEp, currentEp + 1) : currentEp + 1;
-  item.episode = nextEp;
-  if (item.category !== "Comic") {
-    item.timestamp = "";
-  }
-
-  if (item.status === "Plan to Watch") item.status = "Watching";
-  if (item.status === "Plan to Read") item.status = "Reading";
-  if (maxEp && item.episode >= maxEp) {
-    item.status = "Completed";
-    showToast(`Completed "${item.title}"!`);
-  }
-
-  item.updatedAt = Date.now();
   renderAll();
   await persistEntries();
+
+  if (toastMsg) {
+    showUndoToast(toastMsg, async () => {
+      Object.assign(item, prevSnapshot);
+      renderAll();
+      if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
+        syncDetailsProgressCard(item);
+      }
+      await persistEntries();
+      showToast("Undid progress update");
+    });
+  }
 }
 
 async function deleteEntry(item) {
@@ -3446,6 +3545,7 @@ async function deleteEntry(item) {
   });
 
   if (!confirmed) return;
+  detailsCache.delete(getDetailsCacheKey(item));
   entries = entries.filter((x) => x.id !== item.id);
   if (editEntryId.value === item.id) closeEntrySheet();
   renderAll();
