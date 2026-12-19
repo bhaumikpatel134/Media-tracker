@@ -2121,12 +2121,14 @@ function getDetailsCacheKey(item) {
   return `${item.category}::${item.externalId || normalizeTitle(item.title)}`;
 }
 
-function isPartialDetailsPayload(payload) {
+function isPartialDetailsPayload(payload, item = null) {
   if (!payload) return true;
   const hasCast = Array.isArray(payload.cast) && payload.cast.length > 0;
   const hasGenres = Array.isArray(payload.genres) && payload.genres.length > 0;
   const hasScore = Boolean(payload.score);
-  return !hasCast || (!hasGenres && !hasScore);
+  const hasRelations = Array.isArray(payload.relations) && payload.relations.length > 0;
+  const expectsRelations = !item || item.category !== "Movie";
+  return !hasCast || (!hasGenres && !hasScore) || (expectsRelations && !hasRelations);
 }
 
 function getCachedDetails(cacheKey) {
@@ -2140,9 +2142,9 @@ function getCachedDetails(cacheKey) {
   return entry.data;
 }
 
-function setCachedDetails(cacheKey, payload) {
+function setCachedDetails(cacheKey, payload, item = null) {
   if (!payload) return;
-  const ttl = isPartialDetailsPayload(payload)
+  const ttl = isPartialDetailsPayload(payload, item)
     ? DETAILS_TTL_PARTIAL_MS
     : DETAILS_TTL_FULL_MS;
   detailsCache.set(cacheKey, {
@@ -2518,10 +2520,14 @@ async function fetchTVMazeRichDetails(item, signal) {
   if (show.id) {
     try {
       const seasonMeta = await fetchTVMazeSeasonsMetadata(String(show.id));
-      if (seasonMeta && seasonMeta.epMap) {
+      if (seasonMeta) {
         const curSeason = Math.max(1, parseInt(item.season, 10) || 1);
-        const seasonNums = Object.keys(seasonMeta.epMap)
-          .map(Number)
+        const maxS = Number(seasonMeta.maxSeasons) || 0;
+        const epKeys = Object.keys(seasonMeta.epMap || {}).map(Number).filter((n) => n > 0);
+        const allSeasonNums = maxS > 0
+          ? Array.from({ length: maxS }, (_, i) => i + 1)
+          : epKeys;
+        const seasonNums = [...new Set(allSeasonNums)]
           .filter((n) => n > 0 && n !== curSeason)
           .sort((a, b) => a - b)
           .slice(0, 8);
@@ -2531,7 +2537,7 @@ async function fetchTVMazeRichDetails(item, signal) {
           category: item.category,
           poster: upgradePosterUrl(show.image?.medium || show.image?.original || item.poster || ""),
           externalId: `tvmaze_${show.id}_s${sNum}`,
-          totalEpisodes: seasonMeta.epMap[sNum] || null
+          totalEpisodes: (seasonMeta.epMap && seasonMeta.epMap[sNum]) || null
         }));
       }
     } catch {}
@@ -2802,7 +2808,7 @@ async function fetchRichDetailsForItem(item, signal) {
   }
 
   if (data) {
-    setCachedDetails(cacheKey, data);
+    setCachedDetails(cacheKey, data, item);
   }
   return data;
 }
