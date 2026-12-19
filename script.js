@@ -2127,7 +2127,7 @@ function isPartialDetailsPayload(payload, item = null) {
   const hasGenres = Array.isArray(payload.genres) && payload.genres.length > 0;
   const hasScore = Boolean(payload.score);
   const hasRelations = Array.isArray(payload.relations) && payload.relations.length > 0;
-  const expectsRelations = !item || item.category !== "Movie";
+  const expectsRelations = !item || item.category === "Anime" || item.category === "Comic";
   return !hasCast || (!hasGenres && !hasScore) || (expectsRelations && !hasRelations);
 }
 
@@ -2256,13 +2256,66 @@ async function fetchAniListRichDetails(item, signal) {
     }
   }`;
 
-  const json = await fetchJSON("https://graphql.anilist.co", signal, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query: gql, variables })
-  }, 5500);
+  let json = null;
+  try {
+    json = await fetchJSON("https://graphql.anilist.co", signal, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: gql, variables })
+    }, 5500);
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+  }
 
-  const m = json?.data?.Media;
+  let m = json?.data?.Media || null;
+  if (!m && idVarDecl) {
+    try {
+      const retryGql = `query ($search: String) {
+        Media(search: $search, type: ${mediaType}, isAdult: false) {
+          id idMal
+          title { english romaji }
+          status
+          seasonYear
+          format
+          episodes
+          chapters
+          averageScore
+          genres
+          description(asHtml: false)
+          trailer { id site }
+          studios(isMain: true) { nodes { name } }
+          staff(perPage: 4) {
+            edges { role node { name { full } } }
+          }
+          characters(sort: [ROLE, RELEVANCE], perPage: 10) {
+            edges {
+              role
+              node { name { full } image { medium large } }
+              voiceActors(language: JAPANESE, sort: [RELEVANCE]) {
+                name { full }
+              }
+            }
+          }
+          relations {
+            edges {
+              relationType
+              node {
+                id idMal type format episodes chapters
+                title { english romaji }
+                coverImage { large medium }
+              }
+            }
+          }
+        }
+      }`;
+      const retryJson = await fetchJSON("https://graphql.anilist.co", signal, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ query: retryGql, variables: { search: item.title } })
+      }, 5500);
+      m = retryJson?.data?.Media || null;
+    } catch {}
+  }
   if (!m) return null;
 
   const studioNames = (m.studios?.nodes || []).map((s) => s.name).filter(Boolean);
@@ -2288,7 +2341,7 @@ async function fetchAniListRichDetails(item, signal) {
       };
     });
 
-  const allowedRelTypes = new Set(["SEQUEL", "PREQUEL", "SIDE_STORY", "SPIN_OFF", "PARENT"]);
+  const allowedRelTypes = new Set(["SEQUEL", "PREQUEL", "SIDE_STORY", "SPIN_OFF", "PARENT", "ALTERNATIVE"]);
   const relations = (m.relations?.edges || [])
     .filter((e) => allowedRelTypes.has(e.relationType) && e.node)
     .slice(0, 8)
@@ -2340,6 +2393,19 @@ async function fetchAniListRichDetails(item, signal) {
   };
 }
 
+async function fetchJikanWithRetry(url, signal, ms = 4500) {
+  try {
+    return await fetchJSON(url, signal, {}, ms);
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    if (String(err.message || "").includes("429")) {
+      await new Promise((r) => setTimeout(r, 900));
+      return await fetchJSON(url, signal, {}, ms);
+    }
+    throw err;
+  }
+}
+
 async function fetchJikanRichFallback(item, signal) {
   const isComic = item.category === "Comic";
   const kind = isComic ? "manga" : "anime";
@@ -2362,7 +2428,7 @@ async function fetchJikanRichFallback(item, signal) {
   let cast = [];
   if (malId) {
     try {
-      const charRes = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/characters`, signal, {}, 4500);
+      const charRes = await fetchJikanWithRetry(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/characters`, signal, 4500);
       cast = (charRes?.data || [])
         .slice()
         .sort((a, b) => (String(a.role).toLowerCase() === "main" ? 0 : 1) - (String(b.role).toLowerCase() === "main" ? 0 : 1))
@@ -2384,7 +2450,7 @@ async function fetchJikanRichFallback(item, signal) {
   let relations = [];
   if (malId) {
     try {
-      const relRes = await fetchJSON(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/relations`, signal, {}, 4000);
+      const relRes = await fetchJikanWithRetry(`https://api.jikan.moe/v4/${kind}/${encodeURIComponent(malId)}/relations`, signal, 4000);
       const allowedRelMap = {
         "Sequel": "SEQUEL",
         "Prequel": "PREQUEL",
@@ -2516,33 +2582,6 @@ async function fetchTVMazeRichDetails(item, signal) {
       ? ""
       : rawStatus;
 
-  let relations = [];
-  if (show.id) {
-    try {
-      const seasonMeta = await fetchTVMazeSeasonsMetadata(String(show.id));
-      if (seasonMeta) {
-        const curSeason = Math.max(1, parseInt(item.season, 10) || 1);
-        const maxS = Number(seasonMeta.maxSeasons) || 0;
-        const epKeys = Object.keys(seasonMeta.epMap || {}).map(Number).filter((n) => n > 0);
-        const allSeasonNums = maxS > 0
-          ? Array.from({ length: maxS }, (_, i) => i + 1)
-          : epKeys;
-        const seasonNums = [...new Set(allSeasonNums)]
-          .filter((n) => n > 0 && n !== curSeason)
-          .sort((a, b) => a - b)
-          .slice(0, 8);
-        relations = seasonNums.map((sNum) => ({
-          relationLabel: sNum < curSeason ? `SEASON ${sNum}` : `SEASON ${sNum}`,
-          title: `${show.name} — Season ${sNum}`,
-          category: item.category,
-          poster: upgradePosterUrl(show.image?.medium || show.image?.original || item.poster || ""),
-          externalId: `tvmaze_${show.id}_s${sNum}`,
-          totalEpisodes: (seasonMeta.epMap && seasonMeta.epMap[sNum]) || null
-        }));
-      }
-    } catch {}
-  }
-
   return {
     airStatus,
     score: show.rating?.average ? `${Number(show.rating.average).toFixed(1)} ★` : "",
@@ -2558,7 +2597,7 @@ async function fetchTVMazeRichDetails(item, signal) {
     trailerUrl: buildTrailerUrl(null, item.title, item.category),
     castHeading: "Cast",
     cast,
-    relations
+    relations: []
   };
 }
 
