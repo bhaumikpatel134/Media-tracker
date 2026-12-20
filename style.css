@@ -3542,3 +3542,69 @@ body.appearance-modal-open { overflow:hidden; }
   margin-top: auto;
   padding-top: 6px;
 }
+
+/* ==========================================
+   v3.1.4+ EXACT INLINE CHECKBOX PILL LOCK
+   ========================================== */
+.entry-list-choices {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+
+.entry-list-choice {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  padding: 10px 12px !important;
+  border-radius: 12px !important;
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  cursor: pointer !important;
+}
+
+.entry-list-choice input[type="checkbox"] {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  flex: 0 0 18px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 5px !important;
+  border: 1.5px solid var(--border-strong) !important;
+  background: var(--surface) !important;
+  display: grid !important;
+  place-items: center !important;
+}
+
+.entry-list-choice input[type="checkbox"]:checked {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+.entry-list-choice input[type="checkbox"]:checked::after {
+  content: "✓" !important;
+  color: #fff !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+}
+
+.entry-list-choice span {
+  display: inline-block !important;
+  font-size: 0.85rem !important;
+  font-weight: 600 !important;
+  color: var(--text) !important;
+  line-height: 1.2 !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
