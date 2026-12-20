@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=2.0.9j" />
+  <link rel="stylesheet" href="style.css?v=2.0.10" />
 </head>
 <body>
   <div class="app-shell">
@@ -45,6 +45,7 @@
         <button type="button" id="refreshAllBtn" class="btn btn-icon" title="Refresh HD posters & episode counts" aria-label="Refresh metadata">↻</button>
         <button type="button" id="exportBtn" class="btn btn-icon" title="Export JSON backup" aria-label="Export JSON backup">↑</button>
         <button type="button" id="importBtn" class="btn btn-icon" title="Import JSON backup" aria-label="Import JSON backup">↓</button>
+        <button type="button" id="openAppearanceBtn" class="btn btn-icon appearance-trigger" title="Appearance settings" aria-label="Appearance settings">◐</button>
         <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
         <button id="openAuthBtn" class="btn btn-secondary btn-sm" type="button">Sign In</button>
       </div>
@@ -412,10 +413,62 @@
     </div>
   </div>
 
+  <!-- Appearance preferences -->
+  <div id="appearanceModal" class="modal-backdrop appearance-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="appearanceTitle">
+    <section class="modal-card appearance-card">
+      <div class="modal-header">
+        <div>
+          <span class="appearance-eyebrow">PERSONALIZE</span>
+          <h2 id="appearanceTitle">Appearance</h2>
+        </div>
+        <button type="button" id="closeAppearanceBtn" class="icon-close" aria-label="Close appearance settings">&times;</button>
+      </div>
+      <p class="modal-subtext">Make your library feel like yours. These preferences are saved on this device.</p>
+      <div class="appearance-setting">
+        <div><h3>Theme</h3><p>Choose the overall look.</p></div>
+        <div class="appearance-choice-row" role="group" aria-label="Theme">
+          <button type="button" class="appearance-choice" data-theme-choice="dark">Dark</button>
+          <button type="button" class="appearance-choice" data-theme-choice="soft">Soft dark</button>
+          <button type="button" class="appearance-choice" data-theme-choice="light">Light</button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Accent color</h3><p>Used for highlights and actions.</p></div>
+        <div class="swatch-row" role="group" aria-label="Accent color">
+          <button type="button" class="color-swatch" data-accent-choice="violet" aria-label="Violet accent"><span></span></button>
+          <button type="button" class="color-swatch" data-accent-choice="blue" aria-label="Blue accent"><span></span></button>
+          <button type="button" class="color-swatch" data-accent-choice="teal" aria-label="Teal accent"><span></span></button>
+          <button type="button" class="color-swatch" data-accent-choice="rose" aria-label="Rose accent"><span></span></button>
+          <button type="button" class="color-swatch" data-accent-choice="amber" aria-label="Amber accent"><span></span></button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Background</h3><p>Keep the canvas calm or add a subtle glow.</p></div>
+        <div class="appearance-choice-row" role="group" aria-label="Background">
+          <button type="button" class="appearance-choice" data-background-choice="plain">Plain</button>
+          <button type="button" class="appearance-choice" data-background-choice="glow">Soft glow</button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Library density</h3><p>Choose card spacing.</p></div>
+        <div class="appearance-choice-row" role="group" aria-label="Library density">
+          <button type="button" class="appearance-choice" data-density-choice="comfortable">Comfortable</button>
+          <button type="button" class="appearance-choice" data-density-choice="compact">Compact</button>
+        </div>
+      </div>
+      <div class="appearance-footer">
+        <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
+        <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Done</button>
+      </div>
+    </section>
+  </div>
+
   <!-- Toast Banner -->
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
+  <!-- Appearance controls are isolated from tracker logic. -->
+  <script src="appearance.js?v=1"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=2.0.9j"></script>
+  <script type="module" src="script.js?v=2.0.10"></script>
 </body>
 </html>
