@@ -3432,3 +3432,75 @@ body.appearance-modal-open { overflow:hidden; }
     font-size: 0.68rem;
   }
 }
+
+/* ==========================================
+   v3.1.4 POLISH: FULL SHEET TITLE, NON-STICKY MOBILE HEADER,
+   FIXED CHECKBOX PILL & CHECKLIST POSTER THUMBNAILS
+   ========================================== */
+#sheetTitle {
+  display: block;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: initial;
+  overflow: visible;
+  white-space: normal;
+  word-break: break-word;
+}
+
+@media (max-width: 699px) {
+  .sheet-header {
+    position: static;
+    top: auto;
+    margin: 0 0 14px;
+    padding: 0 0 12px;
+  }
+}
+
+.entry-list-choice input[type="checkbox"],
+.list-title-check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  margin: 0;
+}
+
+.list-title-check-thumb {
+  width: 36px;
+  height: 50px;
+  flex: 0 0 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+}
+
+.list-title-check-thumb-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+/* ==========================================
+   v3.1.4+ PINNED SHEET ACTIONS ON MOBILE (NO VERSION BUMP)
+   ========================================== */
+@media (max-width: 699px) {
+  .bottom-sheet {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bottom-sheet > form#mediaForm:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .bottom-sheet .sheet-actions {
+    margin-top: auto;
+    padding-top: 12px;
+  }
+}

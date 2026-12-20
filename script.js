@@ -344,7 +344,27 @@ function renderListTitlesChecklist() {
     const catSpan = document.createElement("small");
     catSpan.textContent = `${item.category} • ${item.status}`;
     textWrap.append(titleSpan, catSpan);
-    row.append(cb, textWrap);
+    const thumbPoster = upgradePosterUrl(item.poster);
+    let thumbEl;
+    if (thumbPoster) {
+      thumbEl = document.createElement("img");
+      thumbEl.className = "list-title-check-thumb";
+      thumbEl.src = thumbPoster;
+      thumbEl.alt = "";
+      thumbEl.loading = "lazy";
+      thumbEl.referrerPolicy = "no-referrer";
+      thumbEl.onerror = () => {
+        const fb = document.createElement("div");
+        fb.className = "list-title-check-thumb list-title-check-thumb-fallback";
+        fb.textContent = item.category ? item.category.slice(0, 1) : "•";
+        thumbEl.replaceWith(fb);
+      };
+    } else {
+      thumbEl = document.createElement("div");
+      thumbEl.className = "list-title-check-thumb list-title-check-thumb-fallback";
+      thumbEl.textContent = item.category ? item.category.slice(0, 1) : "•";
+    }
+    row.append(cb, thumbEl, textWrap);
     listEl.appendChild(row);
   });
 }
