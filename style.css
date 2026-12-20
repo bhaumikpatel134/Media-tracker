@@ -3233,3 +3233,37 @@ body.appearance-modal-open { overflow:hidden; }
 }
 :root[data-theme="light"] .mobile-bottom-nav { background:rgba(255,255,255,.94); border-color:rgba(24,32,51,.14); }
 :root[data-theme="light"] .bottom-nav-add { color:#fff; }
+
+/* ==========================================
+   v3.1.1 POLISH: APPEARANCE SCROLL-LOCK, APPLY FIT & CLEAN MOBILE MENU
+   ========================================== */
+.appearance-backdrop {
+  overscroll-behavior: contain;
+}
+
+.appearance-card {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 699px) {
+  .app-shell {
+    padding-bottom: calc(116px + env(safe-area-inset-bottom));
+  }
+
+  .tools-menu-trigger {
+    width: auto;
+    min-width: 42px;
+    padding: 0 10px;
+    font-size: 0.78rem;
+  }
+
+  .tools-menu-trigger::first-letter {
+    font-size: inherit;
+  }
+
+  .appearance-card {
+    max-height: 86dvh;
+    padding: 18px 16px calc(22px + env(safe-area-inset-bottom));
+  }
+}

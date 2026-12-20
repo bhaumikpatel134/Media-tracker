@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=3.1.0" />
+  <link rel="stylesheet" href="style.css?v=3.1.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -42,7 +42,7 @@
       </div>
 
       <div class="header-actions">
-        <details class="tools-menu">
+        <details id="toolsMenuDetails" class="tools-menu">
           <summary class="tools-menu-trigger" aria-label="More tools"><span class="more-glyph" aria-hidden="true">•••</span><span class="more-word">More</span></summary>
           <div class="tools-popover">
             <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters & episode counts">↻ <span>Refresh metadata</span></button>
@@ -486,7 +486,7 @@
       </div>
       <div class="appearance-footer">
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
-        <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Done</button>
+        <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
     </section>
   </div>
@@ -495,8 +495,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=3"></script>
+  <script src="appearance.js?v=3.1.1"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=3.1.0"></script>
+  <script type="module" src="script.js?v=3.1.1"></script>
 </body>
 </html>

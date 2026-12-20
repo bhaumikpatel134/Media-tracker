@@ -2,16 +2,20 @@
   const KEY = "media_tracker_appearance_v1";
   const defaults = { theme: "dark", accent: "violet", background: "glow", density: "comfortable" };
   const modal = document.getElementById("appearanceModal");
-  const openBtn = document.getElementById("openAppearanceBtn");
+  const triggers = [
+    document.getElementById("openAppearanceBtn"),
+    document.getElementById("openAppearanceNavBtn"),
+    document.getElementById("mobileSettingsNavBtn")
+  ].filter(Boolean);
   const closeBtn = document.getElementById("closeAppearanceBtn");
-  const doneBtn = document.getElementById("doneAppearanceBtn");
+  const applyBtn = document.getElementById("doneAppearanceBtn");
   const resetBtn = document.getElementById("resetAppearanceBtn");
-  if (!modal || !openBtn) return;
+  if (!modal || !triggers.length) return;
 
-  let prefs = { ...defaults };
+  let savedPrefs = { ...defaults };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
-    prefs = { ...defaults, ...saved };
+    savedPrefs = { ...defaults, ...saved };
   } catch {}
 
   const valid = {
@@ -21,52 +25,122 @@
     density: ["comfortable", "compact"]
   };
   Object.keys(valid).forEach((key) => {
-    if (!valid[key].includes(prefs[key])) prefs[key] = defaults[key];
+    if (!valid[key].includes(savedPrefs[key])) savedPrefs[key] = defaults[key];
   });
 
-  function apply(save = true) {
+  let draftPrefs = { ...savedPrefs };
+  let lastOpener = triggers[0];
+  let closeTimer = null;
+
+  function renderDomState(prefs) {
     const root = document.documentElement;
     root.dataset.theme = prefs.theme;
     root.dataset.accent = prefs.accent;
     root.dataset.background = prefs.background;
     root.dataset.density = prefs.density;
-    modal.querySelectorAll("[data-theme-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeChoice === prefs.theme)));
-    modal.querySelectorAll("[data-accent-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.accentChoice === prefs.accent)));
-    modal.querySelectorAll("[data-background-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.backgroundChoice === prefs.background)));
-    modal.querySelectorAll("[data-density-choice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.densityChoice === prefs.density)));
-    if (save) {
-      try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch {}
+    modal.querySelectorAll("[data-theme-choice]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.themeChoice === prefs.theme))
+    );
+    modal.querySelectorAll("[data-accent-choice]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.accentChoice === prefs.accent))
+    );
+    modal.querySelectorAll("[data-background-choice]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.backgroundChoice === prefs.background))
+    );
+    modal.querySelectorAll("[data-density-choice]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.densityChoice === prefs.density))
+    );
+  }
+
+  function syncSharedScrollLock() {
+    const api = window.MediaTrackerModalGuard;
+    if (api && typeof api.sync === "function") {
+      api.sync();
+    } else {
+      document.body.classList.toggle("modal-open", !modal.classList.contains("hidden"));
     }
   }
 
-  function open() {
+  function open(openerEl) {
+    clearTimeout(closeTimer);
+    lastOpener = openerEl || document.activeElement || triggers[0];
+    draftPrefs = { ...savedPrefs };
+    renderDomState(draftPrefs);
     modal.classList.remove("hidden");
-    openBtn.setAttribute("aria-expanded", "true");
-    document.body.classList.add("appearance-modal-open");
-    requestAnimationFrame(() => modal.classList.add("is-open"));
+    triggers.forEach((btn) => btn.setAttribute("aria-expanded", "true"));
+    syncSharedScrollLock();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => modal.classList.add("is-open"));
+    });
     const first = modal.querySelector("[aria-pressed='true']");
     if (first) first.focus();
   }
 
-  function close() {
+  function finishClose(commit) {
+    if (commit) {
+      savedPrefs = { ...draftPrefs };
+      try {
+        localStorage.setItem(KEY, JSON.stringify(savedPrefs));
+      } catch {}
+    } else {
+      draftPrefs = { ...savedPrefs };
+    }
+    renderDomState(savedPrefs);
     modal.classList.remove("is-open");
-    openBtn.setAttribute("aria-expanded", "false");
-    document.body.classList.remove("appearance-modal-open");
-    setTimeout(() => modal.classList.add("hidden"), 180);
-    openBtn.focus();
+    triggers.forEach((btn) => btn.setAttribute("aria-expanded", "false"));
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+      modal.classList.add("hidden");
+      syncSharedScrollLock();
+      if (lastOpener && typeof lastOpener.focus === "function") {
+        lastOpener.focus();
+      }
+    }, 180);
   }
 
-  openBtn.addEventListener("click", open);
-  closeBtn.addEventListener("click", close);
-  doneBtn.addEventListener("click", close);
-  modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !modal.classList.contains("hidden")) close();
+  triggers.forEach((btn) => btn.addEventListener("click", () => open(btn)));
+  if (closeBtn) closeBtn.addEventListener("click", () => finishClose(false));
+  if (applyBtn) applyBtn.addEventListener("click", () => finishClose(true));
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) finishClose(false);
   });
-  modal.querySelectorAll("[data-theme-choice]").forEach((b) => b.addEventListener("click", () => { prefs.theme = b.dataset.themeChoice; apply(); }));
-  modal.querySelectorAll("[data-accent-choice]").forEach((b) => b.addEventListener("click", () => { prefs.accent = b.dataset.accentChoice; apply(); }));
-  modal.querySelectorAll("[data-background-choice]").forEach((b) => b.addEventListener("click", () => { prefs.background = b.dataset.backgroundChoice; apply(); }));
-  modal.querySelectorAll("[data-density-choice]").forEach((b) => b.addEventListener("click", () => { prefs.density = b.dataset.densityChoice; apply(); }));
-  resetBtn.addEventListener("click", () => { prefs = { ...defaults }; apply(); });
-  apply(false);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+      e.preventDefault();
+      finishClose(false);
+    }
+  });
+
+  modal.querySelectorAll("[data-theme-choice]").forEach((b) =>
+    b.addEventListener("click", () => {
+      draftPrefs.theme = b.dataset.themeChoice;
+      renderDomState(draftPrefs);
+    })
+  );
+  modal.querySelectorAll("[data-accent-choice]").forEach((b) =>
+    b.addEventListener("click", () => {
+      draftPrefs.accent = b.dataset.accentChoice;
+      renderDomState(draftPrefs);
+    })
+  );
+  modal.querySelectorAll("[data-background-choice]").forEach((b) =>
+    b.addEventListener("click", () => {
+      draftPrefs.background = b.dataset.backgroundChoice;
+      renderDomState(draftPrefs);
+    })
+  );
+  modal.querySelectorAll("[data-density-choice]").forEach((b) =>
+    b.addEventListener("click", () => {
+      draftPrefs.density = b.dataset.densityChoice;
+      renderDomState(draftPrefs);
+    })
+  );
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      draftPrefs = { ...defaults };
+      renderDomState(draftPrefs);
+    });
+  }
+
+  renderDomState(savedPrefs);
 })();

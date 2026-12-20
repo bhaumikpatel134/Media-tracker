@@ -323,8 +323,14 @@ function renderEntryListChoices(selected = []) {
   });
 }
 function selectedEntryLists() { return entryListChoices ? [...entryListChoices.querySelectorAll("input:checked")].map((x) => x.value) : []; }
-function openListsManager() { renderManagedLists(); listsModal?.classList.remove("hidden"); }
-function closeListsManager() { listsModal?.classList.add("hidden"); }
+function openListsManager() { renderManagedLists(); listsModal?.classList.remove("hidden"); syncModalScrollState(); }
+function closeListsManager() { listsModal?.classList.add("hidden"); syncModalScrollState(); }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && listsModal && !listsModal.classList.contains("hidden")) {
+    e.preventDefault();
+    closeListsManager();
+  }
+});
 if (openListsBtn) openListsBtn.addEventListener("click", openListsManager);
 if (closeListsBtn) closeListsBtn.addEventListener("click", closeListsManager);
 if (doneListsBtn) doneListsBtn.addEventListener("click", closeListsManager);
@@ -350,11 +356,15 @@ if (openAppearanceNavBtn) openAppearanceNavBtn.addEventListener("click", () => d
 let lockedBodyScrollY = 0;
 
 function syncModalScrollState() {
+  const listsOpen = listsModal && !listsModal.classList.contains("hidden");
+  const appearanceOpen = document.getElementById("appearanceModal") && !document.getElementById("appearanceModal").classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
     !entrySheetBackdrop.classList.contains("hidden") ||
-    !pickerBackdrop.classList.contains("hidden");
+    !pickerBackdrop.classList.contains("hidden") ||
+    listsOpen ||
+    appearanceOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -987,6 +997,7 @@ async function flushOutboxIfNeeded(silent = false) {
       {
         username: currentUsername || currentUser.email,
         entries: payloadEntries,
+        customLists,
         updatedAt: Date.now()
       },
       { merge: true }
@@ -3423,7 +3434,9 @@ function openAddSheet() {
   revealEntrySheet();
 }
 
+let editHydrationToken = 0;
 async function openEditSheet(item) {
+  const hydrationToken = ++editHydrationToken;
   activeDetailsItemId = item.id;
   batchSavedBanner.classList.add("hidden");
   setSheetDisplayMode("edit");
@@ -3470,7 +3483,7 @@ async function openEditSheet(item) {
   // Auto-hydrate missing totalEpisodes / HD poster in background if old 1.0.3 entry lacks them
   if (!item.totalEpisodes && item.category !== "Movie") {
     const changed = await refreshSingleEntryMetadata(item, true);
-    if (changed && editEntryId.value === item.id) {
+    if (changed && hydrationToken === editHydrationToken && editEntryId.value === item.id) {
       selectedPoster.value = item.poster || "";
       selectedExternalId.value = item.externalId || "";
       selectedTotalEpisodes.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
@@ -4993,6 +5006,15 @@ if (firebaseReady && auth && db) {
           : loadCloudCache(user.uid);
       const { upgraded: cloudList, changed: cloudUpgraded } = upgradeLoadedEntries(rawCloudList);
       const guestList = loadLocalEntries();
+      const guestLists = loadCustomLists("guest");
+      if (guestLists.length) {
+        const mergedLists = [...new Set([...customLists, ...guestLists])];
+        if (mergedLists.length !== customLists.length) {
+          customLists = mergedLists;
+          saveCustomListsLocal();
+        }
+        try { localStorage.removeItem(getListsStorageKey("guest")); } catch {}
+      }
 
       const { merged, mergedCount, didChange } = await mergeGuestWithCloudEntries(
         cloudList,
@@ -5006,7 +5028,7 @@ if (firebaseReady && auth && db) {
       if (didChange || cloudUpgraded) {
         await setDoc(
           userRef,
-          { username: currentUsername, entries, updatedAt: Date.now() },
+          { username: currentUsername, entries, customLists, updatedAt: Date.now() },
           { merge: true }
         );
       }
@@ -5058,3 +5080,5 @@ setAuthMode(false);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+
+window.MediaTrackerModalGuard = { sync: syncModalScrollState };
