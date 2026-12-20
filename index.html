@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=3.0.0" />
+  <link rel="stylesheet" href="style.css?v=3.1.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -43,7 +43,7 @@
 
       <div class="header-actions">
         <details class="tools-menu">
-          <summary class="tools-menu-trigger" aria-label="More tools">••• <span>More</span></summary>
+          <summary class="tools-menu-trigger" aria-label="More tools"><span class="more-glyph" aria-hidden="true">•••</span><span class="more-word">More</span></summary>
           <div class="tools-popover">
             <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters & episode counts">↻ <span>Refresh metadata</span></button>
             <button type="button" id="exportBtn" class="tool-menu-item" title="Export JSON backup">↑ <span>Export backup</span></button>
@@ -59,7 +59,7 @@
     <!-- In Rotation Spotlight Carousel -->
     <section id="rotationSection" class="rotation-section hidden" aria-label="In Rotation">
       <div class="section-header">
-        <h2>Continue where you left off</h2>
+        <h2>Continue</h2>
         <span id="rotationCount" class="section-pill">0 active</span>
       </div>
       <div id="rotationTrack" class="rotation-track" role="region" aria-roledescription="carousel"></div>
@@ -85,7 +85,7 @@
     <section class="library-header" aria-label="Your Library Controls">
       <div class="library-title-row">
         <div class="library-heading-copy"><h2 id="libraryHeading">Your Library</h2><span id="countSummary" class="count-summary">0 titles</span></div>
-        <button type="button" id="openAddSheetBtn" class="primary-add-btn"><span aria-hidden="true">＋</span> Add title</button>
+        <button type="button" id="desktopAddBtn" class="primary-add-btn"><span aria-hidden="true">＋</span> Add title</button>
       </div>
 
       <div class="library-controls">
@@ -125,6 +125,14 @@
     <!-- Saved Entries 2-Column Poster Grid -->
     <main id="mediaList" class="poster-grid" aria-live="polite"></main>
   </div>
+
+  <!-- Mobile app navigation: Add stays prominent without covering library cards. -->
+  <nav class="mobile-bottom-nav" aria-label="Main navigation">
+    <button type="button" class="bottom-nav-item active" id="mobileLibraryNavBtn" aria-label="Go to library"><span aria-hidden="true">▦</span><small>Library</small></button>
+    <button type="button" class="bottom-nav-item" id="mobileListsNavBtn" aria-label="Open your lists"><span aria-hidden="true">☷</span><small>Lists</small></button>
+    <button type="button" id="openAddSheetBtn" class="bottom-nav-add" aria-label="Add a title"><span aria-hidden="true">＋</span><small>Add title</small></button>
+    <button type="button" class="bottom-nav-item" id="mobileSettingsNavBtn" aria-label="Open settings"><span aria-hidden="true">⚙</span><small>Settings</small></button>
+  </nav>
 
   <!-- Details / Add / Edit Bottom Sheet -->
   <div id="entrySheetBackdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -487,8 +495,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=2"></script>
+  <script src="appearance.js?v=3"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=3.0.0"></script>
+  <script type="module" src="script.js?v=3.1.0"></script>
 </body>
 </html>

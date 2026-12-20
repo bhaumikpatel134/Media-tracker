@@ -122,6 +122,10 @@ const searchFilterInput = document.getElementById("searchFilterInput");
 const countSummary = document.getElementById("countSummary");
 const mediaList = document.getElementById("mediaList");
 const openAddSheetBtn = document.getElementById("openAddSheetBtn");
+const desktopAddBtn = document.getElementById("desktopAddBtn");
+const mobileLibraryNavBtn = document.getElementById("mobileLibraryNavBtn");
+const mobileListsNavBtn = document.getElementById("mobileListsNavBtn");
+const mobileSettingsNavBtn = document.getElementById("mobileSettingsNavBtn");
 const customListNav = document.getElementById("customListNav");
 const openListsBtn = document.getElementById("openListsBtn");
 const openAppearanceNavBtn = document.getElementById("openAppearanceNavBtn");
@@ -277,7 +281,14 @@ function renderManagedLists() {
   if (!customLists.length) { const empty = document.createElement("p"); empty.className = "lists-empty"; empty.textContent = "No custom lists yet. Create one above."; managedLists.appendChild(empty); return; }
   customLists.forEach((name) => {
     const row = document.createElement("div"); row.className = "managed-list-row";
-    const label = document.createElement("span"); label.textContent = name;
+    const label = document.createElement("button"); label.type = "button"; label.className = "managed-list-open"; label.textContent = name;
+    label.addEventListener("click", () => {
+      activeListFilter = name; libraryCategoryFilter = "All";
+      categoryFilterPills.querySelectorAll("[data-category]").forEach((x) => x.classList.toggle("active", x.dataset.category === "All"));
+      renderCustomListNav(); if (libraryHeading) libraryHeading.textContent = name;
+      renderLibraryGrid(); closeListsManager();
+      document.getElementById("mediaList")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     const count = document.createElement("span"); count.className = "managed-list-count"; count.textContent = String(entries.filter((x) => (x.lists || []).includes(name)).length);
     const rename = document.createElement("button"); rename.type = "button"; rename.className = "btn btn-secondary btn-sm"; rename.textContent = "Rename";
     rename.addEventListener("click", async () => {
@@ -285,7 +296,7 @@ function renderManagedLists() {
       if (!next || next === name || customLists.includes(next)) return;
       customLists = customLists.map((x) => x === name ? next : x);
       entries.forEach((item) => { item.lists = [...new Set((item.lists || []).map((x) => x === name ? next : x))]; });
-      if (activeListFilter === name) activeListFilter = next;
+      if (activeListFilter === name) { activeListFilter = next; if (libraryHeading) libraryHeading.textContent = next; }
       renderCustomListNav(); renderManagedLists(); renderAll(); await persistCustomLists(); await persistEntries();
     });
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn btn-danger btn-sm"; remove.textContent = "Delete";
@@ -294,7 +305,7 @@ function renderManagedLists() {
       if (!yes) return;
       customLists = customLists.filter((x) => x !== name);
       entries.forEach((item) => { item.lists = (item.lists || []).filter((x) => x !== name); });
-      if (activeListFilter === name) activeListFilter = "";
+      if (activeListFilter === name) { activeListFilter = ""; if (libraryHeading) libraryHeading.textContent = "Your Library"; }
       renderCustomListNav(); renderManagedLists(); renderAll(); await persistCustomLists(); await persistEntries();
     });
     row.append(label, count, rename, remove); managedLists.appendChild(row);
@@ -3503,7 +3514,17 @@ function closeEntrySheet() {
   }, 240);
 }
 
-openAddSheetBtn.addEventListener("click", openAddSheet);
+openAddSheetBtn?.addEventListener("click", openAddSheet);
+if (desktopAddBtn) desktopAddBtn.addEventListener("click", openAddSheet);
+if (mobileLibraryNavBtn) mobileLibraryNavBtn.addEventListener("click", () => {
+  activeListFilter = ""; libraryCategoryFilter = "All";
+  categoryFilterPills.querySelectorAll("[data-category]").forEach((x) => x.classList.toggle("active", x.dataset.category === "All"));
+  if (libraryHeading) libraryHeading.textContent = "Your Library";
+  renderCustomListNav(); renderLibraryGrid();
+  document.querySelector(".library-header")?.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+if (mobileListsNavBtn) mobileListsNavBtn.addEventListener("click", openListsManager);
+if (mobileSettingsNavBtn) mobileSettingsNavBtn.addEventListener("click", () => document.getElementById("openAppearanceBtn")?.click());
 closeEntrySheetBtn.addEventListener("click", closeEntrySheet);
 
 if (detailsEditFooterBtn) {
