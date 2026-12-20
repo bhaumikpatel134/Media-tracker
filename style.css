@@ -2889,3 +2889,66 @@ body.appearance-modal-open { overflow:hidden; }
 @media (prefers-reduced-motion:reduce) {
   .appearance-backdrop,.appearance-card { transition:none; }
 }
+
+/* Light theme contrast corrections: neutral surfaces and readable foregrounds. */
+:root[data-theme="light"] body {
+  color: #182033;
+  background-color: #f3f5fa;
+}
+:root[data-theme="light"][data-background="plain"] body { background-image:none; }
+:root[data-theme="light"] .app-header { border-color:rgba(24,32,51,.12); }
+:root[data-theme="light"] .brand-text h1,
+:root[data-theme="light"] .section-header h2,
+:root[data-theme="light"] .library-title-row h2,
+:root[data-theme="light"] .grid-title,
+:root[data-theme="light"] .hero-title,
+:root[data-theme="light"] .appearance-setting h3,
+:root[data-theme="light"] .modal-header h2 { color:#182033; }
+:root[data-theme="light"] .category-pills,
+:root[data-theme="light"] .library-header {
+  background:#fff;
+  border-color:rgba(24,32,51,.12);
+  box-shadow:0 8px 24px rgba(30,42,70,.055);
+}
+:root[data-theme="light"] .pill-btn { color:#536078; background:transparent; }
+:root[data-theme="light"] .pill-btn.active { color:#3537a5; background:rgba(99,102,241,.12); border-color:rgba(99,102,241,.22); }
+:root[data-theme="light"] .hero-card {
+  color:#182033;
+  background:linear-gradient(120deg,#fff,#f1f3fb);
+  border-color:rgba(24,32,51,.14);
+  box-shadow:0 14px 30px rgba(30,42,70,.11);
+}
+:root[data-theme="light"] .hero-backdrop { opacity:.08; filter:blur(28px) brightness(.9) saturate(.7); }
+:root[data-theme="light"] .hero-card::after { background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.86)); }
+:root[data-theme="light"] .hero-cat-tag,
+:root[data-theme="light"] .hero-meta-row,
+:root[data-theme="light"] .hero-note-hint { color:#526078; }
+:root[data-theme="light"] .hero-ts-pill { color:#3437a4; background:rgba(99,102,241,.12); }
+:root[data-theme="light"] .grid-poster-wrap { background:#e7eaf2; border-color:rgba(24,32,51,.12); box-shadow:0 8px 20px rgba(30,42,70,.11); }
+:root[data-theme="light"] .grid-meta,
+:root[data-theme="light"] .count-summary { color:#59677d; }
+:root[data-theme="light"] .custom-select-trigger,
+:root[data-theme="light"] .library-controls input[type="search"],
+:root[data-theme="light"] input:not([type="hidden"]),
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] select {
+  background:#fff;
+  color:#182033;
+  border-color:rgba(24,32,51,.16);
+}
+:root[data-theme="light"] input::placeholder,
+:root[data-theme="light"] textarea::placeholder { color:#778399; opacity:1; }
+:root[data-theme="light"] .custom-select-chevron { color:#68758b; }
+:root[data-theme="light"] .modal-card,
+:root[data-theme="light"] .bottom-sheet,
+:root[data-theme="light"] .picker-sheet { background:#fff; color:#182033; }
+:root[data-theme="light"] .picker-option-row,
+:root[data-theme="light"] .account-box,
+:root[data-theme="light"] .details-progress-box,
+:root[data-theme="light"] .details-note-box,
+:root[data-theme="light"] .details-section { background:#f4f6fa; color:#182033; }
+:root[data-theme="light"] .appearance-choice { color:#46536a; }
+:root[data-theme="light"] .fab-add { color:#fff; }
+:root[data-theme="light"] .grid-status-badge { color:#fff; }
+:root[data-theme="light"] .details-status-pill { color:#fff; }
+:root[data-theme="light"] .sync-badge.guest { color:#566278; }
