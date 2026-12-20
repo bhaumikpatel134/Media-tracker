@@ -2169,3 +2169,100 @@ input::placeholder {
   padding: 4px 6px;
   cursor: pointer;
 }
+
+
+/* ==========================================
+   DESKTOP POLISH: DARK SCROLLBARS & MODAL BREATHING ROOM (v2.0.9j)
+   ========================================== */
+@media (min-width: 900px) {
+  .bottom-sheet,
+  .picker-sheet,
+  .picker-options-list,
+  .suggestions-dropdown {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.32) transparent;
+  }
+
+  .bottom-sheet::-webkit-scrollbar,
+  .picker-sheet::-webkit-scrollbar,
+  .picker-options-list::-webkit-scrollbar,
+  .suggestions-dropdown::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  .bottom-sheet::-webkit-scrollbar-track,
+  .picker-sheet::-webkit-scrollbar-track,
+  .picker-options-list::-webkit-scrollbar-track,
+  .suggestions-dropdown::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .bottom-sheet::-webkit-scrollbar-thumb,
+  .picker-sheet::-webkit-scrollbar-thumb,
+  .picker-options-list::-webkit-scrollbar-thumb,
+  .suggestions-dropdown::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.28);
+    border-radius: 999px;
+  }
+
+  .bottom-sheet::-webkit-scrollbar-thumb:hover,
+  .picker-sheet::-webkit-scrollbar-thumb:hover,
+  .picker-options-list::-webkit-scrollbar-thumb:hover,
+  .suggestions-dropdown::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.48);
+  }
+
+  .details-cast-strip,
+  .details-relations-strip,
+  .rotation-track {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+  }
+
+  .details-cast-strip::-webkit-scrollbar,
+  .details-relations-strip::-webkit-scrollbar,
+  .rotation-track::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .details-cast-strip::-webkit-scrollbar-thumb,
+  .details-relations-strip::-webkit-scrollbar-thumb,
+  .rotation-track::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+  }
+
+  .bottom-sheet {
+    max-width: 680px;
+    padding: 22px 26px 26px;
+  }
+
+  .details-hero-card {
+    padding: 14px;
+    gap: 16px;
+  }
+
+  .details-poster-box {
+    width: 96px;
+  }
+
+  .cast-mini-card {
+    flex: 0 0 88px;
+    max-width: 94px;
+    padding: 8px;
+  }
+
+  .cast-avatar {
+    width: 62px;
+    height: 62px;
+  }
+
+  .relation-pill-card {
+    flex: 0 0 220px;
+  }
+
+  .library-controls {
+    width: 620px;
+  }
+}
