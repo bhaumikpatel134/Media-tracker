@@ -3504,3 +3504,41 @@ body.appearance-modal-open { overflow:hidden; }
     padding-top: 12px;
   }
 }
+
+/* ==========================================
+   v3.1.4+ INLINE CHECKBOX PILL & 2-COL LIST AREA
+   ========================================== */
+.entry-list-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.entry-list-choice {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+
+.entry-list-choice span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* ==========================================
+   v3.1.4+ GRID CARD BOTTOM TAG ALIGNMENT
+   ========================================== */
+.grid-card .card-list-tags {
+  margin-top: auto;
+  padding-top: 6px;
+}
