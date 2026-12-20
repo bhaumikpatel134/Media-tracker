@@ -49,6 +49,7 @@ const CLOUD_CACHE_PREFIX = "personal_media_tracker_cloud_";
 const OUTBOX_PREFIX = "personal_media_tracker_outbox_";
 const SORT_PREF_KEY = "personal_media_tracker_sort_v1";
 const STATUS_FILTER_KEY = "personal_media_tracker_status_filter_v1";
+const CUSTOM_LISTS_KEY = "personal_media_tracker_custom_lists_v1";
 const INTERNAL_EMAIL_DOMAIN = "mediatracker.local";
 
 const VIDEO_STATUSES = ["Watching", "Plan to Watch", "Completed", "On Hold", "Dropped"];
@@ -64,6 +65,8 @@ const FRANCHISE_GROUPS = [
 ];
 
 let entries = [];
+let customLists = [];
+let activeListFilter = "";
 let activeCategory = "Anime";
 let libraryCategoryFilter = "All";
 let currentUser = null;
@@ -119,6 +122,17 @@ const searchFilterInput = document.getElementById("searchFilterInput");
 const countSummary = document.getElementById("countSummary");
 const mediaList = document.getElementById("mediaList");
 const openAddSheetBtn = document.getElementById("openAddSheetBtn");
+const customListNav = document.getElementById("customListNav");
+const openListsBtn = document.getElementById("openListsBtn");
+const openAppearanceNavBtn = document.getElementById("openAppearanceNavBtn");
+const listsModal = document.getElementById("listsModal");
+const closeListsBtn = document.getElementById("closeListsBtn");
+const doneListsBtn = document.getElementById("doneListsBtn");
+const newListForm = document.getElementById("newListForm");
+const newListInput = document.getElementById("newListInput");
+const managedLists = document.getElementById("managedLists");
+const entryListChoices = document.getElementById("entryListChoices");
+const libraryHeading = document.getElementById("libraryHeading");
 
 // Bottom Sheet
 const entrySheetBackdrop = document.getElementById("entrySheetBackdrop");
@@ -225,6 +239,99 @@ const dialogMessage = document.getElementById("dialogMessage");
 const dialogButtons = document.getElementById("dialogButtons");
 const dialogCloseBtn = document.getElementById("dialogCloseBtn");
 const toastBanner = document.getElementById("toastBanner");
+
+// Custom collections are stored separately from title progress and membership travels with each entry.
+function cleanListName(raw) { return String(raw || "").trim().replace(/\s+/g, " ").slice(0, 32); }
+function getListsStorageKey(uid = "guest") { return `${CUSTOM_LISTS_KEY}_${uid || "guest"}`; }
+function loadCustomLists(uid = "guest") {
+  try { const value = JSON.parse(localStorage.getItem(getListsStorageKey(uid)) || "[]"); return Array.isArray(value) ? [...new Set(value.map(cleanListName).filter(Boolean))] : []; }
+  catch { return []; }
+}
+function saveCustomListsLocal() {
+  try { localStorage.setItem(getListsStorageKey(currentUser?.uid || "guest"), JSON.stringify(customLists)); } catch {}
+}
+async function persistCustomLists() {
+  saveCustomListsLocal();
+  if (currentUser && firebaseReady && db) {
+    setPendingOutbox(currentUser.uid, true);
+    try {
+      await setDoc(doc(db, "users", currentUser.uid), { customLists, updatedAt: Date.now() }, { merge: true });
+      setPendingOutbox(currentUser.uid, false);
+      updateSyncBadgeState(false);
+    } catch (err) { updateSyncBadgeState(true); showToast("List saved locally; cloud sync will retry"); }
+  }
+}
+function renderCustomListNav() {
+  if (!customListNav) return;
+  customListNav.innerHTML = "";
+  customLists.forEach((name) => {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = `pill-btn custom-list-pill ${activeListFilter === name ? "active" : ""}`;
+    btn.dataset.listName = name; btn.textContent = name;
+    customListNav.appendChild(btn);
+  });
+}
+function renderManagedLists() {
+  if (!managedLists) return;
+  managedLists.innerHTML = "";
+  if (!customLists.length) { const empty = document.createElement("p"); empty.className = "lists-empty"; empty.textContent = "No custom lists yet. Create one above."; managedLists.appendChild(empty); return; }
+  customLists.forEach((name) => {
+    const row = document.createElement("div"); row.className = "managed-list-row";
+    const label = document.createElement("span"); label.textContent = name;
+    const count = document.createElement("span"); count.className = "managed-list-count"; count.textContent = String(entries.filter((x) => (x.lists || []).includes(name)).length);
+    const rename = document.createElement("button"); rename.type = "button"; rename.className = "btn btn-secondary btn-sm"; rename.textContent = "Rename";
+    rename.addEventListener("click", async () => {
+      const next = cleanListName(window.prompt("Rename list", name));
+      if (!next || next === name || customLists.includes(next)) return;
+      customLists = customLists.map((x) => x === name ? next : x);
+      entries.forEach((item) => { item.lists = [...new Set((item.lists || []).map((x) => x === name ? next : x))]; });
+      if (activeListFilter === name) activeListFilter = next;
+      renderCustomListNav(); renderManagedLists(); renderAll(); await persistCustomLists(); await persistEntries();
+    });
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn btn-danger btn-sm"; remove.textContent = "Delete";
+    remove.addEventListener("click", async () => {
+      const yes = await showDarkDialog({ title: "Delete list?", message: `Remove “${name}”? Titles will remain in your library; only this list membership will be removed.`, buttons: [{label:"Cancel",value:false},{label:"Delete list",value:true,variant:"btn-danger"}] });
+      if (!yes) return;
+      customLists = customLists.filter((x) => x !== name);
+      entries.forEach((item) => { item.lists = (item.lists || []).filter((x) => x !== name); });
+      if (activeListFilter === name) activeListFilter = "";
+      renderCustomListNav(); renderManagedLists(); renderAll(); await persistCustomLists(); await persistEntries();
+    });
+    row.append(label, count, rename, remove); managedLists.appendChild(row);
+  });
+}
+function renderEntryListChoices(selected = []) {
+  if (!entryListChoices) return;
+  entryListChoices.innerHTML = "";
+  if (!customLists.length) { const note = document.createElement("span"); note.className = "field-hint"; note.textContent = "Create a list from the Library navigation first."; entryListChoices.appendChild(note); return; }
+  customLists.forEach((name) => {
+    const label = document.createElement("label"); label.className = "entry-list-choice";
+    const input = document.createElement("input"); input.type = "checkbox"; input.value = name; input.checked = selected.includes(name);
+    const text = document.createElement("span"); text.textContent = name;
+    label.append(input, text); entryListChoices.appendChild(label);
+  });
+}
+function selectedEntryLists() { return entryListChoices ? [...entryListChoices.querySelectorAll("input:checked")].map((x) => x.value) : []; }
+function openListsManager() { renderManagedLists(); listsModal?.classList.remove("hidden"); }
+function closeListsManager() { listsModal?.classList.add("hidden"); }
+if (openListsBtn) openListsBtn.addEventListener("click", openListsManager);
+if (closeListsBtn) closeListsBtn.addEventListener("click", closeListsManager);
+if (doneListsBtn) doneListsBtn.addEventListener("click", closeListsManager);
+if (listsModal) listsModal.addEventListener("click", (e) => { if (e.target === listsModal) closeListsManager(); });
+if (newListForm) newListForm.addEventListener("submit", async (e) => {
+  e.preventDefault(); const name = cleanListName(newListInput.value);
+  if (!name) return;
+  if (customLists.some((x) => x.toLowerCase() === name.toLowerCase())) { showToast("A list with that name already exists"); return; }
+  customLists.push(name); newListInput.value = ""; renderCustomListNav(); renderManagedLists(); renderEntryListChoices(); await persistCustomLists(); showToast(`Created “${name}”`);
+});
+if (customListNav) customListNav.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-list-name]"); if (!btn) return;
+  activeListFilter = activeListFilter === btn.dataset.listName ? "" : btn.dataset.listName;
+  libraryCategoryFilter = "All";
+  categoryFilterPills.querySelectorAll("[data-category]").forEach((x) => x.classList.toggle("active", x.dataset.category === "All"));
+  renderCustomListNav(); if (libraryHeading) libraryHeading.textContent = activeListFilter || "Your Library"; renderLibraryGrid();
+});
+if (openAppearanceNavBtn) openAppearanceNavBtn.addEventListener("click", () => document.getElementById("openAppearanceBtn")?.click());
 
 // ==========================================
 // 4. MODAL SCROLL GUARD & DARK DIALOG HELPERS
@@ -642,14 +749,16 @@ function upgradeLoadedEntries(list) {
   const upgraded = (Array.isArray(list) ? list : []).map((item) => {
     if (!item || typeof item !== "object") return item;
     const betterPoster = upgradePosterUrl(item.poster);
+    const itemLists = Array.isArray(item.lists) ? [...new Set(item.lists.map(cleanListName).filter(Boolean))] : [];
     const rawTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
     const cleanTs = rawTs === "00:00:00" ? "" : rawTs;
-    if (betterPoster !== (item.poster || "") || cleanTs !== (item.timestamp || "")) {
+    if (betterPoster !== (item.poster || "") || cleanTs !== (item.timestamp || "") || JSON.stringify(itemLists) !== JSON.stringify(item.lists || [])) {
       changed = true;
       return {
         ...item,
         poster: betterPoster,
-        timestamp: cleanTs
+        timestamp: cleanTs,
+        lists: itemLists
       };
     }
     return item;
@@ -756,7 +865,11 @@ async function mergeGuestWithCloudEntries(cloudList, guestList) {
     }
 
     const existing = working[existingIdx];
-    if (!entriesHaveProgressDiff(existing, guestItem)) continue;
+    if (!entriesHaveProgressDiff(existing, guestItem)) {
+      const mergedLists = [...new Set([...(existing.lists || []), ...(guestItem.lists || [])])];
+      if (mergedLists.length !== (existing.lists || []).length) { working[existingIdx] = { ...existing, lists: mergedLists }; didChange = true; }
+      continue;
+    }
 
     if (!authConflictPolicy) {
       const cloudDetail = formatEntryProgressDetail(existing);
@@ -903,6 +1016,7 @@ async function persistEntries() {
         {
           username: currentUsername || currentUser.email,
           entries,
+          customLists,
           updatedAt: Date.now()
         },
         { merge: true }
@@ -3220,6 +3334,7 @@ async function openDetailsSheet(item) {
 function openAddSheetWithPrefill(prefill) {
   batchSavedBanner.classList.add("hidden");
   resetSheetForm(false);
+  renderEntryListChoices([]);
   setSheetDisplayMode("add");
   applyCategoryLayout(prefill.category || "Anime", false);
   titleInput.value = prefill.title || "";
@@ -3268,6 +3383,7 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   sheetDeleteRow.classList.add("hidden");
 
   applyCategoryLayout(activeCategory, keepCategoryAndStatus);
+  renderEntryListChoices([]);
   if (keepCategoryAndStatus && prevStatus) {
     populateFormStatuses(activeCategory, prevStatus);
   }
@@ -3291,6 +3407,7 @@ function openAddSheet() {
   activeDetailsItemId = "";
   batchSavedBanner.classList.add("hidden");
   resetSheetForm(false);
+  renderEntryListChoices([]);
   setSheetDisplayMode("add");
   revealEntrySheet();
 }
@@ -3317,6 +3434,7 @@ async function openEditSheet(item) {
   timestampInput.value = getEffectiveTimestamp(item.timestamp);
   manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
   notesInput.value = item.notes || "";
+  renderEntryListChoices(item.lists || []);
 
   sheetModeBadge.textContent = item.category;
   sheetTitle.textContent = item.title;
@@ -3486,6 +3604,7 @@ async function handleSaveEntry(addAnother = false) {
         ? ""
         : normalizeTimestamp(timestampInput.value),
     notes: notesInput.value.trim(),
+    lists: selectedEntryLists(),
     poster: upgradePosterUrl(selectedPoster.value || existingItem?.poster || ""),
     externalId: selectedExternalId.value || existingItem?.externalId || "",
     updatedAt: Date.now()
@@ -3499,6 +3618,7 @@ async function handleSaveEntry(addAnother = false) {
         if (idx !== -1) {
           entries[idx] = {
             ...entries[idx],
+            lists: [...new Set([...(entries[idx].lists || []), ...(entryData.lists || [])])],
             notes: entryData.notes || entries[idx].notes || "",
             poster: entryData.poster || entries[idx].poster || "",
             externalId: entryData.externalId || entries[idx].externalId || "",
@@ -4325,6 +4445,7 @@ function renderLibraryGrid() {
 
   const filtered = entries.filter((item) => {
     if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
+    if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
     if (hasExplicitFilter && !effectiveStatuses.has(item.status)) return false;
     if (query && !item.title.toLowerCase().includes(query)) return false;
     return true;
@@ -4428,6 +4549,17 @@ function renderLibraryGrid() {
     metaEl.className = "grid-meta";
     metaEl.textContent = formatCardProgressText(item, normalizedStat);
 
+    if (Array.isArray(item.lists) && item.lists.length) {
+      const listTags = document.createElement("div");
+      listTags.className = "card-list-tags";
+      item.lists.slice(0, 2).forEach((name) => { const tag = document.createElement("span"); tag.textContent = name; listTags.appendChild(tag); });
+      card.appendChild(posterWrap);
+      card.appendChild(titleEl);
+      card.appendChild(metaEl);
+      card.appendChild(listTags);
+      mediaList.appendChild(card);
+      return;
+    }
     card.appendChild(posterWrap);
     card.appendChild(titleEl);
     card.appendChild(metaEl);
@@ -4438,6 +4570,7 @@ function renderLibraryGrid() {
 function renderAll() {
   renderInRotation();
   renderLibraryGrid();
+  renderCustomListNav();
 }
 
 function syncFilterStatusOptions() {
@@ -4445,9 +4578,12 @@ function syncFilterStatusOptions() {
 }
 
 categoryFilterPills.addEventListener("click", (e) => {
-  const btn = e.target.closest(".pill-btn");
+  const btn = e.target.closest("[data-category]");
   if (!btn) return;
   libraryCategoryFilter = btn.dataset.category;
+  activeListFilter = "";
+  if (libraryHeading) libraryHeading.textContent = "Your Library";
+  renderCustomListNav();
   categoryFilterPills.querySelectorAll(".pill-btn").forEach((b) => {
     b.classList.toggle("active", b === btn);
   });
@@ -4513,6 +4649,7 @@ importFileInput.addEventListener("change", async (e) => {
         ? rawItem.category
         : "Anime";
 
+      if (Array.isArray(rawItem.lists)) rawItem.lists.forEach((name) => { const clean = cleanListName(name); if (clean && !customLists.includes(clean)) customLists.push(clean); });
       const cleanItem = {
         id: rawItem.id || `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         category,
@@ -4525,6 +4662,7 @@ importFileInput.addEventListener("change", async (e) => {
         maxSeasons: parsePositiveIntOrNull(rawItem.maxSeasons),
         timestamp: category === "Comic" ? "" : normalizeTimestamp(rawItem.timestamp),
         notes: rawItem.notes || "",
+        lists: Array.isArray(rawItem.lists) ? rawItem.lists.filter((name) => customLists.includes(name)) : [],
         poster: upgradePosterUrl(rawItem.poster),
         externalId: rawItem.externalId || "",
         updatedAt: rawItem.updatedAt || Date.now()
@@ -4572,6 +4710,8 @@ importFileInput.addEventListener("change", async (e) => {
       }
     }
 
+    renderCustomListNav();
+    await persistCustomLists();
     renderAll();
     await persistEntries();
     await showDarkDialog({
@@ -4676,6 +4816,7 @@ authForm.addEventListener("submit", async (e) => {
         : `${cleanUser}@${INTERNAL_EMAIL_DOMAIN}`;
 
       pendingSignupGuestItems = loadLocalEntries();
+      customLists = loadCustomLists("guest");
       isSigningUp = true;
 
       const cred = await createUserWithEmailAndPassword(auth, authEmailToUse, password);
@@ -4691,6 +4832,7 @@ authForm.addEventListener("submit", async (e) => {
         username: cleanUser,
         hasRealEmail,
         entries: initialEntries,
+        customLists,
         updatedAt: Date.now()
       });
 
@@ -4821,6 +4963,8 @@ if (firebaseReady && auth && db) {
       }
 
       currentUsername = data.username || user.email.split("@")[0];
+      customLists = Array.isArray(data.customLists) ? [...new Set(data.customLists.map(cleanListName).filter(Boolean))] : loadCustomLists(user.uid);
+      saveCustomListsLocal();
 
       const rawCloudList =
         !usedOfflineCache && !hasPendingOutbox(user.uid) && Array.isArray(data.entries)
@@ -4865,11 +5009,15 @@ if (firebaseReady && auth && db) {
       signedInView.classList.add("hidden");
       signedOutView.classList.remove("hidden");
       entries = loadLocalEntries();
+      customLists = loadCustomLists("guest");
     }
+    renderCustomListNav();
     renderAll();
   });
 } else {
   entries = loadLocalEntries();
+  customLists = loadCustomLists("guest");
+  renderCustomListNav();
   renderAll();
 }
 
@@ -4877,6 +5025,9 @@ if (firebaseReady && auth && db) {
 // 13. INITIALIZE UI & SERVICE WORKER
 // ==========================================
 activeSortMode = getSavedSortOrder();
+if (!firebaseReady || !auth) customLists = loadCustomLists("guest");
+renderCustomListNav();
+renderEntryListChoices([]);
 selectedFilterStatuses = loadSavedStatusFilter();
 updateSortTriggerLabel();
 applyCategoryLayout("Anime", false);

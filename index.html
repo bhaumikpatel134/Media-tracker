@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=2.0.13" />
+  <link rel="stylesheet" href="style.css?v=3.0.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -42,11 +42,16 @@
       </div>
 
       <div class="header-actions">
-        <button type="button" id="refreshAllBtn" class="btn btn-icon" title="Refresh HD posters & episode counts" aria-label="Refresh metadata">↻</button>
-        <button type="button" id="exportBtn" class="btn btn-icon" title="Export JSON backup" aria-label="Export JSON backup">↑</button>
-        <button type="button" id="importBtn" class="btn btn-icon" title="Import JSON backup" aria-label="Import JSON backup">↓</button>
-        <button type="button" id="openAppearanceBtn" class="btn btn-icon appearance-trigger" title="Appearance settings" aria-label="Appearance settings">◐</button>
-        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+        <details class="tools-menu">
+          <summary class="tools-menu-trigger" aria-label="More tools">••• <span>More</span></summary>
+          <div class="tools-popover">
+            <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters & episode counts">↻ <span>Refresh metadata</span></button>
+            <button type="button" id="exportBtn" class="tool-menu-item" title="Export JSON backup">↑ <span>Export backup</span></button>
+            <button type="button" id="importBtn" class="tool-menu-item" title="Import JSON backup">↓ <span>Import backup</span></button>
+            <button type="button" id="openAppearanceBtn" class="tool-menu-item appearance-trigger" title="Appearance settings">◐ <span>Appearance</span></button>
+            <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+          </div>
+        </details>
         <button id="openAuthBtn" class="btn btn-secondary btn-sm" type="button">Sign In</button>
       </div>
     </header>
@@ -54,7 +59,7 @@
     <!-- In Rotation Spotlight Carousel -->
     <section id="rotationSection" class="rotation-section hidden" aria-label="In Rotation">
       <div class="section-header">
-        <h2>In Rotation</h2>
+        <h2>Continue where you left off</h2>
         <span id="rotationCount" class="section-pill">0 active</span>
       </div>
       <div id="rotationTrack" class="rotation-track" role="region" aria-roledescription="carousel"></div>
@@ -69,13 +74,18 @@
       <button type="button" class="pill-btn" data-category="K-Drama">K-Drama</button>
       <button type="button" class="pill-btn" data-category="Movie">Movie</button>
       <button type="button" class="pill-btn" data-category="Comic">Comic</button>
+      <div class="nav-divider"></div>
+      <p class="nav-section-label">YOUR LISTS</p>
+      <div id="customListNav" class="custom-list-nav"></div>
+      <button type="button" id="openListsBtn" class="manage-lists-btn">＋ Manage lists</button>
+      <button type="button" id="openAppearanceNavBtn" class="manage-lists-btn nav-appearance">◐ Appearance</button>
     </nav>
 
     <!-- Your Library Toolbar -->
     <section class="library-header" aria-label="Your Library Controls">
       <div class="library-title-row">
-        <h2>Your Library</h2>
-        <span id="countSummary" class="count-summary">0 titles</span>
+        <div class="library-heading-copy"><h2 id="libraryHeading">Your Library</h2><span id="countSummary" class="count-summary">0 titles</span></div>
+        <button type="button" id="openAddSheetBtn" class="primary-add-btn"><span aria-hidden="true">＋</span> Add title</button>
       </div>
 
       <div class="library-controls">
@@ -115,12 +125,6 @@
     <!-- Saved Entries 2-Column Poster Grid -->
     <main id="mediaList" class="poster-grid" aria-live="polite"></main>
   </div>
-
-  <!-- Floating Thumb-Zone + Add Pill -->
-  <button type="button" id="openAddSheetBtn" class="fab-add" aria-label="Add media">
-    <span class="fab-plus" aria-hidden="true">+</span>
-    <span>Add</span>
-  </button>
 
   <!-- Details / Add / Edit Bottom Sheet -->
   <div id="entrySheetBackdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -296,6 +300,11 @@
           <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
         </div>
 
+        <fieldset class="form-group collection-assignment">
+          <legend>Add to lists <span>(optional)</span></legend>
+          <div id="entryListChoices" class="entry-list-choices"></div>
+        </fieldset>
+
         <div class="sheet-actions">
           <button type="submit" id="submitBtn" class="btn btn-primary btn-full">Add to List</button>
           <button type="button" id="saveAndAnotherBtn" class="btn btn-secondary btn-full">Save &amp; Add Another</button>
@@ -413,6 +422,17 @@
     </div>
   </div>
 
+  <!-- Custom list management -->
+  <div id="listsModal" class="modal-backdrop lists-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="listsModalTitle">
+    <section class="modal-card lists-card">
+      <div class="modal-header"><div><span class="appearance-eyebrow">ORGANIZE YOUR LIBRARY</span><h2 id="listsModalTitle">Your Lists</h2></div><button type="button" id="closeListsBtn" class="icon-close" aria-label="Close lists">&times;</button></div>
+      <p class="modal-subtext">Create collections such as Favorites, Watch Next, or Weekend picks. A title can be in multiple lists.</p>
+      <form id="newListForm" class="new-list-form"><input id="newListInput" type="text" maxlength="32" placeholder="Name a list…" aria-label="New list name" required /><button class="btn btn-primary btn-sm" type="submit">Create list</button></form>
+      <div id="managedLists" class="managed-lists"></div>
+      <div class="appearance-footer"><span class="modal-subtext">List names sync with your account.</span><button type="button" id="doneListsBtn" class="btn btn-primary btn-sm">Done</button></div>
+    </section>
+  </div>
+
   <!-- Appearance preferences -->
   <div id="appearanceModal" class="modal-backdrop appearance-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="appearanceTitle">
     <section class="modal-card appearance-card">
@@ -467,8 +487,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=1"></script>
+  <script src="appearance.js?v=2"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=2.0.10"></script>
+  <script type="module" src="script.js?v=3.0.0"></script>
 </body>
 </html>
