@@ -3267,3 +3267,40 @@ body.appearance-modal-open { overflow:hidden; }
     padding: 18px 16px calc(22px + env(safe-area-inset-bottom));
   }
 }
+
+/* ==========================================
+   v3.1.2 POLISH: FLEX MODAL FRAMING, ROTATION POSTERS & NAV
+   ========================================== */
+.appearance-card {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - env(safe-area-inset-top) - 24px);
+  overflow-y: auto;
+}
+
+@media (max-width: 699px) {
+  .app-shell {
+    padding-bottom: calc(122px + env(safe-area-inset-bottom));
+  }
+
+  .hero-poster {
+    width: 76px;
+  }
+
+  .hero-backdrop {
+    opacity: 0.45;
+    filter: blur(22px) brightness(0.32) saturate(1.1);
+  }
+
+  .hero-card::after {
+    background: linear-gradient(90deg, transparent 35%, rgba(8, 10, 16, 0.16));
+  }
+
+  .lists-card {
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-bottom-nav {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  }
+}

@@ -2,6 +2,8 @@
   const KEY = "media_tracker_appearance_v1";
   const defaults = { theme: "dark", accent: "violet", background: "glow", density: "comfortable" };
   const modal = document.getElementById("appearanceModal");
+  const toolsDetails = document.getElementById("toolsMenuDetails");
+  const toolsSummary = toolsDetails ? toolsDetails.querySelector("summary") : null;
   const triggers = [
     document.getElementById("openAppearanceBtn"),
     document.getElementById("openAppearanceNavBtn"),
@@ -61,9 +63,17 @@
     }
   }
 
+  function closeToolsPopover() {
+    if (toolsDetails && toolsDetails.open) {
+      toolsDetails.open = false;
+    }
+  }
+
   function open(openerEl) {
     clearTimeout(closeTimer);
-    lastOpener = openerEl || document.activeElement || triggers[0];
+    const openedFromTools = Boolean(openerEl && toolsDetails && toolsDetails.contains(openerEl));
+    closeToolsPopover();
+    lastOpener = openedFromTools && toolsSummary ? toolsSummary : (openerEl || triggers[0]);
     draftPrefs = { ...savedPrefs };
     renderDomState(draftPrefs);
     modal.classList.remove("hidden");
@@ -85,6 +95,7 @@
     } else {
       draftPrefs = { ...savedPrefs };
     }
+    closeToolsPopover();
     renderDomState(savedPrefs);
     modal.classList.remove("is-open");
     triggers.forEach((btn) => btn.setAttribute("aria-expanded", "false"));
