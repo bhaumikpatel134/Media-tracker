@@ -275,31 +275,165 @@ function renderCustomListNav() {
     customListNav.appendChild(btn);
   });
 }
+let activeRenameTarget = "";
+let activeBulkListName = "";
+
+function openRenameListModal(name) {
+  const modal = document.getElementById("renameListModal");
+  const input = document.getElementById("renameListInput");
+  if (!modal || !input) return;
+  activeRenameTarget = name;
+  input.value = name;
+  modal.classList.remove("hidden");
+  syncModalScrollState();
+  setTimeout(() => { input.focus(); input.select(); }, 40);
+}
+
+function closeRenameListModal() {
+  const modal = document.getElementById("renameListModal");
+  if (!modal) return;
+  activeRenameTarget = "";
+  modal.classList.add("hidden");
+  syncModalScrollState();
+}
+
+function renderListTitlesChecklist() {
+  const listEl = document.getElementById("listTitlesChecklist");
+  const searchEl = document.getElementById("listTitlesSearchInput");
+  const summaryEl = document.getElementById("listTitlesSummary");
+  if (!listEl || !activeBulkListName) return;
+  const q = (searchEl?.value || "").trim().toLowerCase();
+  const filtered = entries.filter((item) => !q || item.title.toLowerCase().includes(q));
+  const selectedCount = entries.filter((x) => (x.lists || []).includes(activeBulkListName)).length;
+  if (summaryEl) summaryEl.textContent = `${selectedCount} in “${activeBulkListName}”`;
+  listEl.innerHTML = "";
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "lists-empty";
+    empty.textContent = "No matching titles in your library.";
+    listEl.appendChild(empty);
+    return;
+  }
+  filtered.forEach((item) => {
+    const row = document.createElement("label");
+    row.className = "list-title-check-row";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = (item.lists || []).includes(activeBulkListName);
+    cb.addEventListener("change", async () => {
+      const current = Array.isArray(item.lists) ? [...item.lists] : [];
+      if (cb.checked) {
+        if (!current.includes(activeBulkListName)) current.push(activeBulkListName);
+      } else {
+        const idx = current.indexOf(activeBulkListName);
+        if (idx !== -1) current.splice(idx, 1);
+      }
+      item.lists = current;
+      item.updatedAt = Date.now();
+      const updatedCount = entries.filter((x) => (x.lists || []).includes(activeBulkListName)).length;
+      if (summaryEl) summaryEl.textContent = `${updatedCount} in “${activeBulkListName}”`;
+      renderManagedLists();
+      renderAll();
+      await persistEntries();
+    });
+    const textWrap = document.createElement("div");
+    textWrap.className = "list-title-check-meta";
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "list-title-check-name";
+    titleSpan.textContent = item.title;
+    const catSpan = document.createElement("small");
+    catSpan.textContent = `${item.category} • ${item.status}`;
+    textWrap.append(titleSpan, catSpan);
+    row.append(cb, textWrap);
+    listEl.appendChild(row);
+  });
+}
+
+function openListTitlesModal(name) {
+  const modal = document.getElementById("listTitlesModal");
+  const heading = document.getElementById("listTitlesHeading");
+  const searchEl = document.getElementById("listTitlesSearchInput");
+  if (!modal) return;
+  activeBulkListName = name;
+  if (heading) heading.textContent = `Add to ${name}`;
+  if (searchEl) searchEl.value = "";
+  renderListTitlesChecklist();
+  modal.classList.remove("hidden");
+  syncModalScrollState();
+}
+
+function closeListTitlesModal() {
+  const modal = document.getElementById("listTitlesModal");
+  if (!modal) return;
+  activeBulkListName = "";
+  modal.classList.add("hidden");
+  syncModalScrollState();
+}
+
 function renderManagedLists() {
   if (!managedLists) return;
   managedLists.innerHTML = "";
-  if (!customLists.length) { const empty = document.createElement("p"); empty.className = "lists-empty"; empty.textContent = "No custom lists yet. Create one above."; managedLists.appendChild(empty); return; }
+  if (!customLists.length) {
+    const empty = document.createElement("p");
+    empty.className = "lists-empty";
+    empty.textContent = "No custom lists yet. Create one above.";
+    managedLists.appendChild(empty);
+    return;
+  }
   customLists.forEach((name) => {
-    const row = document.createElement("div"); row.className = "managed-list-row";
-    const label = document.createElement("button"); label.type = "button"; label.className = "managed-list-open"; label.textContent = name;
-    label.addEventListener("click", () => {
-      activeListFilter = name; libraryCategoryFilter = "All";
+    const itemCount = entries.filter((x) => (x.lists || []).includes(name)).length;
+    const row = document.createElement("div");
+    row.className = "managed-list-row managed-list-row-v313";
+
+    const topRow = document.createElement("div");
+    topRow.className = "managed-list-top";
+
+    const label = document.createElement("button");
+    label.type = "button";
+    label.className = "managed-list-open";
+    label.textContent = name;
+    const filterToList = () => {
+      activeListFilter = name;
+      libraryCategoryFilter = "All";
       categoryFilterPills.querySelectorAll("[data-category]").forEach((x) => x.classList.toggle("active", x.dataset.category === "All"));
-      renderCustomListNav(); if (libraryHeading) libraryHeading.textContent = name;
-      renderLibraryGrid(); closeListsManager();
+      renderCustomListNav();
+      if (libraryHeading) libraryHeading.textContent = name;
+      renderLibraryGrid();
+      closeListsManager();
       document.getElementById("mediaList")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    const count = document.createElement("span"); count.className = "managed-list-count"; count.textContent = String(entries.filter((x) => (x.lists || []).includes(name)).length);
-    const rename = document.createElement("button"); rename.type = "button"; rename.className = "btn btn-secondary btn-sm"; rename.textContent = "Rename";
-    rename.addEventListener("click", async () => {
-      const next = cleanListName(window.prompt("Rename list", name));
-      if (!next || next === name || customLists.includes(next)) return;
-      customLists = customLists.map((x) => x === name ? next : x);
-      entries.forEach((item) => { item.lists = [...new Set((item.lists || []).map((x) => x === name ? next : x))]; });
-      if (activeListFilter === name) { activeListFilter = next; if (libraryHeading) libraryHeading.textContent = next; }
-      renderCustomListNav(); renderManagedLists(); renderAll(); await persistCustomLists(); await persistEntries();
-    });
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn btn-danger btn-sm"; remove.textContent = "Delete";
+    };
+    label.addEventListener("click", filterToList);
+
+    const count = document.createElement("span");
+    count.className = "managed-list-count-badge";
+    count.textContent = `${itemCount}`;
+    topRow.append(label, count);
+
+    const actions = document.createElement("div");
+    actions.className = "managed-list-actions";
+
+    const viewBtn = document.createElement("button");
+    viewBtn.type = "button";
+    viewBtn.className = "btn btn-secondary btn-sm";
+    viewBtn.textContent = "View";
+    viewBtn.addEventListener("click", filterToList);
+
+    const addTitlesBtn = document.createElement("button");
+    addTitlesBtn.type = "button";
+    addTitlesBtn.className = "btn btn-primary btn-sm";
+    addTitlesBtn.textContent = "+ Titles";
+    addTitlesBtn.addEventListener("click", () => openListTitlesModal(name));
+
+    const rename = document.createElement("button");
+    rename.type = "button";
+    rename.className = "btn btn-secondary btn-sm";
+    rename.textContent = "Rename";
+    rename.addEventListener("click", () => openRenameListModal(name));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn btn-danger btn-sm";
+    remove.textContent = "Delete";
     remove.addEventListener("click", async () => {
       const yes = await showDarkDialog({ title: "Delete list?", message: `Remove “${name}”? Titles will remain in your library; only this list membership will be removed.`, buttons: [{label:"Cancel",value:false},{label:"Delete list",value:true,variant:"btn-danger"}] });
       if (!yes) return;
@@ -308,7 +442,10 @@ function renderManagedLists() {
       if (activeListFilter === name) { activeListFilter = ""; if (libraryHeading) libraryHeading.textContent = "Your Library"; }
       renderCustomListNav(); renderManagedLists(); renderAll(); await persistCustomLists(); await persistEntries();
     });
-    row.append(label, count, rename, remove); managedLists.appendChild(row);
+
+    actions.append(viewBtn, addTitlesBtn, rename, remove);
+    row.append(topRow, actions);
+    managedLists.appendChild(row);
   });
 }
 function renderEntryListChoices(selected = []) {
@@ -358,13 +495,17 @@ let lockedBodyScrollY = 0;
 function syncModalScrollState() {
   const listsOpen = listsModal && !listsModal.classList.contains("hidden");
   const appearanceOpen = document.getElementById("appearanceModal") && !document.getElementById("appearanceModal").classList.contains("hidden");
+  const renameOpen = document.getElementById("renameListModal") && !document.getElementById("renameListModal").classList.contains("hidden");
+  const bulkOpen = document.getElementById("listTitlesModal") && !document.getElementById("listTitlesModal").classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
     !entrySheetBackdrop.classList.contains("hidden") ||
     !pickerBackdrop.classList.contains("hidden") ||
     listsOpen ||
-    appearanceOpen;
+    appearanceOpen ||
+    renameOpen ||
+    bulkOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -5080,5 +5221,58 @@ setAuthMode(false);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+
+
+document.getElementById("closeRenameListBtn")?.addEventListener("click", closeRenameListModal);
+document.getElementById("cancelRenameListBtn")?.addEventListener("click", closeRenameListModal);
+document.getElementById("renameListModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "renameListModal") closeRenameListModal();
+});
+document.getElementById("renameListForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("renameListInput");
+  const next = cleanListName(input?.value || "");
+  const oldName = activeRenameTarget;
+  if (!next || !oldName || next === oldName) { closeRenameListModal(); return; }
+  if (customLists.some((x) => x.toLowerCase() === next.toLowerCase())) {
+    showToast("A list with that name already exists");
+    return;
+  }
+  customLists = customLists.map((x) => (x === oldName ? next : x));
+  entries.forEach((item) => {
+    item.lists = [...new Set((item.lists || []).map((x) => (x === oldName ? next : x)))];
+  });
+  if (activeListFilter === oldName) {
+    activeListFilter = next;
+    if (libraryHeading) libraryHeading.textContent = next;
+  }
+  closeRenameListModal();
+  renderCustomListNav();
+  renderManagedLists();
+  renderAll();
+  await persistCustomLists();
+  await persistEntries();
+  showToast(`Renamed to “${next}”`);
+});
+
+document.getElementById("closeListTitlesBtn")?.addEventListener("click", closeListTitlesModal);
+document.getElementById("doneListTitlesBtn")?.addEventListener("click", closeListTitlesModal);
+document.getElementById("listTitlesModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "listTitlesModal") closeListTitlesModal();
+});
+document.getElementById("listTitlesSearchInput")?.addEventListener("input", renderListTitlesChecklist);
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const renameModal = document.getElementById("renameListModal");
+  const bulkModal = document.getElementById("listTitlesModal");
+  if (renameModal && !renameModal.classList.contains("hidden")) {
+    e.preventDefault();
+    closeRenameListModal();
+  } else if (bulkModal && !bulkModal.classList.contains("hidden")) {
+    e.preventDefault();
+    closeListTitlesModal();
+  }
+});
 
 window.MediaTrackerModalGuard = { sync: syncModalScrollState };

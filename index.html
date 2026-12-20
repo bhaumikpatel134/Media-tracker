@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=3.1.2" />
+  <link rel="stylesheet" href="style.css?v=3.1.3" />
 </head>
 <body>
   <div class="app-shell">
@@ -441,6 +441,48 @@
     </section>
   </div>
 
+  
+  <!-- Rename Custom List Modal (v3.1.3) -->
+  <div id="renameListModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="renameListTitle">
+    <section class="modal-card modal-compact">
+      <div class="modal-header">
+        <h2 id="renameListTitle">Rename List</h2>
+        <button type="button" id="closeRenameListBtn" class="icon-close" aria-label="Close rename dialog">&times;</button>
+      </div>
+      <form id="renameListForm" autocomplete="off">
+        <div class="form-group">
+          <label for="renameListInput">List name</label>
+          <input type="text" id="renameListInput" maxlength="32" required placeholder="Enter list name..." />
+        </div>
+        <div class="dialog-actions">
+          <button type="submit" class="btn btn-primary btn-full">Save Name</button>
+          <button type="button" id="cancelRenameListBtn" class="btn btn-secondary btn-full">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Assign Existing Titles to List Modal (v3.1.3) -->
+  <div id="listTitlesModal" class="modal-backdrop lists-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="listTitlesHeading">
+    <section class="modal-card lists-card">
+      <div class="modal-header">
+        <div>
+          <span class="appearance-eyebrow">BULK ASSIGN</span>
+          <h2 id="listTitlesHeading">Add Titles</h2>
+        </div>
+        <button type="button" id="closeListTitlesBtn" class="icon-close" aria-label="Close title picker">&times;</button>
+      </div>
+      <div class="form-group">
+        <input type="search" id="listTitlesSearchInput" placeholder="Search your saved library..." aria-label="Search library titles" />
+      </div>
+      <div id="listTitlesChecklist" class="managed-lists list-titles-checklist"></div>
+      <div class="appearance-footer">
+        <span id="listTitlesSummary" class="modal-subtext">0 selected</span>
+        <button type="button" id="doneListTitlesBtn" class="btn btn-primary btn-sm">Done</button>
+      </div>
+    </section>
+  </div>
+
   <!-- Appearance preferences -->
   <div id="appearanceModal" class="modal-backdrop appearance-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="appearanceTitle">
     <section class="modal-card appearance-card">
@@ -495,8 +537,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=3.1.2"></script>
+  <script src="appearance.js?v=3.1.3"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=3.1.2"></script>
+  <script type="module" src="script.js?v=3.1.3"></script>
 </body>
 </html>
