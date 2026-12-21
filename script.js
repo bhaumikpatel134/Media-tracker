@@ -3146,7 +3146,7 @@ async function fetchMangaDexComicFallback(item, signal) {
   };
 }
 
-async function fetchRichDetailsForItem(item, signal) {
+async function fetchRichDetailsForItem(item, signal = new AbortController().signal) {
   const cacheKey = getDetailsCacheKey(item);
   const cached = getCachedDetails(cacheKey);
   if (cached) return cached;
@@ -5509,6 +5509,7 @@ async function fetchAniListDiscoverShelves(mediaType) {
     totalEpisodes: mediaType === "MANGA" ? (m.chapters || null) : (m.episodes || null),
     year: m.seasonYear || m.startDate?.year || "",
     score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}★` : "",
+    isUpcoming: !m.seasonYear && !m.episodes && !m.chapters && !m.averageScore,
   });
   return [
     { key: "airing", title: mediaType === "MANGA" ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).map(mapNode) },
@@ -5518,32 +5519,67 @@ async function fetchAniListDiscoverShelves(mediaType) {
 }
 
 async function fetchTVMazeDiscoverShelves(isKDrama) {
-  const resp = await fetch("https://api.tvmaze.com/shows?page=0");
-  if (!resp.ok) throw new Error("TVMaze discover failed");
-  const all = await resp.json();
-  const filtered = all.filter((s) => {
-    const country = s.network?.country?.code || s.webChannel?.country?.code || "";
-    const lang = s.language || "";
-    return isKDrama ? (country === "KR" || lang === "Korean") : (country !== "KR" && lang !== "Korean");
-  });
-  const mapShow = (s) => ({
+  const today = new Date().toISOString().slice(0, 10);
+  const mapShow = (s, cat) => ({
     title: s.name || "Untitled",
-    category: isKDrama ? "K-Drama" : "Series",
+    category: cat,
     poster: upgradePosterUrl(s.image?.original || s.image?.medium || ""),
-    externalId: `tvmaze:${s.id}`,
+    externalId: `tvmaze_${s.id}`,
     totalEpisodes: null,
     year: (s.premiered || "").slice(0, 4),
     score: s.rating?.average ? `${s.rating.average}★` : "",
   });
-  const byPop = (a, b) => (b.weight || 0) - (a.weight || 0);
-  const airing = filtered.filter((s) => s.status === "Running").sort(byPop).slice(0, 10).map(mapShow);
-  const upcoming = filtered.filter((s) => s.status === "In Development" || s.status === "To Be Determined").sort(byPop).slice(0, 10).map(mapShow);
-  const completed = filtered.filter((s) => s.status === "Ended").sort((a, b) => (b.ended || "").localeCompare(a.ended || "")).slice(0, 10).map(mapShow);
-  return [
-    { key: "airing", title: "Airing Now", items: airing },
-    { key: "upcoming", title: "Upcoming / Returning", items: upcoming },
-    { key: "completed", title: "Recently Completed", items: completed },
-  ].filter((sh) => sh.items.length > 0);
+
+  if (isKDrama) {
+    const [krSched, krSearch] = await Promise.all([
+      fetch(`https://api.tvmaze.com/schedule?country=KR&date=${today}`).then((r) => r.ok ? r.json() : []).catch(() => []),
+      fetch("https://api.tvmaze.com/search/shows?q=korea").then((r) => r.ok ? r.json() : []).catch(() => []),
+    ]);
+    const seen = new Set();
+    const airing = [];
+    for (const ep of krSched) {
+      const s = ep?.show;
+      if (!s || seen.has(s.id)) continue;
+      seen.add(s.id);
+      airing.push(mapShow(s, "K-Drama"));
+    }
+    const others = [];
+    for (const hit of krSearch) {
+      const s = hit?.show;
+      if (!s || seen.has(s.id)) continue;
+      seen.add(s.id);
+      others.push(mapShow(s, "K-Drama"));
+    }
+    const shelves = [];
+    if (airing.length) shelves.push({ key: "airing", title: "Airing in Korea", items: airing.slice(0, 10) });
+    if (others.length) shelves.push({ key: "popular", title: "Popular K-Dramas", items: others.slice(0, 10) });
+    return shelves;
+  }
+
+  const [tvSched, webSched] = await Promise.all([
+    fetch(`https://api.tvmaze.com/schedule?country=US&date=${today}`).then((r) => r.ok ? r.json() : []).catch(() => []),
+    fetch("https://api.tvmaze.com/schedule/web?date=" + today).then((r) => r.ok ? r.json() : []).catch(() => []),
+  ]);
+  const seenTv = new Set();
+  const tvItems = [];
+  for (const ep of tvSched) {
+    const s = ep?.show;
+    if (!s || seenTv.has(s.id) || isKoreanShow(s) || isJapaneseAnimation(s)) continue;
+    seenTv.add(s.id);
+    tvItems.push(mapShow(s, "Series"));
+  }
+  const seenWeb = new Set();
+  const webItems = [];
+  for (const ep of webSched) {
+    const s = ep?._embedded?.show || ep?.show;
+    if (!s || seenWeb.has(s.id) || isKoreanShow(s) || isJapaneseAnimation(s)) continue;
+    seenWeb.add(s.id);
+    webItems.push(mapShow(s, "Series"));
+  }
+  const shelves = [];
+  if (tvItems.length) shelves.push({ key: "tv", title: "On TV Today", items: tvItems.slice(0, 10) });
+  if (webItems.length) shelves.push({ key: "web", title: "Streaming Today", items: webItems.slice(0, 10) });
+  return shelves;
 }
 
 async function fetchMovieDiscoverShelves() {
@@ -5560,10 +5596,11 @@ async function fetchMovieDiscoverShelves() {
       title: e["im:name"]?.label || "Untitled",
       category: "Movie",
       poster,
-      externalId: rawId ? `itunes:${rawId}` : "",
-      totalEpisodes: 1,
+      externalId: rawId ? `itunes_${rawId}` : "",
+      totalEpisodes: null,
       year: (e["im:releaseDate"]?.label || "").slice(0, 4),
       score: "",
+      isMovie: true,
     };
   };
   const mapped = list.map(mapMovie);
@@ -5584,7 +5621,7 @@ async function fetchDiscoverForCategory(cat) {
 }
 
 function isItemInLibrary(item) {
-  return Boolean(findMatchingEntry(item.title, item.category, item.externalId));
+  return Boolean(findMatchingEntry({ title: item.title, category: item.category, externalId: item.externalId }));
 }
 
 async function quickAddDiscoverItem(item, btnEl) {
@@ -5596,8 +5633,8 @@ async function quickAddDiscoverItem(item, btnEl) {
     title: item.title,
     category: item.category,
     status: planStatus,
-    season: item.category === "Series" || item.category === "K-Drama" ? 1 : 1,
-    episode: 0,
+    season: 1,
+    episode: item.category === "Movie" ? 0 : 1,
     totalEpisodes: item.totalEpisodes || null,
     apiTotalEpisodes: item.totalEpisodes || null,
     maxSeasons: null,
@@ -5667,7 +5704,7 @@ function renderDiscoverShelves(shelves) {
         wrap.appendChild(fb);
       }
 
-      const tagText = item.score || item.year || item.category;
+      const tagText = item.score || item.year || (item.isUpcoming ? "TBA" : "");
       if (tagText) {
         const badge = document.createElement("span");
         badge.className = "discover-badge";
@@ -5694,17 +5731,22 @@ function renderDiscoverShelves(shelves) {
       metaEl.className = "discover-card-meta";
       const parts = [];
       if (item.year) parts.push(item.year);
-      if (item.totalEpisodes) parts.push(item.category === "Comic" ? `${item.totalEpisodes} ch` : `${item.totalEpisodes} ep`);
-      metaEl.textContent = parts.join(" • ") || item.category;
+      if (!item.isMovie && item.totalEpisodes) {
+        parts.push(item.category === "Comic" ? `${item.totalEpisodes} ch` : `${item.totalEpisodes} ep`);
+      }
+      if (!parts.length) {
+        parts.push(item.isMovie ? "Movie" : item.isUpcoming ? "Upcoming" : "");
+      }
+      metaEl.textContent = parts.filter(Boolean).join(" • ");
 
       card.appendChild(wrap);
       card.appendChild(titleEl);
       card.appendChild(metaEl);
 
       card.addEventListener("click", () => {
-        const existing = findMatchingEntry(item.title, item.category, item.externalId);
-        if (existing) {
-          openDetailsSheet(existing);
+        const found = findMatchingEntry({ title: item.title, category: item.category, externalId: item.externalId });
+        if (found?.match) {
+          openDetailsSheet(found.match);
         } else {
           openAddSheetWithPrefill({
             title: item.title,
@@ -5805,7 +5847,7 @@ addPreviewToggleBtn?.addEventListener("click", async () => {
       if (badgesEl) {
         badgesEl.innerHTML = "";
         if (data?.score) badgesEl.innerHTML += `<span class="details-badge score">${data.score}</span>`;
-        if (data?.statusText) badgesEl.innerHTML += `<span class="details-badge">${data.statusText}</span>`;
+        if (data?.airStatus) badgesEl.innerHTML += `<span class="details-badge">${data.airStatus}</span>`;
       }
       if (synEl) synEl.textContent = data?.synopsis || "No synopsis available.";
       if (castEl) {
@@ -5813,9 +5855,9 @@ addPreviewToggleBtn?.addEventListener("click", async () => {
         (data?.cast || []).slice(0, 6).forEach((c) => {
           const card = document.createElement("div");
           card.className = "cast-mini-card";
-          card.innerHTML = c.image
-            ? `<img class="cast-avatar" src="${secureUrl(c.image)}" alt="${c.name}" loading="lazy" /><span class="cast-name">${c.name}</span><span class="cast-role">${c.role || ""}</span>`
-            : `<div class="cast-avatar">${getInitials(c.name)}</div><span class="cast-name">${c.name}</span><span class="cast-role">${c.role || ""}</span>`;
+          card.innerHTML = c.avatar
+            ? `<img class="cast-avatar" src="${secureUrl(c.avatar)}" alt="${c.name}" loading="lazy" /><span class="cast-name">${c.name}</span><span class="cast-role">${c.subtitle || ""}</span>`
+            : `<div class="cast-avatar">${getInitials(c.name)}</div><span class="cast-name">${c.name}</span><span class="cast-role">${c.subtitle || ""}</span>`;
           castEl.appendChild(card);
         });
       }
@@ -5838,8 +5880,15 @@ function syncAddPreviewVisibility() {
     if (addPreviewChevron) addPreviewChevron.textContent = "▾";
   }
 }
-document.getElementById("suggestionsList")?.addEventListener("pointerdown", () => setTimeout(syncAddPreviewVisibility, 120));
-document.getElementById("suggestionsList")?.addEventListener("click", () => setTimeout(syncAddPreviewVisibility, 120));
+document.getElementById("suggestionsList")?.addEventListener("pointerdown", () => {
+  setTimeout(syncAddPreviewVisibility, 120);
+  setTimeout(syncAddPreviewVisibility, 650);
+});
+document.getElementById("suggestionsList")?.addEventListener("click", () => {
+  setTimeout(syncAddPreviewVisibility, 120);
+  setTimeout(syncAddPreviewVisibility, 650);
+});
 origTitleInput?.addEventListener("input", () => setTimeout(syncAddPreviewVisibility, 150));
+document.getElementById("discoverContent")?.addEventListener("click", () => setTimeout(syncAddPreviewVisibility, 120));
 
 initSettingsHub();

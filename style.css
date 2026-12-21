@@ -3882,3 +3882,29 @@ body.discover-active #mediaList {
   border-color: var(--primary);
   border-style: solid;
 }
+
+/* ==========================================
+   v3.2.1 POLISH: SHELF DIVIDERS, SAFARI CLEARANCE & META
+   ========================================== */
+.discover-view {
+  gap: 24px;
+  scroll-margin-top: 84px;
+}
+
+.discover-shelf {
+  gap: 12px;
+  scroll-margin-top: 84px;
+}
+
+.discover-shelf:not(:first-child) {
+  margin-top: 6px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.discover-shelf-head {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 3px solid var(--primary);
+}
