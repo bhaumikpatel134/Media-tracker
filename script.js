@@ -5665,12 +5665,45 @@ async function fetchMovieDiscoverShelves() {
 }
 
 
+async function fetchAniListAnimeMovies() {
+  const query = `
+    query {
+      Page(page: 1, perPage: 16) {
+        media(type: ANIME, format: MOVIE, sort: [POPULARITY_DESC]) {
+          id title { english romaji } coverImage { large medium }
+          averageScore seasonYear startDate { year }
+        }
+      }
+    }
+  `;
+  const resp = await fetch("https://graphql.anilist.co", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query }),
+  });
+  if (!resp.ok) return [];
+  const json = await resp.json();
+  return (json.data?.Page?.media || [])
+    .filter((m) => m?.coverImage?.large || m?.coverImage?.medium)
+    .map((m) => ({
+      title: m.title?.english || m.title?.romaji || "Untitled",
+      category: "Movie",
+      poster: m.coverImage?.large || m.coverImage?.medium || "",
+      externalId: `anilist:${m.id}`,
+      totalEpisodes: null,
+      year: m.seasonYear || m.startDate?.year || "",
+      score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}★` : "",
+      isMovie: true,
+    }));
+}
+
 async function fetchAnimatedMoviesDiscoverShelves() {
-  const [rssRes, pixarRes, dreamRes, animRes] = await Promise.all([
+  const [rssRes, pixarRes, dreamRes, animRes, animeMovies] = await Promise.all([
     fetch("https://itunes.apple.com/us/rss/topmovies/limit=100/json").then((r) => r.ok ? r.json() : null).catch(() => null),
     fetch("https://itunes.apple.com/search?term=pixar&country=US&media=movie&entity=movie&limit=20").then((r) => r.ok ? r.json() : null).catch(() => null),
     fetch("https://itunes.apple.com/search?term=dreamworks&country=US&media=movie&entity=movie&limit=20").then((r) => r.ok ? r.json() : null).catch(() => null),
     fetch("https://itunes.apple.com/search?term=animated+movie&country=US&media=movie&entity=movie&limit=24").then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetchAniListAnimeMovies().catch(() => []),
   ]);
   const isAnimatedGenre = (label) => /animation|kids|family|children/i.test(String(label || ""));
   const seen = new Set();
@@ -5723,6 +5756,7 @@ async function fetchAnimatedMoviesDiscoverShelves() {
   const shelves = [];
   if (combined.length) shelves.push({ key: "animated_top", title: "Animated Movies", items: combined.slice(0, 12) });
   if (combined.length > 12) shelves.push({ key: "animated_more", title: "More Animated Picks", items: combined.slice(12, 24) });
+  if (animeMovies && animeMovies.length) shelves.push({ key: "anime_movies", title: "Popular Anime Movies", items: animeMovies.slice(0, 12) });
   return shelves;
 }
 
@@ -5943,6 +5977,9 @@ const addPreviewWrap = document.getElementById("addPreviewWrap");
 
 let lastLoadedPreviewKey = "";
 
+const addPreviewRetryBtn = document.getElementById("addPreviewRetryBtn");
+let addPreviewAbortCtrl = null;
+
 async function loadAddSheetPreview(force = false) {
   const title = document.getElementById("titleInput")?.value?.trim();
   const externalId = document.getElementById("selectedExternalId")?.value || "";
@@ -5956,6 +5993,12 @@ async function loadAddSheetPreview(force = false) {
   if (!force && key === lastLoadedPreviewKey && synEl?.textContent) return;
   lastLoadedPreviewKey = key;
 
+  if (addPreviewAbortCtrl) addPreviewAbortCtrl.abort();
+  addPreviewAbortCtrl = new AbortController();
+  const ctrl = addPreviewAbortCtrl;
+  const timer = setTimeout(() => ctrl.abort(), 6500);
+
+  if (addPreviewRetryBtn) addPreviewRetryBtn.classList.add("hidden");
   if (statusEl) {
     statusEl.textContent = "Loading preview...";
     statusEl.classList.remove("hidden");
@@ -5965,8 +6008,16 @@ async function loadAddSheetPreview(force = false) {
   if (castEl) castEl.innerHTML = "";
 
   try {
-    const data = await fetchRichDetailsForItem({ title, category: activeTab, externalId });
+    const data = await fetchRichDetailsForItem({ title, category: activeTab, externalId }, ctrl.signal);
+    clearTimeout(timer);
+    if (addPreviewAbortCtrl !== ctrl) return;
     if (statusEl) statusEl.classList.add("hidden");
+    if (!data || (!data.synopsis && !(data.cast && data.cast.length))) {
+      lastLoadedPreviewKey = "";
+      if (synEl) synEl.textContent = "No synopsis available for this title.";
+      if (addPreviewRetryBtn) addPreviewRetryBtn.classList.remove("hidden");
+      return;
+    }
     if (badgesEl) {
       badgesEl.innerHTML = "";
       if (data?.score) badgesEl.innerHTML += `<span class="details-badge score">${data.score}</span>`;
@@ -5985,13 +6036,18 @@ async function loadAddSheetPreview(force = false) {
       });
     }
   } catch {
+    clearTimeout(timer);
+    if (addPreviewAbortCtrl !== ctrl) return;
     lastLoadedPreviewKey = "";
     if (statusEl) {
-      statusEl.textContent = "Preview unavailable right now.";
+      statusEl.textContent = "Preview timed out or unavailable.";
       statusEl.classList.remove("hidden");
     }
+    if (addPreviewRetryBtn) addPreviewRetryBtn.classList.remove("hidden");
   }
 }
+
+addPreviewRetryBtn?.addEventListener("click", () => loadAddSheetPreview(true));
 
 addPreviewToggleBtn?.addEventListener("click", async () => {
   if (!addPreviewBody) return;

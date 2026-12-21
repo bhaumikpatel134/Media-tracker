@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=3.2.3" />
+  <link rel="stylesheet" href="style.css?v=3.2.4" />
 </head>
 <body>
   <div class="app-shell">
@@ -276,6 +276,7 @@
           </button>
           <div id="addPreviewBody" class="add-preview-body hidden">
             <div id="addPreviewStatus" class="details-loading hidden">Loading preview...</div>
+            <button type="button" id="addPreviewRetryBtn" class="btn btn-secondary btn-sm hidden" style="align-self:flex-start;">↻ Retry preview</button>
             <div id="addPreviewBadges" class="details-badges-row"></div>
             <p id="addPreviewSynopsis" class="details-synopsis clamped"></p>
             <div id="addPreviewCast" class="details-cast-strip"></div>
@@ -635,8 +636,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=3.2.3"></script>
+  <script src="appearance.js?v=3.2.4"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=3.2.3"></script>
+  <script type="module" src="script.js?v=3.2.4"></script>
 </body>
 </html>
