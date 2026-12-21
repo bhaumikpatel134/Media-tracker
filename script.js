@@ -1497,7 +1497,6 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
       hideSuggestions();
       titleInput.blur();
       syncStepperCapsUI();
-      syncAddPreviewVisibility();
 
       if (activeCategory === "Anime" && !item.isMovie && !item.totalEpisodes) {
         const ctrl = new AbortController();
@@ -3544,7 +3543,6 @@ function openAddSheetWithPrefill(prefill) {
     sheetCoverPreview.classList.remove("hidden");
   }
   syncStepperCapsUI();
-  syncAddPreviewVisibility();
   revealEntrySheet();
 }
 
@@ -5968,126 +5966,5 @@ document.querySelectorAll("#discoverCategoryTabs [data-discover-cat]").forEach((
 document.getElementById("discoverRefreshBtn")?.addEventListener("click", () => {
   loadAndRenderDiscover(currentDiscoverCategory, true);
 });
-
-// Wire Add-sheet collapsed preview toggle
-const addPreviewToggleBtn = document.getElementById("addPreviewToggleBtn");
-const addPreviewBody = document.getElementById("addPreviewBody");
-const addPreviewChevron = document.getElementById("addPreviewChevron");
-const addPreviewWrap = document.getElementById("addPreviewWrap");
-
-let lastLoadedPreviewKey = "";
-
-const addPreviewRetryBtn = document.getElementById("addPreviewRetryBtn");
-let addPreviewAbortCtrl = null;
-
-async function loadAddSheetPreview(force = false) {
-  const title = document.getElementById("titleInput")?.value?.trim();
-  const externalId = document.getElementById("selectedExternalId")?.value || "";
-  const statusEl = document.getElementById("addPreviewStatus");
-  const synEl = document.getElementById("addPreviewSynopsis");
-  const castEl = document.getElementById("addPreviewCast");
-  const badgesEl = document.getElementById("addPreviewBadges");
-  if (!title) return;
-  const activeTab = document.querySelector("#entrySheetBackdrop .tab-btn.active")?.dataset?.category || activeCategory || "Anime";
-  const key = `${activeTab}::${externalId || title}`;
-  if (!force && key === lastLoadedPreviewKey && synEl?.textContent) return;
-  lastLoadedPreviewKey = key;
-
-  if (addPreviewAbortCtrl) addPreviewAbortCtrl.abort();
-  addPreviewAbortCtrl = new AbortController();
-  const ctrl = addPreviewAbortCtrl;
-  const timer = setTimeout(() => ctrl.abort(), 6500);
-
-  if (addPreviewRetryBtn) addPreviewRetryBtn.classList.add("hidden");
-  if (statusEl) {
-    statusEl.textContent = "Loading preview...";
-    statusEl.classList.remove("hidden");
-  }
-  if (badgesEl) badgesEl.innerHTML = "";
-  if (synEl) synEl.textContent = "";
-  if (castEl) castEl.innerHTML = "";
-
-  try {
-    const data = await fetchRichDetailsForItem({ title, category: activeTab, externalId }, ctrl.signal);
-    clearTimeout(timer);
-    if (addPreviewAbortCtrl !== ctrl) return;
-    if (statusEl) statusEl.classList.add("hidden");
-    if (!data || (!data.synopsis && !(data.cast && data.cast.length))) {
-      lastLoadedPreviewKey = "";
-      if (synEl) synEl.textContent = "No synopsis available for this title.";
-      if (addPreviewRetryBtn) addPreviewRetryBtn.classList.remove("hidden");
-      return;
-    }
-    if (badgesEl) {
-      badgesEl.innerHTML = "";
-      if (data?.score) badgesEl.innerHTML += `<span class="details-badge score">${data.score}</span>`;
-      if (data?.airStatus) badgesEl.innerHTML += `<span class="details-badge">${data.airStatus}</span>`;
-    }
-    if (synEl) synEl.textContent = data?.synopsis || "No synopsis available for this title.";
-    if (castEl) {
-      castEl.innerHTML = "";
-      (data?.cast || []).slice(0, 6).forEach((c) => {
-        const card = document.createElement("div");
-        card.className = "cast-mini-card";
-        card.innerHTML = c.avatar
-          ? `<img class="cast-avatar" src="${secureUrl(c.avatar)}" alt="${c.name}" loading="lazy" /><span class="cast-name">${c.name}</span><span class="cast-role">${c.subtitle || ""}</span>`
-          : `<div class="cast-avatar">${getInitials(c.name)}</div><span class="cast-name">${c.name}</span><span class="cast-role">${c.subtitle || ""}</span>`;
-        castEl.appendChild(card);
-      });
-    }
-  } catch {
-    clearTimeout(timer);
-    if (addPreviewAbortCtrl !== ctrl) return;
-    lastLoadedPreviewKey = "";
-    if (statusEl) {
-      statusEl.textContent = "Preview timed out or unavailable.";
-      statusEl.classList.remove("hidden");
-    }
-    if (addPreviewRetryBtn) addPreviewRetryBtn.classList.remove("hidden");
-  }
-}
-
-addPreviewRetryBtn?.addEventListener("click", () => loadAddSheetPreview(true));
-
-addPreviewToggleBtn?.addEventListener("click", async () => {
-  if (!addPreviewBody) return;
-  const isHidden = addPreviewBody.classList.contains("hidden");
-  addPreviewBody.classList.toggle("hidden", !isHidden);
-  addPreviewToggleBtn.setAttribute("aria-expanded", String(isHidden));
-  if (addPreviewChevron) addPreviewChevron.textContent = isHidden ? "▴" : "▾";
-  if (isHidden) {
-    await loadAddSheetPreview();
-  }
-});
-
-// Show preview chip whenever an autocomplete item sets selectedExternalId or prefill runs
-const extIdInput = document.getElementById("selectedExternalId");
-const origTitleInput = document.getElementById("titleInput");
-function syncAddPreviewVisibility() {
-  if (!addPreviewWrap) return;
-  const hasMatch = Boolean(extIdInput?.value);
-  addPreviewWrap.classList.toggle("hidden", !hasMatch);
-  if (hasMatch && addPreviewBody) {
-    addPreviewBody.classList.remove("hidden");
-    addPreviewToggleBtn?.setAttribute("aria-expanded", "true");
-    if (addPreviewChevron) addPreviewChevron.textContent = "▴";
-    loadAddSheetPreview(true);
-  } else if (!hasMatch && addPreviewBody) {
-    lastLoadedPreviewKey = "";
-    addPreviewBody.classList.add("hidden");
-    addPreviewToggleBtn?.setAttribute("aria-expanded", "false");
-    if (addPreviewChevron) addPreviewChevron.textContent = "▾";
-  }
-}
-document.getElementById("suggestionsList")?.addEventListener("pointerdown", () => {
-  setTimeout(syncAddPreviewVisibility, 120);
-  setTimeout(syncAddPreviewVisibility, 650);
-});
-document.getElementById("suggestionsList")?.addEventListener("click", () => {
-  setTimeout(syncAddPreviewVisibility, 120);
-  setTimeout(syncAddPreviewVisibility, 650);
-});
-origTitleInput?.addEventListener("input", () => setTimeout(syncAddPreviewVisibility, 150));
-document.getElementById("discoverContent")?.addEventListener("click", () => setTimeout(syncAddPreviewVisibility, 120));
 
 initSettingsHub();

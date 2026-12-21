@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=3.2.4" />
+  <link rel="stylesheet" href="style.css?v=3.2.5" />
 </head>
 <body>
   <div class="app-shell">
@@ -267,20 +267,6 @@
             spellcheck="false"
           />
           <div id="suggestionsList" class="suggestions-dropdown hidden" role="listbox"></div>
-        </div>
-
-        <div id="addPreviewWrap" class="add-preview-wrap hidden">
-          <button type="button" id="addPreviewToggleBtn" class="add-preview-toggle" aria-expanded="false">
-            <span>Preview synopsis &amp; cast</span>
-            <span id="addPreviewChevron" class="custom-select-chevron" aria-hidden="true">▾</span>
-          </button>
-          <div id="addPreviewBody" class="add-preview-body hidden">
-            <div id="addPreviewStatus" class="details-loading hidden">Loading preview...</div>
-            <button type="button" id="addPreviewRetryBtn" class="btn btn-secondary btn-sm hidden" style="align-self:flex-start;">↻ Retry preview</button>
-            <div id="addPreviewBadges" class="details-badges-row"></div>
-            <p id="addPreviewSynopsis" class="details-synopsis clamped"></p>
-            <div id="addPreviewCast" class="details-cast-strip"></div>
-          </div>
         </div>
 
         <div class="form-group">
@@ -636,8 +622,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=3.2.4"></script>
+  <script src="appearance.js?v=3.2.5"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=3.2.4"></script>
+  <script type="module" src="script.js?v=3.2.5"></script>
 </body>
 </html>

@@ -3808,42 +3808,6 @@ body.appearance-modal-open { overflow:hidden; }
   border-radius: 14px;
 }
 
-/* Add Media Preview Toggle */
-.add-preview-wrap {
-  margin: -2px 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-
-.add-preview-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 12px;
-  background: transparent;
-  border: 0;
-  color: var(--text);
-  font-size: 0.8rem;
-  font-weight: 650;
-  cursor: pointer;
-  text-align: left;
-}
-
-.add-preview-body {
-  padding: 0 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.add-preview-body .details-badges-row {
-  padding-top: 9px;
-}
-
 /* Unified Settings Hub */
 .settings-section-label {
   font-size: 0.68rem;
