@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=3.1.4" />
+  <link rel="stylesheet" href="style.css?v=3.2.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -48,7 +48,7 @@
             <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters & episode counts">↻ <span>Refresh metadata</span></button>
             <button type="button" id="exportBtn" class="tool-menu-item" title="Export JSON backup">↑ <span>Export backup</span></button>
             <button type="button" id="importBtn" class="tool-menu-item" title="Import JSON backup">↓ <span>Import backup</span></button>
-            <button type="button" id="openAppearanceBtn" class="tool-menu-item appearance-trigger" title="Appearance settings">◐ <span>Appearance</span></button>
+            <button type="button" id="openAppearanceBtn" class="tool-menu-item appearance-trigger" title="Settings &amp; appearance">⚙ <span>Settings</span></button>
             <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
           </div>
         </details>
@@ -77,8 +77,9 @@
       <div class="nav-divider"></div>
       <p class="nav-section-label">YOUR LISTS</p>
       <div id="customListNav" class="custom-list-nav"></div>
+      <button type="button" id="desktopDiscoverNavBtn" class="manage-lists-btn nav-discover">✦ Discover</button>
       <button type="button" id="openListsBtn" class="manage-lists-btn">＋ Manage lists</button>
-      <button type="button" id="openAppearanceNavBtn" class="manage-lists-btn nav-appearance">◐ Appearance</button>
+      <button type="button" id="openAppearanceNavBtn" class="manage-lists-btn nav-appearance">⚙ Settings</button>
     </nav>
 
     <!-- Your Library Toolbar -->
@@ -124,14 +125,35 @@
 
     <!-- Saved Entries 2-Column Poster Grid -->
     <main id="mediaList" class="poster-grid" aria-live="polite"></main>
+
+    <!-- Discover / Recommendations View (v3.2.0) -->
+    <section id="discoverView" class="discover-view hidden" aria-label="Discover new media">
+      <div class="discover-header">
+        <div class="discover-title-row">
+          <div>
+            <h2>Discover</h2>
+            <p class="discover-subtext">Trending, upcoming, and binge-ready picks. Tap a card for details or <strong>+ Plan</strong> to queue it.</p>
+          </div>
+          <button type="button" id="discoverRefreshBtn" class="btn btn-secondary btn-sm" title="Refresh Discover shelves">↻ Refresh</button>
+        </div>
+        <div id="discoverCategoryTabs" class="discover-cat-tabs" role="tablist" aria-label="Discover category">
+          <button type="button" class="pill-btn active" data-discover-cat="Anime">Anime</button>
+          <button type="button" class="pill-btn" data-discover-cat="Series">Series</button>
+          <button type="button" class="pill-btn" data-discover-cat="K-Drama">K-Drama</button>
+          <button type="button" class="pill-btn" data-discover-cat="Movie">Movie</button>
+          <button type="button" class="pill-btn" data-discover-cat="Comic">Comic</button>
+        </div>
+      </div>
+      <div id="discoverContent" class="discover-content" aria-live="polite"></div>
+    </section>
   </div>
 
   <!-- Mobile app navigation: Add stays prominent without covering library cards. -->
   <nav class="mobile-bottom-nav" aria-label="Main navigation">
     <button type="button" class="bottom-nav-item active" id="mobileLibraryNavBtn" aria-label="Go to library"><span aria-hidden="true">▦</span><small>Library</small></button>
-    <button type="button" class="bottom-nav-item" id="mobileListsNavBtn" aria-label="Open your lists"><span aria-hidden="true">☷</span><small>Lists</small></button>
+    <button type="button" class="bottom-nav-item" id="mobileDiscoverNavBtn" aria-label="Open Discover"><span aria-hidden="true">✦</span><small>Discover</small></button>
     <button type="button" id="openAddSheetBtn" class="bottom-nav-add" aria-label="Add a title"><span aria-hidden="true">＋</span><small>Add title</small></button>
-    <button type="button" class="bottom-nav-item" id="mobileSettingsNavBtn" aria-label="Open settings"><span aria-hidden="true">⚙</span><small>Settings</small></button>
+    <button type="button" class="bottom-nav-item" id="mobileListsNavBtn" aria-label="Open your lists"><span aria-hidden="true">☷</span><small>Lists</small></button>
   </nav>
 
   <!-- Details / Add / Edit Bottom Sheet -->
@@ -244,6 +266,19 @@
             spellcheck="false"
           />
           <div id="suggestionsList" class="suggestions-dropdown hidden" role="listbox"></div>
+        </div>
+
+        <div id="addPreviewWrap" class="add-preview-wrap hidden">
+          <button type="button" id="addPreviewToggleBtn" class="add-preview-toggle" aria-expanded="false">
+            <span>Preview synopsis &amp; cast</span>
+            <span id="addPreviewChevron" class="custom-select-chevron" aria-hidden="true">▾</span>
+          </button>
+          <div id="addPreviewBody" class="add-preview-body hidden">
+            <div id="addPreviewStatus" class="details-loading hidden">Loading preview...</div>
+            <div id="addPreviewBadges" class="details-badges-row"></div>
+            <p id="addPreviewSynopsis" class="details-synopsis clamped"></p>
+            <div id="addPreviewCast" class="details-cast-strip"></div>
+          </div>
         </div>
 
         <div class="form-group">
@@ -488,12 +523,66 @@
     <section class="modal-card appearance-card">
       <div class="modal-header">
         <div>
-          <span class="appearance-eyebrow">PERSONALIZE</span>
-          <h2 id="appearanceTitle">Appearance</h2>
+          <span class="appearance-eyebrow">PREFERENCES &amp; DATA</span>
+          <h2 id="appearanceTitle">Settings</h2>
         </div>
-        <button type="button" id="closeAppearanceBtn" class="icon-close" aria-label="Close appearance settings">&times;</button>
+        <button type="button" id="closeAppearanceBtn" class="icon-close" aria-label="Close settings">&times;</button>
       </div>
-      <p class="modal-subtext">Make your library feel like yours. These preferences are saved on this device.</p>
+      <p class="modal-subtext">Customize your library, Discover defaults, appearance, and local cache. Tap <strong>Apply</strong> to save preferences.</p>
+
+      <div class="settings-section-label">Library &amp; Cards</div>
+      <div class="appearance-setting">
+        <div><h3>In Rotation carousel</h3><p>Show active shows at the top.</p></div>
+        <div class="appearance-choice-row" role="group" aria-label="In Rotation carousel">
+          <button type="button" class="appearance-choice" data-pref-rotation="on">On</button>
+          <button type="button" class="appearance-choice" data-pref-rotation="off">Off</button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>List tags on cards</h3><p>Show pills like Good Ones.</p></div>
+        <div class="appearance-choice-row" role="group" aria-label="List tags on cards">
+          <button type="button" class="appearance-choice" data-pref-listtags="on">On</button>
+          <button type="button" class="appearance-choice" data-pref-listtags="off">Off</button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Auto-complete at cap</h3><p>Mark Completed when +1 hits max.</p></div>
+        <div class="appearance-choice-row" role="group" aria-label="Auto-complete at cap">
+          <button type="button" class="appearance-choice" data-pref-autocomplete="on">On</button>
+          <button type="button" class="appearance-choice" data-pref-autocomplete="off">Off</button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Default Add category</h3><p>Starting tab when adding media.</p></div>
+        <select id="prefDefaultAddCat" class="settings-select" aria-label="Default Add category">
+          <option value="Anime">Anime</option>
+          <option value="Series">Series</option>
+          <option value="K-Drama">K-Drama</option>
+          <option value="Movie">Movie</option>
+          <option value="Comic">Comic</option>
+          <option value="last">Last used</option>
+        </select>
+      </div>
+
+      <div class="settings-section-label">Discover</div>
+      <div class="appearance-setting">
+        <div><h3>Default Discover tab</h3><p>Category shown when opening Discover.</p></div>
+        <select id="prefDefaultDiscoverCat" class="settings-select" aria-label="Default Discover category">
+          <option value="Anime">Anime</option>
+          <option value="Series">Series</option>
+          <option value="K-Drama">K-Drama</option>
+          <option value="Movie">Movie</option>
+          <option value="Comic">Comic</option>
+        </select>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Discover cache</h3><p>Clear cached shelves for fresh picks.</p></div>
+        <div class="appearance-choice-row">
+          <button type="button" id="clearDiscoverCacheBtn" class="btn btn-secondary btn-sm">Clear cache</button>
+        </div>
+      </div>
+
+      <div class="settings-section-label">Appearance</div>
       <div class="appearance-setting">
         <div><h3>Theme</h3><p>Choose the overall look.</p></div>
         <div class="appearance-choice-row" role="group" aria-label="Theme">
@@ -526,6 +615,14 @@
           <button type="button" class="appearance-choice" data-density-choice="compact">Compact</button>
         </div>
       </div>
+      <div class="settings-section-label">Data &amp; Cache</div>
+      <div class="appearance-setting">
+        <div><h3>Reset local cache</h3><p>Clears cached posters &amp; app shell (keeps your cloud library).</p></div>
+        <div class="appearance-choice-row">
+          <button type="button" id="resetLocalCacheBtn" class="btn btn-danger btn-sm">Reset cache</button>
+        </div>
+      </div>
+
       <div class="appearance-footer">
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
@@ -537,8 +634,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=3.1.4"></script>
+  <script src="appearance.js?v=3.2.0"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=3.1.4"></script>
+  <script type="module" src="script.js?v=3.2.0"></script>
 </body>
 </html>

@@ -5296,3 +5296,550 @@ document.addEventListener("keydown", (e) => {
 });
 
 window.MediaTrackerModalGuard = { sync: syncModalScrollState };
+
+
+/* ==========================================
+   v3.2.0: DISCOVER, ADD PREVIEW TOGGLE & SETTINGS HUB
+   ========================================== */
+const APP_PREFS_KEY = "media_tracker_prefs_v320";
+const DISCOVER_CACHE_KEY = "media_tracker_discover_cache_v320";
+const DISCOVER_CACHE_TTL = 25 * 60 * 1000;
+
+const DEFAULT_APP_PREFS = {
+  showRotation: true,
+  showListTags: true,
+  autoCompleteAtCap: true,
+  defaultAddCategory: "Anime",
+  defaultDiscoverCategory: "Anime",
+};
+
+function loadAppPrefs() {
+  try {
+    const raw = localStorage.getItem(APP_PREFS_KEY);
+    if (!raw) return { ...DEFAULT_APP_PREFS };
+    return { ...DEFAULT_APP_PREFS, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_APP_PREFS };
+  }
+}
+
+let appPrefs = loadAppPrefs();
+
+function saveAppPrefs(next) {
+  appPrefs = { ...DEFAULT_APP_PREFS, ...next };
+  try {
+    localStorage.setItem(APP_PREFS_KEY, JSON.stringify(appPrefs));
+  } catch {}
+  applyAppPrefsToUI();
+}
+
+function applyAppPrefsToUI() {
+  const rot = document.getElementById("rotationSection");
+  if (rot) {
+    rot.style.display = appPrefs.showRotation ? "" : "none";
+  }
+  document.documentElement.dataset.showListTags = appPrefs.showListTags ? "on" : "off";
+
+  // Sync Settings modal controls if present
+  document.querySelectorAll("[data-pref-rotation]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.prefRotation === (appPrefs.showRotation ? "on" : "off")));
+  });
+  document.querySelectorAll("[data-pref-listtags]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.prefListtags === (appPrefs.showListTags ? "on" : "off")));
+  });
+  document.querySelectorAll("[data-pref-autocomplete]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.prefAutocomplete === (appPrefs.autoCompleteAtCap ? "on" : "off")));
+  });
+  const addCatSel = document.getElementById("prefDefaultAddCat");
+  if (addCatSel) addCatSel.value = appPrefs.defaultAddCategory || "Anime";
+  const discCatSel = document.getElementById("prefDefaultDiscoverCat");
+  if (discCatSel) discCatSel.value = appPrefs.defaultDiscoverCategory || "Anime";
+}
+
+// Hide list tags cleanly via CSS when toggled off
+if (!document.getElementById("v320PrefsDynamicStyle")) {
+  const st = document.createElement("style");
+  st.id = "v320PrefsDynamicStyle";
+  st.textContent = ':root[data-show-list-tags="off"] .card-list-tags { display: none !important; }';
+  document.head.appendChild(st);
+}
+
+// Hook Settings modal preference buttons
+let pendingAppPrefs = null;
+function initSettingsHub() {
+  applyAppPrefsToUI();
+  pendingAppPrefs = { ...appPrefs };
+
+  document.querySelectorAll("[data-pref-rotation]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingAppPrefs.showRotation = btn.dataset.prefRotation === "on";
+      document.querySelectorAll("[data-pref-rotation]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn))
+      );
+    });
+  });
+
+  document.querySelectorAll("[data-pref-listtags]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingAppPrefs.showListTags = btn.dataset.prefListtags === "on";
+      document.querySelectorAll("[data-pref-listtags]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn))
+      );
+    });
+  });
+
+  document.querySelectorAll("[data-pref-autocomplete]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingAppPrefs.autoCompleteAtCap = btn.dataset.prefAutocomplete === "on";
+      document.querySelectorAll("[data-pref-autocomplete]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn))
+      );
+    });
+  });
+
+  document.getElementById("prefDefaultAddCat")?.addEventListener("change", (e) => {
+    pendingAppPrefs.defaultAddCategory = e.target.value;
+  });
+
+  document.getElementById("prefDefaultDiscoverCat")?.addEventListener("change", (e) => {
+    pendingAppPrefs.defaultDiscoverCategory = e.target.value;
+  });
+
+  document.getElementById("doneAppearanceBtn")?.addEventListener("click", () => {
+    if (pendingAppPrefs) saveAppPrefs(pendingAppPrefs);
+  });
+
+  document.getElementById("resetAppearanceBtn")?.addEventListener("click", () => {
+    pendingAppPrefs = { ...DEFAULT_APP_PREFS };
+    saveAppPrefs(DEFAULT_APP_PREFS);
+  });
+
+  document.getElementById("clearDiscoverCacheBtn")?.addEventListener("click", () => {
+    try {
+      sessionStorage.removeItem(DISCOVER_CACHE_KEY);
+      localStorage.removeItem(DISCOVER_CACHE_KEY);
+    } catch {}
+    showToast("Discover cache cleared");
+    if (discoverActive) loadAndRenderDiscover(currentDiscoverCategory, true);
+  });
+
+  document.getElementById("resetLocalCacheBtn")?.addEventListener("click", async () => {
+    try {
+      sessionStorage.clear();
+      localStorage.removeItem(DISCOVER_CACHE_KEY);
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {}
+    showToast("Local cache reset — reloading…");
+    setTimeout(() => location.reload(), 650);
+  });
+}
+
+// ---------- Discover View ----------
+let discoverActive = false;
+let currentDiscoverCategory = appPrefs.defaultDiscoverCategory || "Anime";
+const discoverMemCache = new Map();
+
+function getDiscoverCache(cat) {
+  const mem = discoverMemCache.get(cat);
+  if (mem && Date.now() - mem.ts < DISCOVER_CACHE_TTL) return mem.data;
+  try {
+    const raw = sessionStorage.getItem(`${DISCOVER_CACHE_KEY}_${cat}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Date.now() - parsed.ts < DISCOVER_CACHE_TTL) {
+        discoverMemCache.set(cat, parsed);
+        return parsed.data;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function setDiscoverCache(cat, data) {
+  const entry = { ts: Date.now(), data };
+  discoverMemCache.set(cat, entry);
+  try {
+    sessionStorage.setItem(`${DISCOVER_CACHE_KEY}_${cat}`, JSON.stringify(entry));
+  } catch {}
+}
+
+async function fetchAniListDiscoverShelves(mediaType) {
+  const query = `
+    query ($type: MediaType) {
+      airing: Page(page: 1, perPage: 10) {
+        media(type: $type, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC]) {
+          id title { english romaji } coverImage { large medium }
+          episodes chapters averageScore seasonYear startDate { year month }
+        }
+      }
+      upcoming: Page(page: 1, perPage: 10) {
+        media(type: $type, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]) {
+          id title { english romaji } coverImage { large medium }
+          episodes chapters averageScore seasonYear startDate { year month }
+        }
+      }
+      completed: Page(page: 1, perPage: 10) {
+        media(type: $type, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC]) {
+          id title { english romaji } coverImage { large medium }
+          episodes chapters averageScore seasonYear startDate { year month }
+        }
+      }
+    }
+  `;
+  const resp = await fetch("https://graphql.anilist.co", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query, variables: { type: mediaType } }),
+  });
+  if (!resp.ok) throw new Error("AniList discover failed");
+  const json = await resp.json();
+  const catLabel = mediaType === "MANGA" ? "Comic" : "Anime";
+  const mapNode = (m) => ({
+    title: m.title?.english || m.title?.romaji || "Untitled",
+    category: catLabel,
+    poster: m.coverImage?.large || m.coverImage?.medium || "",
+    externalId: `anilist:${m.id}`,
+    totalEpisodes: mediaType === "MANGA" ? (m.chapters || null) : (m.episodes || null),
+    year: m.seasonYear || m.startDate?.year || "",
+    score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}★` : "",
+  });
+  return [
+    { key: "airing", title: mediaType === "MANGA" ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).map(mapNode) },
+    { key: "upcoming", title: "Upcoming", items: (json.data?.upcoming?.media || []).map(mapNode) },
+    { key: "completed", title: "Recently Completed", items: (json.data?.completed?.media || []).map(mapNode) },
+  ];
+}
+
+async function fetchTVMazeDiscoverShelves(isKDrama) {
+  const resp = await fetch("https://api.tvmaze.com/shows?page=0");
+  if (!resp.ok) throw new Error("TVMaze discover failed");
+  const all = await resp.json();
+  const filtered = all.filter((s) => {
+    const country = s.network?.country?.code || s.webChannel?.country?.code || "";
+    const lang = s.language || "";
+    return isKDrama ? (country === "KR" || lang === "Korean") : (country !== "KR" && lang !== "Korean");
+  });
+  const mapShow = (s) => ({
+    title: s.name || "Untitled",
+    category: isKDrama ? "K-Drama" : "Series",
+    poster: upgradePosterUrl(s.image?.original || s.image?.medium || ""),
+    externalId: `tvmaze:${s.id}`,
+    totalEpisodes: null,
+    year: (s.premiered || "").slice(0, 4),
+    score: s.rating?.average ? `${s.rating.average}★` : "",
+  });
+  const byPop = (a, b) => (b.weight || 0) - (a.weight || 0);
+  const airing = filtered.filter((s) => s.status === "Running").sort(byPop).slice(0, 10).map(mapShow);
+  const upcoming = filtered.filter((s) => s.status === "In Development" || s.status === "To Be Determined").sort(byPop).slice(0, 10).map(mapShow);
+  const completed = filtered.filter((s) => s.status === "Ended").sort((a, b) => (b.ended || "").localeCompare(a.ended || "")).slice(0, 10).map(mapShow);
+  return [
+    { key: "airing", title: "Airing Now", items: airing },
+    { key: "upcoming", title: "Upcoming / Returning", items: upcoming },
+    { key: "completed", title: "Recently Completed", items: completed },
+  ].filter((sh) => sh.items.length > 0);
+}
+
+async function fetchMovieDiscoverShelves() {
+  const resp = await fetch("https://itunes.apple.com/us/rss/topmovies/limit=30/json");
+  if (!resp.ok) throw new Error("Movies discover failed");
+  const json = await resp.json();
+  const list = json.feed?.entry || [];
+  const mapMovie = (e) => {
+    const imgs = e["im:image"] || [];
+    const best = imgs[imgs.length - 1]?.label || "";
+    const poster = best.replace(/\/\d+x\d+bb/, "/600x900bb");
+    const rawId = e.id?.attributes?.["im:id"] || "";
+    return {
+      title: e["im:name"]?.label || "Untitled",
+      category: "Movie",
+      poster,
+      externalId: rawId ? `itunes:${rawId}` : "",
+      totalEpisodes: 1,
+      year: (e["im:releaseDate"]?.label || "").slice(0, 4),
+      score: "",
+    };
+  };
+  const mapped = list.map(mapMovie);
+  return [
+    { key: "trending", title: "Top Movies Right Now", items: mapped.slice(0, 10) },
+    { key: "new", title: "New & Popular", items: mapped.slice(10, 20) },
+    { key: "more", title: "More Picks", items: mapped.slice(20, 30) },
+  ].filter((sh) => sh.items.length > 0);
+}
+
+async function fetchDiscoverForCategory(cat) {
+  if (cat === "Anime") return fetchAniListDiscoverShelves("ANIME");
+  if (cat === "Comic") return fetchAniListDiscoverShelves("MANGA");
+  if (cat === "Series") return fetchTVMazeDiscoverShelves(false);
+  if (cat === "K-Drama") return fetchTVMazeDiscoverShelves(true);
+  if (cat === "Movie") return fetchMovieDiscoverShelves();
+  return [];
+}
+
+function isItemInLibrary(item) {
+  return Boolean(findMatchingEntry(item.title, item.category, item.externalId));
+}
+
+async function quickAddDiscoverItem(item, btnEl) {
+  if (isItemInLibrary(item)) return;
+  const planStatus = item.category === "Comic" ? "Plan to Read" : "Plan to Watch";
+  const now = Date.now();
+  const newEntry = {
+    id: `entry_${now}_${Math.random().toString(36).slice(2, 7)}`,
+    title: item.title,
+    category: item.category,
+    status: planStatus,
+    season: item.category === "Series" || item.category === "K-Drama" ? 1 : 1,
+    episode: 0,
+    totalEpisodes: item.totalEpisodes || null,
+    apiTotalEpisodes: item.totalEpisodes || null,
+    maxSeasons: null,
+    timestamp: "",
+    notes: "",
+    poster: item.poster || "",
+    externalId: item.externalId || "",
+    lists: [],
+    updatedAt: now,
+    createdAt: now,
+  };
+  entries.unshift(newEntry);
+  renderAll();
+  await persistEntries();
+  if (btnEl) {
+    btnEl.textContent = "✓ Saved";
+    btnEl.classList.add("saved");
+    btnEl.disabled = true;
+  }
+  showUndoToast(`Added “${item.title}” to ${planStatus}`, async () => {
+    entries = entries.filter((e) => e.id !== newEntry.id);
+    renderAll();
+    await persistEntries();
+    if (btnEl) {
+      btnEl.textContent = "+ Plan";
+      btnEl.classList.remove("saved");
+      btnEl.disabled = false;
+    }
+  });
+}
+
+function renderDiscoverShelves(shelves) {
+  const container = document.getElementById("discoverContent");
+  if (!container) return;
+  container.innerHTML = "";
+  if (!shelves || !shelves.length) {
+    container.innerHTML = '<div class="discover-loading">No recommendations available right now. Tap Refresh to try again.</div>';
+    return;
+  }
+  shelves.forEach((shelf) => {
+    const sec = document.createElement("div");
+    sec.className = "discover-shelf";
+    const head = document.createElement("div");
+    head.className = "discover-shelf-head";
+    head.innerHTML = `<h3>${shelf.title}</h3><span class="discover-shelf-count">${shelf.items.length} titles</span>`;
+    sec.appendChild(head);
+
+    const grid = document.createElement("div");
+    grid.className = "discover-grid";
+    shelf.items.forEach((item) => {
+      const saved = isItemInLibrary(item);
+      const card = document.createElement("article");
+      card.className = "discover-card";
+
+      const wrap = document.createElement("div");
+      wrap.className = "discover-poster-wrap";
+      if (item.poster) {
+        const img = document.createElement("img");
+        img.src = secureUrl(item.poster);
+        img.alt = item.title;
+        img.loading = "lazy";
+        wrap.appendChild(img);
+      } else {
+        const fb = document.createElement("div");
+        fb.className = "grid-poster-fallback";
+        fb.textContent = item.title;
+        wrap.appendChild(fb);
+      }
+
+      const tagText = item.score || item.year || item.category;
+      if (tagText) {
+        const badge = document.createElement("span");
+        badge.className = "discover-badge";
+        badge.textContent = tagText;
+        wrap.appendChild(badge);
+      }
+
+      const planBtn = document.createElement("button");
+      planBtn.type = "button";
+      planBtn.className = saved ? "discover-plan-btn saved" : "discover-plan-btn";
+      planBtn.textContent = saved ? "✓ Saved" : "+ Plan";
+      planBtn.disabled = saved;
+      planBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        quickAddDiscoverItem(item, planBtn);
+      });
+      wrap.appendChild(planBtn);
+
+      const titleEl = document.createElement("h4");
+      titleEl.className = "discover-card-title";
+      titleEl.textContent = item.title;
+
+      const metaEl = document.createElement("p");
+      metaEl.className = "discover-card-meta";
+      const parts = [];
+      if (item.year) parts.push(item.year);
+      if (item.totalEpisodes) parts.push(item.category === "Comic" ? `${item.totalEpisodes} ch` : `${item.totalEpisodes} ep`);
+      metaEl.textContent = parts.join(" • ") || item.category;
+
+      card.appendChild(wrap);
+      card.appendChild(titleEl);
+      card.appendChild(metaEl);
+
+      card.addEventListener("click", () => {
+        const existing = findMatchingEntry(item.title, item.category, item.externalId);
+        if (existing) {
+          openDetailsSheet(existing);
+        } else {
+          openAddSheetWithPrefill({
+            title: item.title,
+            category: item.category,
+            poster: item.poster,
+            externalId: item.externalId,
+            totalEpisodes: item.totalEpisodes,
+          });
+        }
+      });
+
+      grid.appendChild(card);
+    });
+    sec.appendChild(grid);
+    container.appendChild(sec);
+  });
+}
+
+async function loadAndRenderDiscover(cat, force = false) {
+  currentDiscoverCategory = cat;
+  document.querySelectorAll("#discoverCategoryTabs [data-discover-cat]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.discoverCat === cat);
+  });
+  const container = document.getElementById("discoverContent");
+  if (!force) {
+    const cached = getDiscoverCache(cat);
+    if (cached) {
+      renderDiscoverShelves(cached);
+      return;
+    }
+  }
+  if (container) {
+    container.innerHTML = `<div class="discover-loading">Loading ${cat} recommendations…</div>`;
+  }
+  try {
+    const shelves = await fetchDiscoverForCategory(cat);
+    setDiscoverCache(cat, shelves);
+    renderDiscoverShelves(shelves);
+  } catch (err) {
+    if (container) {
+      container.innerHTML = `<div class="discover-loading">Couldn't load ${cat} right now. Check your connection and tap Refresh.</div>`;
+    }
+  }
+}
+
+function setDiscoverActive(active) {
+  discoverActive = active;
+  document.body.classList.toggle("discover-active", active);
+  const discView = document.getElementById("discoverView");
+  if (discView) discView.classList.toggle("hidden", !active);
+
+  document.getElementById("mobileDiscoverNavBtn")?.classList.toggle("active", active);
+  document.getElementById("mobileLibraryNavBtn")?.classList.toggle("active", !active);
+  document.getElementById("desktopDiscoverNavBtn")?.classList.toggle("active", active);
+
+  if (active) {
+    loadAndRenderDiscover(currentDiscoverCategory || appPrefs.defaultDiscoverCategory || "Anime");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+// Wire Discover buttons
+document.getElementById("mobileDiscoverNavBtn")?.addEventListener("click", () => setDiscoverActive(true));
+document.getElementById("desktopDiscoverNavBtn")?.addEventListener("click", () => setDiscoverActive(true));
+document.getElementById("mobileLibraryNavBtn")?.addEventListener("click", () => setDiscoverActive(false));
+document.querySelectorAll("#discoverCategoryTabs [data-discover-cat]").forEach((btn) => {
+  btn.addEventListener("click", () => loadAndRenderDiscover(btn.dataset.discoverCat));
+});
+document.getElementById("discoverRefreshBtn")?.addEventListener("click", () => {
+  loadAndRenderDiscover(currentDiscoverCategory, true);
+});
+
+// Wire Add-sheet collapsed preview toggle
+const addPreviewToggleBtn = document.getElementById("addPreviewToggleBtn");
+const addPreviewBody = document.getElementById("addPreviewBody");
+const addPreviewChevron = document.getElementById("addPreviewChevron");
+const addPreviewWrap = document.getElementById("addPreviewWrap");
+
+addPreviewToggleBtn?.addEventListener("click", async () => {
+  if (!addPreviewBody) return;
+  const isHidden = addPreviewBody.classList.contains("hidden");
+  addPreviewBody.classList.toggle("hidden", !isHidden);
+  addPreviewToggleBtn.setAttribute("aria-expanded", String(isHidden));
+  if (addPreviewChevron) addPreviewChevron.textContent = isHidden ? "▴" : "▾";
+  if (isHidden) {
+    const title = document.getElementById("titleInput")?.value?.trim();
+    const externalId = document.getElementById("selectedExternalId")?.value || "";
+    const statusEl = document.getElementById("addPreviewStatus");
+    const synEl = document.getElementById("addPreviewSynopsis");
+    const castEl = document.getElementById("addPreviewCast");
+    const badgesEl = document.getElementById("addPreviewBadges");
+    if (!title) return;
+    if (statusEl) statusEl.classList.remove("hidden");
+    try {
+      const activeTab = document.querySelector("#entrySheetBackdrop .tab-btn.active")?.dataset?.category || "Anime";
+      const data = await fetchRichDetailsForItem({ title, category: activeTab, externalId });
+      if (statusEl) statusEl.classList.add("hidden");
+      if (badgesEl) {
+        badgesEl.innerHTML = "";
+        if (data?.score) badgesEl.innerHTML += `<span class="details-badge score">${data.score}</span>`;
+        if (data?.statusText) badgesEl.innerHTML += `<span class="details-badge">${data.statusText}</span>`;
+      }
+      if (synEl) synEl.textContent = data?.synopsis || "No synopsis available.";
+      if (castEl) {
+        castEl.innerHTML = "";
+        (data?.cast || []).slice(0, 6).forEach((c) => {
+          const card = document.createElement("div");
+          card.className = "cast-mini-card";
+          card.innerHTML = c.image
+            ? `<img class="cast-avatar" src="${secureUrl(c.image)}" alt="${c.name}" loading="lazy" /><span class="cast-name">${c.name}</span><span class="cast-role">${c.role || ""}</span>`
+            : `<div class="cast-avatar">${getInitials(c.name)}</div><span class="cast-name">${c.name}</span><span class="cast-role">${c.role || ""}</span>`;
+          castEl.appendChild(card);
+        });
+      }
+    } catch {
+      if (statusEl) statusEl.textContent = "Preview unavailable.";
+    }
+  }
+});
+
+// Show preview chip whenever an autocomplete item sets selectedExternalId or prefill runs
+const extIdInput = document.getElementById("selectedExternalId");
+const origTitleInput = document.getElementById("titleInput");
+function syncAddPreviewVisibility() {
+  if (!addPreviewWrap) return;
+  const hasMatch = Boolean(extIdInput?.value);
+  addPreviewWrap.classList.toggle("hidden", !hasMatch);
+  if (!hasMatch && addPreviewBody) {
+    addPreviewBody.classList.add("hidden");
+    addPreviewToggleBtn?.setAttribute("aria-expanded", "false");
+    if (addPreviewChevron) addPreviewChevron.textContent = "▾";
+  }
+}
+document.getElementById("suggestionsList")?.addEventListener("pointerdown", () => setTimeout(syncAddPreviewVisibility, 120));
+document.getElementById("suggestionsList")?.addEventListener("click", () => setTimeout(syncAddPreviewVisibility, 120));
+origTitleInput?.addEventListener("input", () => setTimeout(syncAddPreviewVisibility, 150));
+
+initSettingsHub();
