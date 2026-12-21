@@ -5666,8 +5666,10 @@ async function fetchMovieDiscoverShelves() {
 
 
 async function fetchAnimatedMoviesDiscoverShelves() {
-  const [rssRes, searchRes] = await Promise.all([
-    fetch("https://itunes.apple.com/us/rss/topmovies/limit=50/json").then((r) => r.ok ? r.json() : null).catch(() => null),
+  const [rssRes, pixarRes, dreamRes, animRes] = await Promise.all([
+    fetch("https://itunes.apple.com/us/rss/topmovies/limit=100/json").then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetch("https://itunes.apple.com/search?term=pixar&country=US&media=movie&entity=movie&limit=20").then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetch("https://itunes.apple.com/search?term=dreamworks&country=US&media=movie&entity=movie&limit=20").then((r) => r.ok ? r.json() : null).catch(() => null),
     fetch("https://itunes.apple.com/search?term=animated+movie&country=US&media=movie&entity=movie&limit=24").then((r) => r.ok ? r.json() : null).catch(() => null),
   ]);
   const isAnimatedGenre = (label) => /animation|kids|family|children/i.test(String(label || ""));
@@ -5694,16 +5696,22 @@ async function fetchAnimatedMoviesDiscoverShelves() {
     });
   }
   const searchAnimated = [];
-  for (const m of (searchRes?.results || [])) {
+  const mergedSearch = [
+    ...(animRes?.results || []),
+    ...(pixarRes?.results || []),
+    ...(dreamRes?.results || [])
+  ];
+  for (const m of mergedSearch) {
     if (!m.trackName) continue;
-    if (m.primaryGenreName && !isAnimatedGenre(m.primaryGenreName)) continue;
     const key = String(m.trackId || m.trackName.toLowerCase());
     if (seen.has(key)) continue;
     seen.add(key);
+    const poster = m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "600x900bb") : "";
+    if (!poster) continue;
     searchAnimated.push({
       title: m.trackName,
       category: "Movie",
-      poster: m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "600x900bb") : "",
+      poster,
       externalId: m.trackId ? `itunes_${m.trackId}` : "",
       totalEpisodes: null,
       year: (m.releaseDate || "").slice(0, 4),
@@ -5935,7 +5943,7 @@ const addPreviewWrap = document.getElementById("addPreviewWrap");
 
 let lastLoadedPreviewKey = "";
 
-async function loadAddSheetPreview() {
+async function loadAddSheetPreview(force = false) {
   const title = document.getElementById("titleInput")?.value?.trim();
   const externalId = document.getElementById("selectedExternalId")?.value || "";
   const statusEl = document.getElementById("addPreviewStatus");
@@ -5945,7 +5953,7 @@ async function loadAddSheetPreview() {
   if (!title) return;
   const activeTab = document.querySelector("#entrySheetBackdrop .tab-btn.active")?.dataset?.category || activeCategory || "Anime";
   const key = `${activeTab}::${externalId || title}`;
-  if (key === lastLoadedPreviewKey && synEl?.textContent) return;
+  if (!force && key === lastLoadedPreviewKey && synEl?.textContent) return;
   lastLoadedPreviewKey = key;
 
   if (statusEl) {
@@ -5977,6 +5985,7 @@ async function loadAddSheetPreview() {
       });
     }
   } catch {
+    lastLoadedPreviewKey = "";
     if (statusEl) {
       statusEl.textContent = "Preview unavailable right now.";
       statusEl.classList.remove("hidden");
@@ -6006,7 +6015,7 @@ function syncAddPreviewVisibility() {
     addPreviewBody.classList.remove("hidden");
     addPreviewToggleBtn?.setAttribute("aria-expanded", "true");
     if (addPreviewChevron) addPreviewChevron.textContent = "▴";
-    loadAddSheetPreview();
+    loadAddSheetPreview(true);
   } else if (!hasMatch && addPreviewBody) {
     lastLoadedPreviewKey = "";
     addPreviewBody.classList.add("hidden");
