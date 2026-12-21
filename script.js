@@ -1497,6 +1497,7 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
       hideSuggestions();
       titleInput.blur();
       syncStepperCapsUI();
+      syncAddPreviewVisibility();
 
       if (activeCategory === "Anime" && !item.isMovie && !item.totalEpisodes) {
         const ctrl = new AbortController();
@@ -2242,7 +2243,14 @@ async function refreshSingleEntryMetadata(item, silent = false) {
   }
 }
 
+
+function closeToolsMenu() {
+  const details = document.getElementById("toolsMenuDetails");
+  if (details && details.open) details.open = false;
+}
+
 refreshAllBtn.addEventListener("click", async () => {
+  closeToolsMenu();
   if (isBulkRefreshing || !entries.length) {
     if (!entries.length) showToast("Library is empty");
     return;
@@ -3532,6 +3540,7 @@ function openAddSheetWithPrefill(prefill) {
     sheetCoverPreview.classList.remove("hidden");
   }
   syncStepperCapsUI();
+  syncAddPreviewVisibility();
   revealEntrySheet();
 }
 
@@ -4792,6 +4801,7 @@ searchFilterInput.addEventListener("input", renderLibraryGrid);
 // 11. EXPORT & IMPORT
 // ==========================================
 exportBtn.addEventListener("click", async () => {
+  closeToolsMenu();
   const fileName = `media-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
   const jsonStr = JSON.stringify(entries, null, 2);
   const blob = new Blob([jsonStr], { type: "application/json" });
@@ -4818,9 +4828,11 @@ exportBtn.addEventListener("click", async () => {
   a.download = fileName;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("Backup exported");
 });
 
 importBtn.addEventListener("click", () => {
+  closeToolsMenu();
   importFileInput.value = "";
   importFileInput.click();
 });
@@ -5560,11 +5572,22 @@ async function fetchTVMazeDiscoverShelves(isKDrama) {
     fetch(`https://api.tvmaze.com/schedule?country=US&date=${today}`).then((r) => r.ok ? r.json() : []).catch(() => []),
     fetch("https://api.tvmaze.com/schedule/web?date=" + today).then((r) => r.ok ? r.json() : []).catch(() => []),
   ]);
+  const EXCLUDED_SERIES_TYPES = new Set([
+    "News", "Talk Show", "Sports", "Variety", "Reality", "Game Show", "Panel Show", "Award Show"
+  ]);
+  const isCleanSeriesShow = (s) => {
+    if (!s) return false;
+    if (isKoreanShow(s) || isJapaneseAnimation(s)) return false;
+    if (String(s.language || "").toLowerCase() !== "english") return false;
+    if (EXCLUDED_SERIES_TYPES.has(s.type)) return false;
+    if (!s.image?.medium && !s.image?.original) return false;
+    return true;
+  };
   const seenTv = new Set();
   const tvItems = [];
   for (const ep of tvSched) {
     const s = ep?.show;
-    if (!s || seenTv.has(s.id) || isKoreanShow(s) || isJapaneseAnimation(s)) continue;
+    if (!isCleanSeriesShow(s) || seenTv.has(s.id)) continue;
     seenTv.add(s.id);
     tvItems.push(mapShow(s, "Series"));
   }
@@ -5572,7 +5595,7 @@ async function fetchTVMazeDiscoverShelves(isKDrama) {
   const webItems = [];
   for (const ep of webSched) {
     const s = ep?._embedded?.show || ep?.show;
-    if (!s || seenWeb.has(s.id) || isKoreanShow(s) || isJapaneseAnimation(s)) continue;
+    if (!isCleanSeriesShow(s) || seenWeb.has(s.id)) continue;
     seenWeb.add(s.id);
     webItems.push(mapShow(s, "Series"));
   }
@@ -5583,10 +5606,16 @@ async function fetchTVMazeDiscoverShelves(isKDrama) {
 }
 
 async function fetchMovieDiscoverShelves() {
-  const resp = await fetch("https://itunes.apple.com/us/rss/topmovies/limit=30/json");
+  const resp = await fetch("https://itunes.apple.com/us/rss/topmovies/limit=50/json");
   if (!resp.ok) throw new Error("Movies discover failed");
   const json = await resp.json();
   const list = json.feed?.entry || [];
+  const isAnimatedMovie = (e) => {
+    const genre = String(
+      e.category?.attributes?.label || e.category?.attributes?.term || ""
+    ).toLowerCase();
+    return /animation|kids|family|children/.test(genre);
+  };
   const mapMovie = (e) => {
     const imgs = e["im:image"] || [];
     const best = imgs[imgs.length - 1]?.label || "";
@@ -5603,12 +5632,21 @@ async function fetchMovieDiscoverShelves() {
       isMovie: true,
     };
   };
-  const mapped = list.map(mapMovie);
-  return [
-    { key: "trending", title: "Top Movies Right Now", items: mapped.slice(0, 10) },
-    { key: "new", title: "New & Popular", items: mapped.slice(10, 20) },
-    { key: "more", title: "More Picks", items: mapped.slice(20, 30) },
-  ].filter((sh) => sh.items.length > 0);
+  const liveAction = [];
+  const animated = [];
+  for (const e of list) {
+    if (isAnimatedMovie(e)) {
+      animated.push(mapMovie(e));
+    } else {
+      liveAction.push(mapMovie(e));
+    }
+  }
+  const shelves = [];
+  if (liveAction.length) shelves.push({ key: "trending", title: "Top Movies Right Now", items: liveAction.slice(0, 10) });
+  if (animated.length) shelves.push({ key: "animated", title: "Animated Movies", items: animated.slice(0, 10) });
+  if (liveAction.length > 10) shelves.push({ key: "new", title: "New & Popular", items: liveAction.slice(10, 20) });
+  if (liveAction.length > 20) shelves.push({ key: "more", title: "More Picks", items: liveAction.slice(20, 30) });
+  return shelves;
 }
 
 async function fetchDiscoverForCategory(cat) {
