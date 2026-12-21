@@ -2508,6 +2508,10 @@ async function fetchAniListRichDetails(item, signal) {
     idVarDecl = ", $id: Int";
     mediaArgs = `id: $id, type: MANGA`;
     variables.id = Number(ext.replace("anilist_manga_", ""));
+  } else if (ext.startsWith("anilist:")) {
+    idVarDecl = ", $id: Int";
+    mediaArgs = `id: $id, type: ${mediaType}`;
+    variables.id = Number(ext.replace("anilist:", ""));
   } else if (ext.startsWith("anilist_")) {
     idVarDecl = ", $id: Int";
     mediaArgs = `id: $id, type: ANIME`;
@@ -5485,20 +5489,20 @@ function setDiscoverCache(cat, data) {
 async function fetchAniListDiscoverShelves(mediaType) {
   const query = `
     query ($type: MediaType) {
-      airing: Page(page: 1, perPage: 10) {
-        media(type: $type, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC]) {
+      airing: Page(page: 1, perPage: 18) {
+        media(type: $type, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC], format_not_in: [NOVEL]) {
           id title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
-      upcoming: Page(page: 1, perPage: 10) {
-        media(type: $type, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]) {
+      upcoming: Page(page: 1, perPage: 18) {
+        media(type: $type, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC], format_not_in: [NOVEL]) {
           id title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
-      completed: Page(page: 1, perPage: 10) {
-        media(type: $type, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC]) {
+      completed: Page(page: 1, perPage: 18) {
+        media(type: $type, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC], format_not_in: [NOVEL]) {
           id title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
@@ -5523,11 +5527,12 @@ async function fetchAniListDiscoverShelves(mediaType) {
     score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}★` : "",
     isUpcoming: !m.seasonYear && !m.episodes && !m.chapters && !m.averageScore,
   });
+  const hasPoster = (m) => Boolean(m?.coverImage?.large || m?.coverImage?.medium);
   return [
-    { key: "airing", title: mediaType === "MANGA" ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).map(mapNode) },
-    { key: "upcoming", title: "Upcoming", items: (json.data?.upcoming?.media || []).map(mapNode) },
-    { key: "completed", title: "Recently Completed", items: (json.data?.completed?.media || []).map(mapNode) },
-  ];
+    { key: "airing", title: mediaType === "MANGA" ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
+    { key: "upcoming", title: "Upcoming", items: (json.data?.upcoming?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
+    { key: "completed", title: "Recently Completed", items: (json.data?.completed?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
+  ].filter((sh) => sh.items.length > 0);
 }
 
 async function fetchTVMazeDiscoverShelves(isKDrama) {
@@ -5547,18 +5552,28 @@ async function fetchTVMazeDiscoverShelves(isKDrama) {
       fetch(`https://api.tvmaze.com/schedule?country=KR&date=${today}`).then((r) => r.ok ? r.json() : []).catch(() => []),
       fetch("https://api.tvmaze.com/search/shows?q=korea").then((r) => r.ok ? r.json() : []).catch(() => []),
     ]);
+    const EXCLUDED_KDRAMA_TYPES = new Set([
+      "Animation", "News", "Talk Show", "Sports", "Variety", "Reality", "Game Show", "Panel Show", "Award Show"
+    ]);
+    const isCleanKDrama = (s) => {
+      if (!s) return false;
+      if (!isKoreanShow(s)) return false;
+      if (EXCLUDED_KDRAMA_TYPES.has(s.type)) return false;
+      if (!s.image?.medium && !s.image?.original) return false;
+      return true;
+    };
     const seen = new Set();
     const airing = [];
     for (const ep of krSched) {
       const s = ep?.show;
-      if (!s || seen.has(s.id)) continue;
+      if (!isCleanKDrama(s) || seen.has(s.id)) continue;
       seen.add(s.id);
       airing.push(mapShow(s, "K-Drama"));
     }
     const others = [];
     for (const hit of krSearch) {
       const s = hit?.show;
-      if (!s || seen.has(s.id)) continue;
+      if (!isCleanKDrama(s) || seen.has(s.id)) continue;
       seen.add(s.id);
       others.push(mapShow(s, "K-Drama"));
     }
@@ -5649,12 +5664,67 @@ async function fetchMovieDiscoverShelves() {
   return shelves;
 }
 
+
+async function fetchAnimatedMoviesDiscoverShelves() {
+  const [rssRes, searchRes] = await Promise.all([
+    fetch("https://itunes.apple.com/us/rss/topmovies/limit=50/json").then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetch("https://itunes.apple.com/search?term=animated+movie&country=US&media=movie&entity=movie&limit=24").then((r) => r.ok ? r.json() : null).catch(() => null),
+  ]);
+  const isAnimatedGenre = (label) => /animation|kids|family|children/i.test(String(label || ""));
+  const seen = new Set();
+  const rssAnimated = [];
+  for (const e of (rssRes?.feed?.entry || [])) {
+    const genre = e.category?.attributes?.label || e.category?.attributes?.term || "";
+    if (!isAnimatedGenre(genre)) continue;
+    const rawId = e.id?.attributes?.["im:id"] || "";
+    const key = rawId || (e["im:name"]?.label || "").toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const imgs = e["im:image"] || [];
+    const best = imgs[imgs.length - 1]?.label || "";
+    rssAnimated.push({
+      title: e["im:name"]?.label || "Untitled",
+      category: "Movie",
+      poster: best.replace(/\/\d+x\d+bb/, "/600x900bb"),
+      externalId: rawId ? `itunes_${rawId}` : "",
+      totalEpisodes: null,
+      year: (e["im:releaseDate"]?.label || "").slice(0, 4),
+      score: "",
+      isMovie: true,
+    });
+  }
+  const searchAnimated = [];
+  for (const m of (searchRes?.results || [])) {
+    if (!m.trackName) continue;
+    if (m.primaryGenreName && !isAnimatedGenre(m.primaryGenreName)) continue;
+    const key = String(m.trackId || m.trackName.toLowerCase());
+    if (seen.has(key)) continue;
+    seen.add(key);
+    searchAnimated.push({
+      title: m.trackName,
+      category: "Movie",
+      poster: m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "600x900bb") : "",
+      externalId: m.trackId ? `itunes_${m.trackId}` : "",
+      totalEpisodes: null,
+      year: (m.releaseDate || "").slice(0, 4),
+      score: "",
+      isMovie: true,
+    });
+  }
+  const combined = [...rssAnimated, ...searchAnimated].filter((x) => x.poster);
+  const shelves = [];
+  if (combined.length) shelves.push({ key: "animated_top", title: "Animated Movies", items: combined.slice(0, 12) });
+  if (combined.length > 12) shelves.push({ key: "animated_more", title: "More Animated Picks", items: combined.slice(12, 24) });
+  return shelves;
+}
+
 async function fetchDiscoverForCategory(cat) {
   if (cat === "Anime") return fetchAniListDiscoverShelves("ANIME");
   if (cat === "Comic") return fetchAniListDiscoverShelves("MANGA");
   if (cat === "Series") return fetchTVMazeDiscoverShelves(false);
   if (cat === "K-Drama") return fetchTVMazeDiscoverShelves(true);
   if (cat === "Movie") return fetchMovieDiscoverShelves();
+  if (cat === "Animated") return fetchAnimatedMoviesDiscoverShelves();
   return [];
 }
 
@@ -5863,6 +5933,57 @@ const addPreviewBody = document.getElementById("addPreviewBody");
 const addPreviewChevron = document.getElementById("addPreviewChevron");
 const addPreviewWrap = document.getElementById("addPreviewWrap");
 
+let lastLoadedPreviewKey = "";
+
+async function loadAddSheetPreview() {
+  const title = document.getElementById("titleInput")?.value?.trim();
+  const externalId = document.getElementById("selectedExternalId")?.value || "";
+  const statusEl = document.getElementById("addPreviewStatus");
+  const synEl = document.getElementById("addPreviewSynopsis");
+  const castEl = document.getElementById("addPreviewCast");
+  const badgesEl = document.getElementById("addPreviewBadges");
+  if (!title) return;
+  const activeTab = document.querySelector("#entrySheetBackdrop .tab-btn.active")?.dataset?.category || activeCategory || "Anime";
+  const key = `${activeTab}::${externalId || title}`;
+  if (key === lastLoadedPreviewKey && synEl?.textContent) return;
+  lastLoadedPreviewKey = key;
+
+  if (statusEl) {
+    statusEl.textContent = "Loading preview...";
+    statusEl.classList.remove("hidden");
+  }
+  if (badgesEl) badgesEl.innerHTML = "";
+  if (synEl) synEl.textContent = "";
+  if (castEl) castEl.innerHTML = "";
+
+  try {
+    const data = await fetchRichDetailsForItem({ title, category: activeTab, externalId });
+    if (statusEl) statusEl.classList.add("hidden");
+    if (badgesEl) {
+      badgesEl.innerHTML = "";
+      if (data?.score) badgesEl.innerHTML += `<span class="details-badge score">${data.score}</span>`;
+      if (data?.airStatus) badgesEl.innerHTML += `<span class="details-badge">${data.airStatus}</span>`;
+    }
+    if (synEl) synEl.textContent = data?.synopsis || "No synopsis available for this title.";
+    if (castEl) {
+      castEl.innerHTML = "";
+      (data?.cast || []).slice(0, 6).forEach((c) => {
+        const card = document.createElement("div");
+        card.className = "cast-mini-card";
+        card.innerHTML = c.avatar
+          ? `<img class="cast-avatar" src="${secureUrl(c.avatar)}" alt="${c.name}" loading="lazy" /><span class="cast-name">${c.name}</span><span class="cast-role">${c.subtitle || ""}</span>`
+          : `<div class="cast-avatar">${getInitials(c.name)}</div><span class="cast-name">${c.name}</span><span class="cast-role">${c.subtitle || ""}</span>`;
+        castEl.appendChild(card);
+      });
+    }
+  } catch {
+    if (statusEl) {
+      statusEl.textContent = "Preview unavailable right now.";
+      statusEl.classList.remove("hidden");
+    }
+  }
+}
+
 addPreviewToggleBtn?.addEventListener("click", async () => {
   if (!addPreviewBody) return;
   const isHidden = addPreviewBody.classList.contains("hidden");
@@ -5870,38 +5991,7 @@ addPreviewToggleBtn?.addEventListener("click", async () => {
   addPreviewToggleBtn.setAttribute("aria-expanded", String(isHidden));
   if (addPreviewChevron) addPreviewChevron.textContent = isHidden ? "▴" : "▾";
   if (isHidden) {
-    const title = document.getElementById("titleInput")?.value?.trim();
-    const externalId = document.getElementById("selectedExternalId")?.value || "";
-    const statusEl = document.getElementById("addPreviewStatus");
-    const synEl = document.getElementById("addPreviewSynopsis");
-    const castEl = document.getElementById("addPreviewCast");
-    const badgesEl = document.getElementById("addPreviewBadges");
-    if (!title) return;
-    if (statusEl) statusEl.classList.remove("hidden");
-    try {
-      const activeTab = document.querySelector("#entrySheetBackdrop .tab-btn.active")?.dataset?.category || "Anime";
-      const data = await fetchRichDetailsForItem({ title, category: activeTab, externalId });
-      if (statusEl) statusEl.classList.add("hidden");
-      if (badgesEl) {
-        badgesEl.innerHTML = "";
-        if (data?.score) badgesEl.innerHTML += `<span class="details-badge score">${data.score}</span>`;
-        if (data?.airStatus) badgesEl.innerHTML += `<span class="details-badge">${data.airStatus}</span>`;
-      }
-      if (synEl) synEl.textContent = data?.synopsis || "No synopsis available.";
-      if (castEl) {
-        castEl.innerHTML = "";
-        (data?.cast || []).slice(0, 6).forEach((c) => {
-          const card = document.createElement("div");
-          card.className = "cast-mini-card";
-          card.innerHTML = c.avatar
-            ? `<img class="cast-avatar" src="${secureUrl(c.avatar)}" alt="${c.name}" loading="lazy" /><span class="cast-name">${c.name}</span><span class="cast-role">${c.subtitle || ""}</span>`
-            : `<div class="cast-avatar">${getInitials(c.name)}</div><span class="cast-name">${c.name}</span><span class="cast-role">${c.subtitle || ""}</span>`;
-          castEl.appendChild(card);
-        });
-      }
-    } catch {
-      if (statusEl) statusEl.textContent = "Preview unavailable.";
-    }
+    await loadAddSheetPreview();
   }
 });
 
@@ -5912,7 +6002,13 @@ function syncAddPreviewVisibility() {
   if (!addPreviewWrap) return;
   const hasMatch = Boolean(extIdInput?.value);
   addPreviewWrap.classList.toggle("hidden", !hasMatch);
-  if (!hasMatch && addPreviewBody) {
+  if (hasMatch && addPreviewBody) {
+    addPreviewBody.classList.remove("hidden");
+    addPreviewToggleBtn?.setAttribute("aria-expanded", "true");
+    if (addPreviewChevron) addPreviewChevron.textContent = "▴";
+    loadAddSheetPreview();
+  } else if (!hasMatch && addPreviewBody) {
+    lastLoadedPreviewKey = "";
     addPreviewBody.classList.add("hidden");
     addPreviewToggleBtn?.setAttribute("aria-expanded", "false");
     if (addPreviewChevron) addPreviewChevron.textContent = "▾";
