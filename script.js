@@ -4405,6 +4405,7 @@ function getSavedSortOrder() {
 // Custom Dark Picker Controller (Multi-Select Status Filter, Single-Select Sort, Single-Select Entry Status)
 let activePickerMode = null; // "multi_status" | "sort_order" | "entry_status"
 let pickerCloseTimer = null;
+let pendingFilterStatuses = new Set();
 
 function revealDarkPicker() {
   clearTimeout(pickerCloseTimer);
@@ -4433,8 +4434,8 @@ function closeDarkPicker() {
 
 function renderMultiStatusOptions() {
   const available = getAvailableFilterStatuses(libraryCategoryFilter);
-  const effective = getEffectiveSelectedStatuses();
-  const allExplicit = selectedFilterStatuses.size > 0 && isAllStatusesSelected();
+  const effective = new Set(available.filter((st) => pendingFilterStatuses.has(st)));
+  const allExplicit = pendingFilterStatuses.size > 0 && available.every((st) => effective.has(st));
 
   if (pickerSelectAllBtn) {
     pickerSelectAllBtn.disabled = effective.size === 0;
@@ -4464,17 +4465,11 @@ function renderMultiStatusOptions() {
     row.appendChild(left);
 
     row.addEventListener("click", () => {
-      const nextSet = new Set(selectedFilterStatuses);
-      if (nextSet.has(st)) {
-        nextSet.delete(st);
+      if (pendingFilterStatuses.has(st)) {
+        pendingFilterStatuses.delete(st);
       } else {
-        nextSet.add(st);
+        pendingFilterStatuses.add(st);
       }
-
-      selectedFilterStatuses = nextSet;
-      saveStatusFilter();
-      updateFilterStatusTriggerLabel();
-      renderLibraryGrid();
       renderMultiStatusOptions();
     });
 
@@ -4484,7 +4479,9 @@ function renderMultiStatusOptions() {
 
 function openMultiStatusPicker() {
   activePickerMode = "multi_status";
+  pendingFilterStatuses = new Set(selectedFilterStatuses);
   pickerTitle.textContent = "Filter Statuses";
+  if (pickerDoneBtn) pickerDoneBtn.textContent = "Apply";
   pickerFooter.classList.remove("hidden");
   if (filterStatusBtn) filterStatusBtn.setAttribute("aria-expanded", "true");
   renderMultiStatusOptions();
@@ -4585,16 +4582,23 @@ if (statusSelectBtn) statusSelectBtn.addEventListener("click", openEntryStatusPi
 
 if (pickerSelectAllBtn) {
   pickerSelectAllBtn.addEventListener("click", () => {
-    if (!selectedFilterStatuses.size) return;
-    selectedFilterStatuses = new Set();
-    saveStatusFilter();
-    updateFilterStatusTriggerLabel();
-    renderLibraryGrid();
+    if (!pendingFilterStatuses.size) return;
+    pendingFilterStatuses.clear();
     renderMultiStatusOptions();
   });
 }
 
-if (pickerDoneBtn) pickerDoneBtn.addEventListener("click", closeDarkPicker);
+if (pickerDoneBtn) {
+  pickerDoneBtn.addEventListener("click", () => {
+    if (activePickerMode === "multi_status") {
+      selectedFilterStatuses = new Set(pendingFilterStatuses);
+      saveStatusFilter();
+      updateFilterStatusTriggerLabel();
+      renderLibraryGrid();
+    }
+    closeDarkPicker();
+  });
+}
 if (pickerCloseBtn) pickerCloseBtn.addEventListener("click", closeDarkPicker);
 if (pickerBackdrop) {
   pickerBackdrop.addEventListener("click", (e) => {
