@@ -463,6 +463,38 @@
         </form>
       </div>
 
+            <div id="resetPasswordView" class="hidden">
+        <p id="resetPasswordSubtitle" class="modal-subtext">Verifying your reset link…</p>
+        <form id="resetPasswordForm" autocomplete="off">
+          <div class="form-group">
+            <label for="newPasswordInput">New Password</label>
+            <input
+              type="password"
+              id="newPasswordInput"
+              placeholder="Min 6 characters"
+              minlength="6"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label for="confirmPasswordInput">Confirm New Password</label>
+            <input
+              type="password"
+              id="confirmPasswordInput"
+              placeholder="Re-enter new password"
+              minlength="6"
+              required
+            />
+          </div>
+          <p id="resetErrorMsg" class="feedback-msg error hidden"></p>
+          <p id="resetSuccessMsg" class="feedback-msg success hidden"></p>
+          <button type="submit" id="resetSubmitBtn" class="btn btn-primary btn-full">Update Password</button>
+        </form>
+        <div class="forgot-row" style="margin-top:10px;justify-content:center;">
+          <button type="button" id="backToSignInFromResetBtn" class="link-btn">Back to Sign In</button>
+        </div>
+      </div>
+
       <div id="signedInView" class="hidden">
         <div class="account-box">
           <p class="account-label">Signed in as</p>

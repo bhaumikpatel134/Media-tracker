@@ -4,6 +4,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -6648,3 +6650,92 @@ document.addEventListener("keydown", (e) => {
     closeCalendarModal();
   }
 });
+
+/* ==========================================
+   v3.3.1: IN-APP PASSWORD RESET HANDLER
+   ========================================== */
+(function initInAppPasswordReset() {
+  if (!firebaseReady || !auth) return;
+  const params = new URLSearchParams(window.location.search || "");
+  const mode = params.get("mode");
+  const oobCode = params.get("oobCode");
+  if (mode !== "resetPassword" || !oobCode) return;
+
+  const resetView = document.getElementById("resetPasswordView");
+  const subtitle = document.getElementById("resetPasswordSubtitle");
+  const form = document.getElementById("resetPasswordForm");
+  const newPassInput = document.getElementById("newPasswordInput");
+  const confirmPassInput = document.getElementById("confirmPasswordInput");
+  const errMsg = document.getElementById("resetErrorMsg");
+  const okMsg = document.getElementById("resetSuccessMsg");
+  const submitBtnReset = document.getElementById("resetSubmitBtn");
+  const backBtn = document.getElementById("backToSignInFromResetBtn");
+
+  function showResetErr(msg) {
+    okMsg?.classList.add("hidden");
+    if (errMsg) {
+      errMsg.textContent = msg;
+      errMsg.classList.remove("hidden");
+    }
+  }
+
+  function showResetOk(msg) {
+    errMsg?.classList.add("hidden");
+    if (okMsg) {
+      okMsg.textContent = msg;
+      okMsg.classList.remove("hidden");
+    }
+  }
+
+  signedOutView?.classList.add("hidden");
+  signedInView?.classList.add("hidden");
+  resetView?.classList.remove("hidden");
+  authModal?.classList.remove("hidden");
+  syncModalScrollState();
+
+  if (submitBtnReset) submitBtnReset.disabled = true;
+
+  verifyPasswordResetCode(auth, oobCode)
+    .then((email) => {
+      if (subtitle) subtitle.textContent = `Set a new password for ${email}.`;
+      if (submitBtnReset) submitBtnReset.disabled = false;
+    })
+    .catch((err) => {
+      const code = err?.code || "unknown";
+      if (subtitle) subtitle.textContent = `Reset link check failed (${code}).`;
+      showResetErr(err?.message || "This reset link is invalid or expired.");
+    });
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const p1 = newPassInput?.value || "";
+    const p2 = confirmPassInput?.value || "";
+    if (p1.length < 6) {
+      showResetErr("Password must be at least 6 characters.");
+      return;
+    }
+    if (p1 !== p2) {
+      showResetErr("Passwords do not match.");
+      return;
+    }
+    if (submitBtnReset) submitBtnReset.disabled = true;
+    try {
+      await confirmPasswordReset(auth, oobCode, p1);
+      showResetOk("Password updated! You can now sign in.");
+      form.classList.add("hidden");
+      try {
+        const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+      } catch {}
+    } catch (err) {
+      showResetErr(`${err?.message || "Could not update password."} (${err?.code || "error"})`);
+      if (submitBtnReset) submitBtnReset.disabled = false;
+    }
+  });
+
+  backBtn?.addEventListener("click", () => {
+    resetView?.classList.add("hidden");
+    signedOutView?.classList.remove("hidden");
+    setAuthMode(false);
+  });
+})();
