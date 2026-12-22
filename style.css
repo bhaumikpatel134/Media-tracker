@@ -3973,8 +3973,8 @@ body.discover-active #mediaList {
     transition: transform 0.22s ease, opacity 0.2s ease;
   }
   body.nav-scrolling .mobile-bottom-nav {
-    transform: translateY(calc(100% + 24px));
-    opacity: 0.92;
+    transform: translateY(calc(100% + env(safe-area-inset-bottom) + 36px));
+    opacity: 0;
     pointer-events: auto;
   }
   .library-title-row {
@@ -4466,8 +4466,9 @@ body.nav-scrolling .mobile-bottom-nav {
 }
 
 body.nav-scrolling .mobile-bottom-nav {
-  transform: translateY(calc(100% + 16px));
-  opacity: 0.92;
+  transform: translateY(calc(100% + env(safe-area-inset-bottom) + 36px));
+  opacity: 0;
+  pointer-events: auto;
 }
 
 .library-title-actions {
@@ -4545,5 +4546,21 @@ body.nav-scrolling .mobile-bottom-nav {
     margin: 0 !important;
     box-sizing: border-box !important;
     white-space: nowrap !important;
+  }
+}
+
+/* v3.3.2c: Full off-screen hide on scroll + reliable first-tap on mobile bottom nav */
+@media (max-width: 699px) {
+  .mobile-bottom-nav {
+    will-change: transform, opacity;
+    transition: transform 0.18s ease, opacity 0.16s ease;
+    pointer-events: auto !important;
+    touch-action: manipulation;
+  }
+
+  body.nav-scrolling .mobile-bottom-nav {
+    transform: translateY(calc(100% + env(safe-area-inset-bottom) + 36px)) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
 }
