@@ -6197,26 +6197,52 @@ document.getElementById("statsModal")?.addEventListener("click", (e) => {
   if (e.target.id === "statsModal") closeStatsModal();
 });
 
-// Auto-hide mobile bottom nav while scrolling; ignore synthetic modal lock/unlock jumps
+// Auto-hide mobile bottom nav only on clear downward scroll; never eat taps on the bar
 let navScrollTimer = null;
 let suppressNavScrollUntil = 0;
+let lastNavScrollY = window.scrollY || window.pageYOffset || 0;
 const origSyncModalScrollState = syncModalScrollState;
 syncModalScrollState = function guardedSyncModalScrollState() {
   suppressNavScrollUntil = Date.now() + 320;
+  lastNavScrollY = window.scrollY || window.pageYOffset || 0;
   document.body.classList.remove("nav-scrolling");
   clearTimeout(navScrollTimer);
   return origSyncModalScrollState();
 };
 window.MediaTrackerModalGuard = { sync: syncModalScrollState };
 
+const mobileBottomNavEl = document.querySelector(".mobile-bottom-nav");
+if (mobileBottomNavEl) {
+  const wakeNav = () => {
+    clearTimeout(navScrollTimer);
+    document.body.classList.remove("nav-scrolling");
+    suppressNavScrollUntil = Date.now() + 250;
+  };
+  mobileBottomNavEl.addEventListener("pointerdown", wakeNav, { passive: true });
+  mobileBottomNavEl.addEventListener("touchstart", wakeNav, { passive: true });
+}
+
 window.addEventListener("scroll", () => {
+  const curY = window.scrollY || window.pageYOffset || 0;
+  const deltaY = curY - lastNavScrollY;
+  lastNavScrollY = curY;
+
   if (window.innerWidth >= 700) return;
   if (document.body.classList.contains("modal-open") || Date.now() < suppressNavScrollUntil) return;
-  document.body.classList.add("nav-scrolling");
-  clearTimeout(navScrollTimer);
-  navScrollTimer = setTimeout(() => {
+
+  if (curY <= 40 || deltaY < -10) {
     document.body.classList.remove("nav-scrolling");
-  }, 450);
+    clearTimeout(navScrollTimer);
+    return;
+  }
+
+  if (deltaY > 18) {
+    document.body.classList.add("nav-scrolling");
+    clearTimeout(navScrollTimer);
+    navScrollTimer = setTimeout(() => {
+      document.body.classList.remove("nav-scrolling");
+    }, 650);
+  }
 }, { passive: true });
 
 // Up Next Queue toggle & renderer

@@ -3974,8 +3974,8 @@ body.discover-active #mediaList {
   }
   body.nav-scrolling .mobile-bottom-nav {
     transform: translateY(calc(100% + 24px));
-    opacity: 0;
-    pointer-events: none;
+    opacity: 0.92;
+    pointer-events: auto;
   }
   .library-title-row {
     display: flex !important;
@@ -4440,4 +4440,81 @@ body.discover-active #mediaList {
     padding: 8px 10px;
     font-size: 0.8rem;
   }
+}
+
+/* v3.3.2 UI Polish: Discover tabs, badge inset, bottom nav tap reliability, Up Next & Pick for me */
+.discover-cat-tabs {
+  padding-inline: 4px;
+  scroll-padding-inline: 12px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+
+.discover-badge {
+  top: 8px;
+  left: 8px;
+}
+
+.discover-plan-btn {
+  top: 8px;
+  right: 8px;
+}
+
+.mobile-bottom-nav,
+body.nav-scrolling .mobile-bottom-nav {
+  pointer-events: auto !important;
+}
+
+body.nav-scrolling .mobile-bottom-nav {
+  transform: translateY(calc(100% + 16px));
+  opacity: 0.92;
+}
+
+.library-title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.quick-action-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.up-next-section {
+  margin: 0 0 14px;
+}
+
+.up-next-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.up-next-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.up-next-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.up-next-sub {
+  font-size: 0.78rem;
+  opacity: 0.75;
+  margin-top: 2px;
 }
