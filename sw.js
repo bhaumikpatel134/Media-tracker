@@ -1,17 +1,23 @@
-const CACHE_NAME = "media-tracker-v3.3.2";
+const CACHE_NAME = "media-tracker-v3.3.3";
 const IMAGE_CACHE_NAME = "media-tracker-images-v1";
+const FIREBASE_SDK = ["app", "auth", "firestore"].map(
+  (name) => `https://www.gstatic.com/firebasejs/10.12.2/firebase-${name}.js`
+);
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=3.3.2",
-  "./script.js?v=3.3.2",
-  "./appearance.js?v=3.3.2",
+  "./style.css?v=3.3.3",
+  "./script.js?v=3.3.3",
+  "./appearance.js?v=3.3.3",
   "./manifest.json"
 ];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {}));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all([
+    cache.addAll(ASSETS).catch(() => {}),
+    cache.addAll(FIREBASE_SDK).catch(() => {})
+  ])));
 });
 
 self.addEventListener("activate", (event) => {
@@ -24,6 +30,18 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
+
+  // Firebase SDK files are versioned and needed to start the app offline
+  if (url.origin === "https://www.gstatic.com" && url.pathname.startsWith("/firebasejs/")) {
+    event.respondWith(caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+      }
+      return response;
+    })));
+    return;
+  }
 
   if (url.origin !== location.origin) {
     if (event.request.destination === "image") {

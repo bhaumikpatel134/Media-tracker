@@ -8,6 +8,7 @@ import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
+  onSnapshot,
   getFirestore,
   doc,
   getDoc,
@@ -254,14 +255,13 @@ function saveCustomListsLocal() {
 }
 async function persistCustomLists() {
   saveCustomListsLocal();
-  if (currentUser && firebaseReady && db) {
-    setPendingOutbox(currentUser.uid, true);
-    try {
-      await setDoc(doc(db, "users", currentUser.uid), { customLists, updatedAt: Date.now() }, { merge: true });
-      setPendingOutbox(currentUser.uid, false);
-      updateSyncBadgeState(false);
-    } catch (err) { updateSyncBadgeState(true); showToast("List saved locally; cloud sync will retry"); }
+  if (!currentUser || !firebaseReady || !db) return;
+  if (!cloudReady) {
+    // Library not loaded yet: write only the lists, never an empty library
+    setDoc(doc(db, "users", currentUser.uid), { customLists, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+    return;
   }
+  await persistEntries();
 }
 function renderCustomListNav() {
   if (!customListNav) return;
@@ -717,6 +717,10 @@ timestampInput.addEventListener("blur", (e) => {
   e.target.value = normalizeTimestamp(e.target.value);
 });
 
+function isReadingCategory(category) {
+  return category === "Comic" || category === "Novel";
+}
+
 function normalizeStatusForCategory(status, category) {
   const isComic = category === "Comic" || category === "Novel";
   if (isComic) {
@@ -730,7 +734,7 @@ function normalizeStatusForCategory(status, category) {
 }
 
 function populateFormStatuses(category, selectedVal = "") {
-  const list = category === "Comic" ? READING_STATUSES : VIDEO_STATUSES;
+  const list = isReadingCategory(category) ? READING_STATUSES : VIDEO_STATUSES;
   const normalizedSelected = normalizeStatusForCategory(selectedVal || list[0], category);
   if (statusSelectValueInput) statusSelectValueInput.value = normalizedSelected;
   if (statusSelectLabel) statusSelectLabel.textContent = normalizedSelected;
@@ -937,7 +941,7 @@ function upgradeLoadedEntries(list) {
     if (!item || typeof item !== "object") return item;
     const betterPoster = upgradePosterUrl(item.poster);
     const itemLists = Array.isArray(item.lists) ? [...new Set(item.lists.map(cleanListName).filter(Boolean))] : [];
-    const rawTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+    const rawTs = isReadingCategory(item.category) ? "" : getEffectiveTimestamp(item.timestamp);
     const cleanTs = rawTs === "00:00:00" ? "" : rawTs;
     if (betterPoster !== (item.poster || "") || cleanTs !== (item.timestamp || "") || JSON.stringify(itemLists) !== JSON.stringify(item.lists || [])) {
       changed = true;
@@ -1004,8 +1008,8 @@ function entriesHaveProgressDiff(existing, incoming) {
   const incomingSeason = Number(incoming.season || 1);
   const existingStatus = normalizeStatusForCategory(existing.status, existing.category);
   const incomingStatus = normalizeStatusForCategory(incoming.status, incoming.category);
-  const existingTs = existing.category === "Comic" ? "" : getEffectiveTimestamp(existing.timestamp);
-  const incomingTs = incoming.category === "Comic" ? "" : getEffectiveTimestamp(incoming.timestamp);
+  const existingTs = isReadingCategory(existing.category) ? "" : getEffectiveTimestamp(existing.timestamp);
+  const incomingTs = isReadingCategory(incoming.category) ? "" : getEffectiveTimestamp(incoming.timestamp);
 
   return (
     existingEp !== incomingEp ||
@@ -1019,12 +1023,12 @@ function formatEntryProgressDetail(item) {
   const epLabel =
     item.category === "Movie"
       ? ""
-      : item.category === "Comic"
+      : isReadingCategory(item.category)
       ? `Ch ${item.episode ?? 1}`
       : `Ep ${item.episode ?? 1}`;
   const seasonLabel =
     item.category === "Series" || item.category === "K-Drama" ? `S${item.season || 1}` : "";
-  const ts = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+  const ts = isReadingCategory(item.category) ? "" : getEffectiveTimestamp(item.timestamp);
   const status = normalizeStatusForCategory(item.status, item.category);
   return [seasonLabel, epLabel, ts, status].filter(Boolean).join(", ");
 }
@@ -1143,6 +1147,90 @@ function updateSyncBadgeState(pending = false) {
 }
 
 let isFlushingOutbox = false;
+let cloudReady = false;
+let cloudWriteSeq = 0;
+let stopCloudListener = null;
+
+// Firestore write promises don't settle while offline, so never wait on them for long.
+// The pending flag clears only when the newest full write is confirmed by the server.
+function pushCloud(uid, payloadEntries, payloadLists, waitMs = 1500) {
+  setPendingOutbox(uid, true);
+  const seq = ++cloudWriteSeq;
+  const write = setDoc(
+    doc(db, "users", uid),
+    {
+      username: currentUsername || currentUser.email,
+      entries: payloadEntries,
+      customLists: payloadLists,
+      updatedAt: Date.now()
+    },
+    { merge: true }
+  ).then(() => {
+    if (seq === cloudWriteSeq) {
+      setPendingOutbox(uid, false);
+      if (currentUser && currentUser.uid === uid) updateSyncBadgeState(false);
+    }
+    return true;
+  }).catch((err) => {
+    console.error("Firestore save failed:", err);
+    if (currentUser && currentUser.uid === uid) updateSyncBadgeState(true);
+    return false;
+  });
+  if (!navigator.onLine) {
+    updateSyncBadgeState(true);
+    return Promise.resolve(false);
+  }
+  return Promise.race([write, new Promise((r) => setTimeout(() => r(false), waitMs))]);
+}
+
+function stableStringify(value) {
+  return JSON.stringify(value, (key, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
+      : v
+  );
+}
+
+// Keeps an open app up to date with changes made on other devices
+function startCloudListener(uid) {
+  stopCloudSync();
+  cloudReady = true;
+  stopCloudListener = onSnapshot(doc(db, "users", uid), (snap) => {
+    if (!currentUser || currentUser.uid !== uid || !snap.exists()) return;
+    if (snap.metadata.hasPendingWrites || snap.metadata.fromCache || hasPendingOutbox(uid)) return;
+    const data = snap.data();
+    if (!Array.isArray(data.entries)) return;
+    const { upgraded } = upgradeLoadedEntries(data.entries);
+    const remoteLists = Array.isArray(data.customLists)
+      ? [...new Set(data.customLists.map(cleanListName).filter(Boolean))]
+      : customLists;
+    if (stableStringify(upgraded) === stableStringify(entries) && stableStringify(remoteLists) === stableStringify(customLists)) return;
+
+    // Update existing objects in place so open sheets and Undo keep working
+    const byId = new Map(entries.map((x) => [x.id, x]));
+    entries = upgraded.map((remote) => {
+      const local = byId.get(remote.id);
+      if (!local) return remote;
+      Object.keys(local).forEach((k) => { if (!(k in remote)) delete local[k]; });
+      return Object.assign(local, remote);
+    });
+    customLists = remoteLists;
+    if (activeListFilter && !customLists.includes(activeListFilter)) {
+      activeListFilter = "";
+      if (libraryHeading) libraryHeading.textContent = "Your Library";
+    }
+    saveCloudCache(uid, entries);
+    saveCustomListsLocal();
+    renderCustomListNav();
+    renderAll();
+  }, (err) => console.warn("Live sync unavailable:", err));
+}
+
+function stopCloudSync() {
+  if (stopCloudListener) stopCloudListener();
+  stopCloudListener = null;
+  cloudReady = false;
+}
 
 async function flushOutboxIfNeeded(silent = false) {
   if (isFlushingOutbox) return false;
@@ -1158,28 +1246,10 @@ async function flushOutboxIfNeeded(silent = false) {
   try {
     const cachedEntries = loadCloudCache(uid);
     const payloadEntries = cachedEntries.length || entries.length === 0 ? cachedEntries : entries;
-    await setDoc(
-      doc(db, "users", uid),
-      {
-        username: currentUsername || currentUser.email,
-        entries: payloadEntries,
-        customLists,
-        updatedAt: Date.now()
-      },
-      { merge: true }
-    );
-    if (currentUser && currentUser.uid === uid) {
-      setPendingOutbox(uid, false);
-      updateSyncBadgeState(false);
-      if (!silent) showToast("Offline changes synced to cloud!");
-    }
-    return true;
-  } catch (err) {
-    console.warn("Outbox flush retry deferred:", err);
-    if (currentUser && currentUser.uid === uid) {
-      updateSyncBadgeState(true);
-    }
-    return false;
+    // customLists may not be loaded yet at startup, so read the saved copy
+    const ok = await pushCloud(uid, payloadEntries, loadCustomLists(uid), 4000);
+    if (ok && !silent) showToast("Offline changes synced to cloud!");
+    return ok;
   } finally {
     isFlushingOutbox = false;
   }
@@ -1197,29 +1267,8 @@ async function persistEntries() {
   if (currentUser && firebaseReady && db) {
     const uid = currentUser.uid;
     saveCloudCache(uid, entries);
-    setPendingOutbox(uid, true);
-    try {
-      await setDoc(
-        doc(db, "users", uid),
-        {
-          username: currentUsername || currentUser.email,
-          entries,
-          customLists,
-          updatedAt: Date.now()
-        },
-        { merge: true }
-      );
-      if (currentUser && currentUser.uid === uid) {
-        setPendingOutbox(uid, false);
-        updateSyncBadgeState(false);
-      }
-    } catch (err) {
-      console.error("Firestore save failed:", err);
-      if (currentUser && currentUser.uid === uid) {
-        updateSyncBadgeState(true);
-        showToast("Offline—saved locally, will auto-sync");
-      }
-    }
+    const ok = await pushCloud(uid, entries, customLists);
+    if (!ok && !navigator.onLine) showToast("Offline—saved locally, will auto-sync");
   } else {
     saveLocalEntries(entries);
   }
@@ -1229,12 +1278,13 @@ async function persistEntries() {
 // 7. FRANCHISE-AWARE DUPLICATE DETECTION
 // ==========================================
 function normalizeTitle(str) {
-  return String(str || "")
-    .toLowerCase()
+  const raw = String(str || "").normalize("NFC").toLowerCase().trim();
+  const clean = raw
     .replace(/['’]/g, "")
-    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
+  return clean || raw;
 }
 
 function extractFranchiseBase(str) {
@@ -3854,7 +3904,7 @@ async function handleSaveEntry(addAnother = false) {
     apiTotalEpisodes: resolvedApiTotalEp,
     maxSeasons: resolvedMaxSeasons,
     timestamp:
-      activeCategory === "Comic"
+      isReadingCategory(activeCategory)
         ? ""
         : normalizedStatus === "Completed"
         ? ""
@@ -4050,13 +4100,13 @@ async function quickIncrementCard(id) {
     if (maxEp && currentEp >= maxEp) {
       item.episode = maxEp;
       item.status = "Completed";
-      if (item.category !== "Comic") item.timestamp = "";
+      if (!isReadingCategory(item.category)) item.timestamp = "";
       item.updatedAt = Date.now();
       toastMsg = `Completed "${item.title}"`;
     } else {
       const nextEp = maxEp ? Math.min(maxEp, currentEp + 1) : currentEp + 1;
       item.episode = nextEp;
-      if (item.category !== "Comic") {
+      if (!isReadingCategory(item.category)) {
         item.timestamp = "";
       }
 
@@ -4066,7 +4116,7 @@ async function quickIncrementCard(id) {
         item.status = "Completed";
         toastMsg = `Completed "${item.title}"!`;
       } else {
-        const unit = item.category === "Comic" ? `Ch ${nextEp}` : `Ep ${nextEp}`;
+        const unit = isReadingCategory(item.category) ? `Ch ${nextEp}` : `Ep ${nextEp}`;
         toastMsg = `${item.title} → ${unit}`;
       }
       item.updatedAt = Date.now();
@@ -4113,13 +4163,13 @@ async function deleteEntry(item) {
 // ==========================================
 function formatCardProgressText(item, normalizedStat) {
   const totalEp = parsePositiveIntOrNull(item.totalEpisodes);
-  const cleanTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+  const cleanTs = isReadingCategory(item.category) ? "" : getEffectiveTimestamp(item.timestamp);
 
   if (item.category === "Movie") {
     if (normalizedStat === "Completed") return "Movie • Completed";
     return cleanTs ? `Movie • Paused at ${cleanTs}` : "Movie";
   }
-  if (item.category === "Comic") {
+  if (isReadingCategory(item.category)) {
     const chStr = totalEp ? `Ch ${Math.max(1, parseInt(item.episode, 10) || 1)} / ${totalEp}` : `Ch ${Math.max(1, parseInt(item.episode, 10) || 1)}`;
     return normalizedStat === "Completed" ? `${chStr} • Done` : chStr;
   }
@@ -4207,7 +4257,7 @@ function renderInRotation() {
     const pct = getProgressPercent(item, normalizedStat);
     const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
     const isAtCap = Boolean(maxEp && (parseInt(item.episode, 10) || 0) >= maxEp);
-    const rawTs = item.category === "Comic" ? "" : getEffectiveTimestamp(item.timestamp);
+    const rawTs = isReadingCategory(item.category) ? "" : getEffectiveTimestamp(item.timestamp);
     const cleanTs = rawTs === "00:00:00" ? "" : rawTs;
 
     const card = document.createElement("article");
@@ -4259,7 +4309,7 @@ function renderInRotation() {
     const progSpan = document.createElement("span");
     if (item.category === "Movie") {
       progSpan.textContent = cleanTs ? "Paused at" : "In progress";
-    } else if (item.category === "Comic") {
+    } else if (isReadingCategory(item.category)) {
       progSpan.textContent = maxEp
         ? `Chapter ${Math.max(1, parseInt(item.episode, 10) || 1)} / ${maxEp}`
         : `Chapter ${Math.max(1, parseInt(item.episode, 10) || 1)} / ?`;
@@ -4304,7 +4354,7 @@ function renderInRotation() {
     actionBtn.className = "hero-action-btn";
     if (item.category === "Movie") {
       actionBtn.textContent = "Mark Completed";
-    } else if (item.category === "Comic") {
+    } else if (isReadingCategory(item.category)) {
       actionBtn.textContent = "+1 Ch";
       actionBtn.disabled = isAtCap;
     } else {
@@ -4595,7 +4645,7 @@ function openEntryStatusPicker() {
   pickerFooter.classList.add("hidden");
   if (statusSelectBtn) statusSelectBtn.setAttribute("aria-expanded", "true");
 
-  const list = activeCategory === "Comic" ? READING_STATUSES : VIDEO_STATUSES;
+  const list = isReadingCategory(activeCategory) ? READING_STATUSES : VIDEO_STATUSES;
   const currentVal = normalizeStatusForCategory(
     statusSelectValueInput ? statusSelectValueInput.value : list[0],
     activeCategory
@@ -4936,11 +4986,14 @@ importFileInput.addEventListener("change", async (e) => {
         totalEpisodes: parsePositiveIntOrNull(rawItem.totalEpisodes),
         apiTotalEpisodes: parsePositiveIntOrNull(rawItem.apiTotalEpisodes) || parsePositiveIntOrNull(rawItem.totalEpisodes),
         maxSeasons: parsePositiveIntOrNull(rawItem.maxSeasons),
-        timestamp: category === "Comic" ? "" : normalizeTimestamp(rawItem.timestamp),
+        timestamp: isReadingCategory(category) ? "" : normalizeTimestamp(rawItem.timestamp),
         notes: rawItem.notes || "",
         lists: Array.isArray(rawItem.lists) ? rawItem.lists.filter((name) => customLists.includes(name)) : [],
         poster: upgradePosterUrl(rawItem.poster),
         externalId: rawItem.externalId || "",
+        rating: Number(rawItem.rating) >= 1 && Number(rawItem.rating) <= 10 ? Number(rawItem.rating) : null,
+        rewatches: Math.max(0, parseInt(rawItem.rewatches, 10) || 0),
+        createdAt: rawItem.createdAt || rawItem.updatedAt || Date.now(),
         updatedAt: rawItem.updatedAt || Date.now()
       };
 
@@ -4974,7 +5027,13 @@ importFileInput.addEventListener("change", async (e) => {
         }
 
         if (conflictPolicy === "overwrite") {
-          entries[existingIdx] = { ...cleanItem, id: existing.id };
+          entries[existingIdx] = {
+            ...cleanItem,
+            id: existing.id,
+            rating: cleanItem.rating ?? existing.rating ?? null,
+            rewatches: cleanItem.rewatches || existing.rewatches || 0,
+            createdAt: rawItem.createdAt || existing.createdAt || cleanItem.createdAt
+          };
           updatedCount++;
         } else if (conflictPolicy === "separate") {
           entries.push({
@@ -5117,6 +5176,7 @@ authForm.addEventListener("submit", async (e) => {
       saveCloudCache(cred.user.uid, entries);
       isSigningUp = false;
       pendingSignupGuestItems = null;
+      startCloudListener(cred.user.uid);
 
       signedOutView.classList.add("hidden");
       signedInView.classList.remove("hidden");
@@ -5209,6 +5269,7 @@ signOutBtn.addEventListener("click", async () => {
 
 if (firebaseReady && auth && db) {
   onAuthStateChanged(auth, async (user) => {
+    stopCloudSync();
     currentUser = user;
     if (user) {
       updateSyncBadgeState(hasPendingOutbox(user.uid));
@@ -5242,6 +5303,9 @@ if (firebaseReady && auth && db) {
       customLists = Array.isArray(data.customLists) ? [...new Set(data.customLists.map(cleanListName).filter(Boolean))] : loadCustomLists(user.uid);
       saveCustomListsLocal();
 
+      if (hasPendingOutbox(user.uid)) customLists = loadCustomLists(user.uid);
+      saveCustomListsLocal();
+
       const rawCloudList =
         !usedOfflineCache && !hasPendingOutbox(user.uid) && Array.isArray(data.entries)
           ? data.entries
@@ -5268,12 +5332,10 @@ if (firebaseReady && auth && db) {
       if (guestList.length) saveLocalEntries([]);
 
       if (didChange || cloudUpgraded) {
-        await setDoc(
-          userRef,
-          { username: currentUsername, entries, customLists, updatedAt: Date.now() },
-          { merge: true }
-        );
+        await pushCloud(user.uid, entries, customLists);
       }
+
+      if (currentUser && currentUser.uid === user.uid) startCloudListener(user.uid);
 
       if (mergedCount > 0) {
         showToast(`Synced ${mergedCount} guest title(s) into your account`);
@@ -5939,7 +6001,7 @@ function renderDiscoverShelves(shelves) {
       const parts = [];
       if (item.year) parts.push(item.year);
       if (!item.isMovie && item.totalEpisodes) {
-        parts.push(item.category === "Comic" ? `${item.totalEpisodes} ch` : `${item.totalEpisodes} ep`);
+        parts.push(isReadingCategory(item.category) ? `${item.totalEpisodes} ch` : `${item.totalEpisodes} ep`);
       }
       if (!parts.length) {
         parts.push(item.isMovie ? "Movie" : item.isUpcoming ? "Upcoming" : "");
@@ -6259,7 +6321,8 @@ function renderUpNextQueue() {
     const meta = document.createElement("div");
     meta.className = "up-next-meta";
     const unit = item.category === "Comic" ? "Ch" : item.category === "Novel" ? "Vol/Ch" : "Ep";
-    meta.innerHTML = `<div class="up-next-title">${item.title}</div><div class="up-next-sub">${item.category} • ${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}</div>`;
+    meta.innerHTML = `<div class="up-next-title"></div><div class="up-next-sub">${item.category} • ${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}</div>`;
+    meta.querySelector(".up-next-title").textContent = item.title;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn btn-primary btn-sm";
