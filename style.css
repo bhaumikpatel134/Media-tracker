@@ -4462,7 +4462,7 @@ body.discover-active #mediaList {
 
 .mobile-bottom-nav,
 body.nav-scrolling .mobile-bottom-nav {
-  pointer-events: auto !important;
+  pointer-events: none !important;
 }
 
 body.nav-scrolling .mobile-bottom-nav {
@@ -4524,7 +4524,7 @@ body.nav-scrolling .mobile-bottom-nav {
 @media (max-width: 699px) {
   .mobile-bottom-nav,
   body.nav-scrolling .mobile-bottom-nav {
-    pointer-events: auto !important;
+    pointer-events: none !important;
     touch-action: manipulation;
   }
 
@@ -4554,7 +4554,7 @@ body.nav-scrolling .mobile-bottom-nav {
   .mobile-bottom-nav {
     will-change: transform, opacity;
     transition: transform 0.18s ease, opacity 0.16s ease;
-    pointer-events: auto !important;
+    pointer-events: none !important;
     touch-action: manipulation;
   }
 

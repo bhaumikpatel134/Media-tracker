@@ -6223,26 +6223,13 @@ if (mobileBottomNavEl) {
 }
 
 window.addEventListener("scroll", () => {
-  const curY = window.scrollY || window.pageYOffset || 0;
-  const deltaY = curY - lastNavScrollY;
-  lastNavScrollY = curY;
-
   if (window.innerWidth >= 700) return;
   if (document.body.classList.contains("modal-open") || Date.now() < suppressNavScrollUntil) return;
-
-  if (curY <= 40 || deltaY < -10) {
+  document.body.classList.add("nav-scrolling");
+  clearTimeout(navScrollTimer);
+  navScrollTimer = setTimeout(() => {
     document.body.classList.remove("nav-scrolling");
-    clearTimeout(navScrollTimer);
-    return;
-  }
-
-  if (deltaY > 18) {
-    document.body.classList.add("nav-scrolling");
-    clearTimeout(navScrollTimer);
-    navScrollTimer = setTimeout(() => {
-      document.body.classList.remove("nav-scrolling");
-    }, 650);
-  }
+  }, 450);
 }, { passive: true });
 
 // Up Next Queue toggle & renderer
@@ -6669,43 +6656,3 @@ document.addEventListener("keydown", (e) => {
     closeCalendarModal();
   }
 });
-
-/* v3.3.2c-nav-wake */
-(() => {
-  const nav = document.querySelector(".mobile-bottom-nav");
-  if (!nav) return;
-
-  const showNavNow = () => {
-    if (typeof navScrollTimer !== "undefined" && navScrollTimer) {
-      clearTimeout(navScrollTimer);
-      navScrollTimer = null;
-    }
-    document.body.classList.remove("nav-scrolling");
-    if (typeof suppressNavScrollUntil !== "undefined") {
-      suppressNavScrollUntil = Date.now() + 500;
-    }
-  };
-
-  // Wake nav whenever user touches near the bottom dock area (even while hidden)
-  const wakeIfNearBottom = (e) => {
-    if (window.innerWidth >= 700) return;
-    const t = e.touches && e.touches[0] ? e.touches[0] : e;
-    if (!t || typeof t.clientY !== "number") return;
-    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    if (t.clientY >= vh - 110) {
-      showNavNow();
-    }
-  };
-
-  document.addEventListener("touchstart", wakeIfNearBottom, { passive: true, capture: true });
-  document.addEventListener("pointerdown", wakeIfNearBottom, { passive: true, capture: true });
-  nav.addEventListener("touchstart", showNavNow, { passive: true, capture: true });
-  nav.addEventListener("pointerdown", showNavNow, { passive: true, capture: true });
-  window.addEventListener("scrollend", () => {
-    if (typeof navScrollTimer !== "undefined" && navScrollTimer) {
-      clearTimeout(navScrollTimer);
-      navScrollTimer = null;
-    }
-    document.body.classList.remove("nav-scrolling");
-  }, { passive: true });
-})();
