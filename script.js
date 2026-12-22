@@ -518,6 +518,7 @@ function syncModalScrollState() {
   const renameOpen = document.getElementById("renameListModal") && !document.getElementById("renameListModal").classList.contains("hidden");
   const bulkOpen = document.getElementById("listTitlesModal") && !document.getElementById("listTitlesModal").classList.contains("hidden");
   const tierOpen = document.getElementById("tierListModal") && !document.getElementById("tierListModal").classList.contains("hidden");
+  const statsOpen = document.getElementById("statsModal") && !document.getElementById("statsModal").classList.contains("hidden");
   const calOpen = document.getElementById("calendarModal") && !document.getElementById("calendarModal").classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
@@ -529,6 +530,7 @@ function syncModalScrollState() {
     renameOpen ||
     bulkOpen ||
     tierOpen ||
+    statsOpen ||
     calOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
@@ -2042,6 +2044,37 @@ async function searchMoviesWikipedia(query, signal) {
 }
 
 // ---------- 4. Comic: AniList -> Jikan ----------
+async function searchNovelAniList(query, signal) {
+  const gql = `query ($search: String) {
+    Page(perPage: 8) {
+      media(search: $search, type: MANGA, isAdult: false, format: NOVEL) {
+        id title { english romaji } countryOfOrigin chapters volumes coverImage { extraLarge large medium }
+      }
+    }
+  }`;
+  const json = await fetchJSON("https://graphql.anilist.co", signal, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query: gql, variables: { search: query } })
+  });
+  const originLabel = { KR: "Web Novel", JP: "Light Novel", CN: "Web Novel" };
+  return (json?.data?.Page?.media || [])
+    .map((m) => {
+      const totalCount = Number(m.volumes) > 0 ? Number(m.volumes) : (Number(m.chapters) > 0 ? Number(m.chapters) : null);
+      const unitLabel = Number(m.volumes) > 0 ? "vol" : "ch";
+      return {
+        title: m.title?.english || m.title?.romaji,
+        poster: upgradePosterUrl(m.coverImage?.extraLarge || m.coverImage?.large || m.coverImage?.medium),
+        externalId: `anilist_manga_${m.id}`,
+        totalEpisodes: totalCount,
+        meta: [originLabel[m.countryOfOrigin] || "Novel", totalCount ? `${totalCount} ${unitLabel}` : ""]
+          .filter(Boolean)
+          .join(" • ")
+      };
+    })
+    .filter((x) => x.title);
+}
+
 async function searchComicAniList(query, signal) {
   const gql = `query ($search: String) {
     Page(perPage: 8) {
@@ -2133,6 +2166,12 @@ function sourcesForCategory(category, query) {
       ["IMDb", (s) => searchMoviesIMDb(query, s)],
       ["iTunes", (s) => searchMoviesITunes(query, s)],
       ["Wikipedia", (s) => searchMoviesWikipedia(query, s)]
+    ];
+  }
+  if (category === "Novel") {
+    return [
+      ["AniList", (s) => searchNovelAniList(query, s)],
+      ["Jikan", (s) => searchComicJikan(query, s)]
     ];
   }
   return [
@@ -4025,7 +4064,7 @@ async function quickIncrementCard(id) {
 
       if (item.status === "Plan to Watch") item.status = "Watching";
       if (item.status === "Plan to Read") item.status = "Reading";
-      if (maxEp && item.episode >= maxEp) {
+      if (maxEp && item.episode >= maxEp && (typeof appPrefs === "undefined" || appPrefs.autoCompleteAtCap !== false)) {
         item.status = "Completed";
         toastMsg = `Completed "${item.title}"!`;
       } else {
@@ -4784,17 +4823,6 @@ function renderLibraryGrid() {
     metaEl.className = "grid-meta";
     metaEl.textContent = formatCardProgressText(item, normalizedStat);
 
-    if (Array.isArray(item.lists) && item.lists.length) {
-      const listTags = document.createElement("div");
-      listTags.className = "card-list-tags";
-      item.lists.slice(0, 2).forEach((name) => { const tag = document.createElement("span"); tag.textContent = name; listTags.appendChild(tag); });
-      card.appendChild(posterWrap);
-      card.appendChild(titleEl);
-      card.appendChild(metaEl);
-      card.appendChild(listTags);
-      mediaList.appendChild(card);
-      return;
-    }
     if (Number(item.rating) > 0) {
       const rBadge = document.createElement("span");
       rBadge.className = "grid-rating-badge";
@@ -4804,6 +4832,12 @@ function renderLibraryGrid() {
     card.appendChild(posterWrap);
     card.appendChild(titleEl);
     card.appendChild(metaEl);
+    if (Array.isArray(item.lists) && item.lists.length) {
+      const listTags = document.createElement("div");
+      listTags.className = "card-list-tags";
+      item.lists.slice(0, 2).forEach((name) => { const tag = document.createElement("span"); tag.textContent = name; listTags.appendChild(tag); });
+      card.appendChild(listTags);
+    }
     mediaList.appendChild(card);
   });
 }
@@ -5565,7 +5599,7 @@ async function fetchAniListDiscoverShelves(mediaType) {
   });
   const hasPoster = (m) => Boolean(m?.coverImage?.large || m?.coverImage?.medium);
   return [
-    { key: "airing", title: mediaType === "MANGA" ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
+    { key: "airing", title: (mediaType === "MANGA" || isNovel) ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
     { key: "upcoming", title: "Upcoming", items: (json.data?.upcoming?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
     { key: "completed", title: "Recently Completed", items: (json.data?.completed?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
   ].filter((sh) => sh.items.length > 0);
@@ -5804,7 +5838,7 @@ function isItemInLibrary(item) {
 
 async function quickAddDiscoverItem(item, btnEl) {
   if (isItemInLibrary(item)) return;
-  const planStatus = item.category === "Comic" ? "Plan to Read" : "Plan to Watch";
+  const planStatus = (item.category === "Comic" || item.category === "Novel") ? "Plan to Read" : "Plan to Watch";
   const now = Date.now();
   const newEntry = {
     id: `entry_${now}_${Math.random().toString(36).slice(2, 7)}`,

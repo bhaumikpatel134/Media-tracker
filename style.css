@@ -4388,3 +4388,56 @@ body.discover-active #mediaList {
 #calendarModal {
   z-index: 195;
 }
+
+/* ==========================================
+   v3.3.1: LAYOUT & MODAL LOCK POLISH
+   ========================================== */
+.library-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quick-action-btn {
+  white-space: nowrap;
+  min-height: 38px;
+}
+
+@media (max-width: 699px) {
+  .app-shell {
+    padding-bottom: calc(126px + env(safe-area-inset-bottom));
+  }
+
+  #categoryFilterPills.category-pills {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+
+  .library-title-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .library-heading-copy {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    width: 100%;
+  }
+
+  .library-title-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100%;
+  }
+
+  .library-title-actions .quick-action-btn {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+}
