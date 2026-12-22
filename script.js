@@ -3565,6 +3565,10 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   timestampInput.value = "";
   manualTotalInput.value = "";
   notesInput.value = "";
+  const ratingEl = document.getElementById("ratingInput");
+  const rewatchEl = document.getElementById("rewatchInput");
+  if (ratingEl) ratingEl.value = "";
+  if (rewatchEl) rewatchEl.value = "0";
 
   sheetCoverPreview.classList.add("hidden");
   sheetCoverPreview.removeAttribute("src");
@@ -3630,6 +3634,10 @@ async function openEditSheet(item) {
   timestampInput.value = getEffectiveTimestamp(item.timestamp);
   manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
   notesInput.value = item.notes || "";
+  const ratingEl = document.getElementById("ratingInput");
+  const rewatchEl = document.getElementById("rewatchInput");
+  if (ratingEl) ratingEl.value = item.rating ? String(item.rating) : "";
+  if (rewatchEl) rewatchEl.value = String(Math.max(0, parseInt(item.rewatches, 10) || 0));
   renderEntryListChoices(item.lists || []);
 
   sheetModeBadge.textContent = item.category;
@@ -3809,6 +3817,12 @@ async function handleSaveEntry(addAnother = false) {
         : normalizedStatus === "Completed"
         ? ""
         : normalizeTimestamp(timestampInput.value),
+    rating: (() => {
+      const v = parseFloat(document.getElementById("ratingInput")?.value || "");
+      return Number.isFinite(v) && v >= 1 && v <= 10 ? v : null;
+    })(),
+    rewatches: Math.max(0, parseInt(document.getElementById("rewatchInput")?.value || "0", 10) || 0),
+    createdAt: existingItem?.createdAt || existingItem?.updatedAt || Date.now(),
     notes: notesInput.value.trim(),
     lists: selectedEntryLists(),
     poster: upgradePosterUrl(selectedPoster.value || existingItem?.poster || ""),
@@ -4294,8 +4308,10 @@ function renderInRotation() {
 }
 
 const SORT_OPTIONS = [
-  { value: "recent_desc", label: "Newest First" },
+  { value: "recent_desc", label: "Recently Updated" },
+  { value: "added_desc", label: "Recently Added" },
   { value: "recent_asc", label: "Oldest First" },
+  { value: "rating_desc", label: "Highest Rated" },
   { value: "az_asc", label: "Title (A–Z)" },
   { value: "az_desc", label: "Title (Z–A)" },
   { value: "progress_desc", label: "Almost Done" },
@@ -4632,6 +4648,10 @@ function sortLibraryEntries(list, sortMode) {
       }
       return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
+  } else if (sortMode === "rating_desc") {
+    copy.sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
+  } else if (sortMode === "added_desc") {
+    copy.sort((a, b) => (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0));
   } else if (sortMode === "recent_asc") {
     copy.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
   } else {
@@ -4769,6 +4789,12 @@ function renderLibraryGrid() {
       card.appendChild(listTags);
       mediaList.appendChild(card);
       return;
+    }
+    if (Number(item.rating) > 0) {
+      const rBadge = document.createElement("span");
+      rBadge.className = "grid-rating-badge";
+      rBadge.textContent = `★ ${Number(item.rating)}`;
+      posterWrap.appendChild(rBadge);
     }
     card.appendChild(posterWrap);
     card.appendChild(titleEl);
@@ -5623,7 +5649,7 @@ async function fetchTVMazeDiscoverShelves(isKDrama) {
 }
 
 async function fetchMovieDiscoverShelves() {
-  const resp = await fetch("https://itunes.apple.com/us/rss/topmovies/limit=50/json");
+  const resp = await fetch("https://itunes.apple.com/us/rss/topmovies/limit=60/json");
   if (!resp.ok) throw new Error("Movies discover failed");
   const json = await resp.json();
   const list = json.feed?.entry || [];
@@ -5649,18 +5675,9 @@ async function fetchMovieDiscoverShelves() {
       isMovie: true,
     };
   };
-  const liveAction = [];
-  const animated = [];
-  for (const e of list) {
-    if (isAnimatedMovie(e)) {
-      animated.push(mapMovie(e));
-    } else {
-      liveAction.push(mapMovie(e));
-    }
-  }
+  const liveAction = list.filter((e) => !isAnimatedMovie(e)).map(mapMovie);
   const shelves = [];
   if (liveAction.length) shelves.push({ key: "trending", title: "Top Movies Right Now", items: liveAction.slice(0, 10) });
-  if (animated.length) shelves.push({ key: "animated", title: "Animated Movies", items: animated.slice(0, 10) });
   if (liveAction.length > 10) shelves.push({ key: "new", title: "New & Popular", items: liveAction.slice(10, 20) });
   if (liveAction.length > 20) shelves.push({ key: "more", title: "More Picks", items: liveAction.slice(20, 30) });
   return shelves;
@@ -5972,3 +5989,106 @@ document.getElementById("discoverRefreshBtn")?.addEventListener("click", () => {
 });
 
 initSettingsHub();
+
+/* ==========================================
+   v3.2.7: REWATCH STEPPER, PICK FOR ME, STATS & AUTO-HIDE NAV
+   ========================================== */
+document.getElementById("stepRewatchPlusBtn")?.addEventListener("click", () => {
+  const el = document.getElementById("rewatchInput");
+  if (!el) return;
+  el.value = String((parseInt(el.value, 10) || 0) + 1);
+});
+
+document.getElementById("pickForMeBtn")?.addEventListener("click", () => {
+  const q = (searchFilterInput?.value || "").trim().toLowerCase();
+  const effectiveStatuses = getEffectiveSelectedStatuses();
+  const pool = entries.filter((item) => {
+    if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
+    if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
+    if (effectiveStatuses.size && !effectiveStatuses.has(item.status)) return false;
+    if (q && !item.title.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const candidates = pool.length ? pool : entries;
+  if (!candidates.length) {
+    showToast("Add a title to your library first");
+    return;
+  }
+  const pick = candidates[Math.floor(Math.random() * candidates.length)];
+  showToast(`Picked: ${pick.title}`);
+  openDetailsSheet(pick);
+});
+
+function openStatsModal() {
+  const modal = document.getElementById("statsModal");
+  const body = document.getElementById("statsModalBody");
+  if (!modal || !body) return;
+
+  const totalTitles = entries.length;
+  const totalEpisodes = entries
+    .filter((x) => x.category === "Anime" || x.category === "Series" || x.category === "K-Drama")
+    .reduce((sum, x) => sum + (parseInt(x.episode, 10) || 0), 0);
+  const totalChapters = entries
+    .filter((x) => x.category === "Comic")
+    .reduce((sum, x) => sum + (parseInt(x.episode, 10) || 0), 0);
+  const totalRewatches = entries.reduce((sum, x) => sum + (parseInt(x.rewatches, 10) || 0), 0);
+
+  const byCat = ["Anime", "Series", "K-Drama", "Movie", "Comic"].map(
+    (cat) => [cat, entries.filter((x) => x.category === cat).length]
+  );
+
+  body.innerHTML = `
+    <div class="stats-kpi-grid">
+      <div class="stats-kpi"><strong>${totalTitles}</strong><span>Titles</span></div>
+      <div class="stats-kpi"><strong>${totalEpisodes + totalChapters}</strong><span>Eps / Ch</span></div>
+      <div class="stats-kpi"><strong>${totalRewatches}</strong><span>Rewatches</span></div>
+    </div>
+    <div class="stats-list">
+      ${byCat.map(([cat, cnt]) => `<div class="stats-row"><span>${cat}</span><span>${cnt}</span></div>`).join("")}
+    </div>
+  `;
+  modal.classList.remove("hidden");
+  syncModalScrollState();
+}
+
+function closeStatsModal() {
+  const modal = document.getElementById("statsModal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  syncModalScrollState();
+}
+
+document.getElementById("openStatsBtn")?.addEventListener("click", () => {
+  closeToolsMenu();
+  openStatsModal();
+});
+document.getElementById("closeStatsBtn")?.addEventListener("click", closeStatsModal);
+document.getElementById("doneStatsBtn")?.addEventListener("click", closeStatsModal);
+document.getElementById("statsModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "statsModal") closeStatsModal();
+});
+
+// Auto-hide mobile bottom nav while scrolling; reveal once stopped
+let navScrollTimer = null;
+window.addEventListener("scroll", () => {
+  if (window.innerWidth >= 700) return;
+  document.body.classList.add("nav-scrolling");
+  clearTimeout(navScrollTimer);
+  navScrollTimer = setTimeout(() => {
+    document.body.classList.remove("nav-scrolling");
+  }, 450);
+}, { passive: true });
+
+/* ==========================================
+   v3.2.8: SCROLL-TO-TOP CHIP
+   ========================================== */
+const scrollTopBtn = document.getElementById("scrollTopBtn");
+function syncScrollTopChip() {
+  if (!scrollTopBtn) return;
+  const shouldShow = (window.scrollY || window.pageYOffset || 0) > 360;
+  scrollTopBtn.classList.toggle("hidden", !shouldShow);
+}
+window.addEventListener("scroll", syncScrollTopChip, { passive: true });
+scrollTopBtn?.addEventListener("click", () => {
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});

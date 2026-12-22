@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=3.2.6" />
+  <link rel="stylesheet" href="style.css?v=3.2.8" />
 </head>
 <body>
   <div class="app-shell">
@@ -46,6 +46,7 @@
           <summary class="tools-menu-trigger" aria-label="More tools"><span class="more-glyph" aria-hidden="true">•••</span><span class="more-word">More</span></summary>
           <div class="tools-popover">
             <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters & episode counts">↻ <span>Refresh metadata</span></button>
+            <button type="button" id="openStatsBtn" class="tool-menu-item" title="View library stats">📊 <span>Library stats</span></button>
             <button type="button" id="exportBtn" class="tool-menu-item" title="Export JSON backup">↑ <span>Export backup</span></button>
             <button type="button" id="importBtn" class="tool-menu-item" title="Import JSON backup">↓ <span>Import backup</span></button>
             <button type="button" id="openAppearanceBtn" class="tool-menu-item appearance-trigger" title="Settings &amp; appearance">⚙ <span>Settings</span></button>
@@ -86,7 +87,10 @@
     <section class="library-header" aria-label="Your Library Controls">
       <div class="library-title-row">
         <div class="library-heading-copy"><h2 id="libraryHeading">Your Library</h2><span id="countSummary" class="count-summary">0 titles</span></div>
-        <button type="button" id="desktopAddBtn" class="primary-add-btn"><span aria-hidden="true">＋</span> Add title</button>
+        <div class="library-title-actions">
+          <button type="button" id="pickForMeBtn" class="btn btn-secondary btn-sm" title="Pick a random title from your current filter">🎲 Pick for me</button>
+          <button type="button" id="desktopAddBtn" class="primary-add-btn"><span aria-hidden="true">＋</span> Add title</button>
+        </div>
       </div>
 
       <div class="library-controls">
@@ -323,6 +327,20 @@
               <button type="button" id="resetApiCapBtn" class="cap-reset-btn hidden" title="Reset to original API count">Reset</button>
             </div>
             <input type="number" id="manualTotalInput" min="1" placeholder="Optional" inputmode="numeric" />
+          </div>
+        </div>
+
+        <div class="form-row-two" id="ratingRewatchRow">
+          <div class="form-group">
+            <label for="ratingInput">Rating (1–10)</label>
+            <input type="number" id="ratingInput" min="1" max="10" step="0.5" placeholder="Optional" inputmode="decimal" />
+          </div>
+          <div class="form-group">
+            <label for="rewatchInput">Rewatches</label>
+            <div class="rewatch-inline">
+              <input type="number" id="rewatchInput" min="0" value="0" inputmode="numeric" />
+              <button type="button" id="stepRewatchPlusBtn" class="btn btn-secondary btn-sm" aria-label="Increment rewatch count">+1</button>
+            </div>
           </div>
         </div>
 
@@ -618,12 +636,32 @@
     </section>
   </div>
 
+  <!-- Library Stats Modal (v3.2.7) -->
+  <div id="statsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
+    <section class="modal-card stats-card">
+      <div class="modal-header">
+        <div>
+          <span class="appearance-eyebrow">LIBRARY OVERVIEW</span>
+          <h2 id="statsModalTitle">Library Stats</h2>
+        </div>
+        <button type="button" id="closeStatsBtn" class="icon-close" aria-label="Close stats">&times;</button>
+      </div>
+      <div id="statsModalBody" class="stats-body"></div>
+      <div class="appearance-footer">
+        <span class="modal-subtext">Calculated locally from your library.</span>
+        <button type="button" id="doneStatsBtn" class="btn btn-primary btn-sm">Done</button>
+      </div>
+    </section>
+  </div>
+
+  <button type="button" id="scrollTopBtn" class="scroll-top-chip hidden" aria-label="Scroll to top">↑ Top</button>
+
   <!-- Toast Banner -->
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=3.2.6"></script>
+  <script src="appearance.js?v=3.2.8"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=3.2.6"></script>
+  <script type="module" src="script.js?v=3.2.8"></script>
 </body>
 </html>
