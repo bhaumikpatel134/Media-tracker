@@ -4446,8 +4446,8 @@ body.discover-active #mediaList {
 .discover-cat-tabs {
   padding-inline: 4px;
   scroll-padding-inline: 12px;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .discover-badge {
@@ -4562,4 +4562,11 @@ body.nav-scrolling .mobile-bottom-nav {
     opacity: 0 !important;
     pointer-events: auto !important;
   }
+}
+
+/* v3.3.2f: Remove dark edge mask on Discover category tabs */
+.discover-cat-tabs,
+#discoverCategoryTabs {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
 }
