@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=3.2.8" />
+  <link rel="stylesheet" href="style.css?v=3.3.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -47,6 +47,8 @@
           <div class="tools-popover">
             <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters & episode counts">↻ <span>Refresh metadata</span></button>
             <button type="button" id="openStatsBtn" class="tool-menu-item" title="View library stats">📊 <span>Library stats</span></button>
+            <button type="button" id="openTierListBtn" class="tool-menu-item" title="View rated Tier List">🏆 <span>Tier list</span></button>
+            <button type="button" id="openCalendarBtn" class="tool-menu-item" title="Upcoming airing schedule">📅 <span>Airing calendar</span></button>
             <button type="button" id="exportBtn" class="tool-menu-item" title="Export JSON backup">↑ <span>Export backup</span></button>
             <button type="button" id="importBtn" class="tool-menu-item" title="Import JSON backup">↓ <span>Import backup</span></button>
             <button type="button" id="openAppearanceBtn" class="tool-menu-item appearance-trigger" title="Settings &amp; appearance">⚙ <span>Settings</span></button>
@@ -75,6 +77,7 @@
       <button type="button" class="pill-btn" data-category="K-Drama">K-Drama</button>
       <button type="button" class="pill-btn" data-category="Movie">Movie</button>
       <button type="button" class="pill-btn" data-category="Comic">Comic</button>
+      <button type="button" class="pill-btn" data-category="Novel">Novel</button>
       <div class="nav-divider"></div>
       <p class="nav-section-label">YOUR LISTS</p>
       <div id="customListNav" class="custom-list-nav"></div>
@@ -88,6 +91,7 @@
       <div class="library-title-row">
         <div class="library-heading-copy"><h2 id="libraryHeading">Your Library</h2><span id="countSummary" class="count-summary">0 titles</span></div>
         <div class="library-title-actions">
+          <button type="button" id="toggleUpNextBtn" class="btn btn-secondary btn-sm" aria-pressed="false" title="Toggle Up Next quick queue">⏭ Up Next</button>
           <button type="button" id="pickForMeBtn" class="btn btn-secondary btn-sm" title="Pick a random title from your current filter">🎲 Pick for me</button>
           <button type="button" id="desktopAddBtn" class="primary-add-btn"><span aria-hidden="true">＋</span> Add title</button>
         </div>
@@ -127,6 +131,15 @@
       </div>
     </section>
 
+    <!-- Up Next Compact Queue (v3.2.9) -->
+    <section id="upNextSection" class="up-next-section hidden" aria-label="Up Next Queue">
+      <div class="section-header">
+        <h2>Up Next Queue</h2>
+        <span id="upNextCount" class="section-pill">0 queued</span>
+      </div>
+      <div id="upNextList" class="up-next-list"></div>
+    </section>
+
     <!-- Saved Entries 2-Column Poster Grid -->
     <main id="mediaList" class="poster-grid" aria-live="polite"></main>
 
@@ -147,6 +160,7 @@
           <button type="button" class="pill-btn" data-discover-cat="Movie">Movie</button>
           <button type="button" class="pill-btn" data-discover-cat="Animated">Animated</button>
           <button type="button" class="pill-btn" data-discover-cat="Comic">Comic</button>
+          <button type="button" class="pill-btn" data-discover-cat="Novel">Novel</button>
         </div>
       </div>
       <div id="discoverContent" class="discover-content" aria-live="polite"></div>
@@ -248,6 +262,7 @@
         <button type="button" class="tab-btn" data-category="K-Drama">K-Drama</button>
         <button type="button" class="tab-btn" data-category="Movie">Movie</button>
         <button type="button" class="tab-btn" data-category="Comic">Comic</button>
+        <button type="button" class="tab-btn" data-category="Novel">Novel</button>
       </div>
 
       <form id="mediaForm" autocomplete="off">
@@ -566,6 +581,7 @@
           <option value="K-Drama">K-Drama</option>
           <option value="Movie">Movie</option>
           <option value="Comic">Comic</option>
+          <option value="Novel">Novel</option>
           <option value="last">Last used</option>
         </select>
       </div>
@@ -579,6 +595,7 @@
           <option value="K-Drama">K-Drama</option>
           <option value="Movie">Movie</option>
           <option value="Comic">Comic</option>
+          <option value="Novel">Novel</option>
         </select>
       </div>
       <div class="appearance-setting">
@@ -654,14 +671,63 @@
     </section>
   </div>
 
+  <!-- Tier List Modal (v3.3.0) -->
+  <div id="tierListModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tierListModalTitle">
+    <section class="modal-card tier-card">
+      <div class="modal-header">
+        <div>
+          <span class="appearance-eyebrow">FAVORITES &amp; RANKINGS</span>
+          <h2 id="tierListModalTitle">Tier List</h2>
+        </div>
+        <button type="button" id="closeTierListBtn" class="icon-close" aria-label="Close tier list">&times;</button>
+      </div>
+      <div id="tierCatTabs" class="discover-cat-tabs tier-cat-tabs" role="tablist" aria-label="Filter tier list by category">
+        <button type="button" class="pill-btn active" data-tier-cat="All">All</button>
+        <button type="button" class="pill-btn" data-tier-cat="Anime">Anime</button>
+        <button type="button" class="pill-btn" data-tier-cat="Series">Series</button>
+        <button type="button" class="pill-btn" data-tier-cat="K-Drama">K-Drama</button>
+        <button type="button" class="pill-btn" data-tier-cat="Movie">Movie</button>
+        <button type="button" class="pill-btn" data-tier-cat="Comic">Comic</button>
+        <button type="button" class="pill-btn" data-tier-cat="Novel">Novel</button>
+      </div>
+      <div id="tierListBody" class="tier-list-body"></div>
+      <div class="appearance-footer">
+        <span class="modal-subtext">Built from your 1–10 ratings. Tap a poster for details.</span>
+        <button type="button" id="doneTierListBtn" class="btn btn-primary btn-sm">Done</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Airing Calendar Modal (v3.3.0) -->
+  <div id="calendarModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="calendarModalTitle">
+    <section class="modal-card calendar-card">
+      <div class="modal-header">
+        <div>
+          <span class="appearance-eyebrow">UPCOMING EPISODES</span>
+          <h2 id="calendarModalTitle">Airing Calendar</h2>
+        </div>
+        <div class="sheet-header-actions">
+          <button type="button" id="calendarRefreshBtn" class="btn btn-icon" title="Refresh schedule" aria-label="Refresh schedule">↻</button>
+          <button type="button" id="closeCalendarBtn" class="icon-close" aria-label="Close calendar">&times;</button>
+        </div>
+      </div>
+      <p class="modal-subtext">Fetched on demand for your <strong>Watching</strong> &amp; <strong>Plan to Watch</strong> anime, series, and K-dramas.</p>
+      <div id="calendarBody" class="calendar-body"></div>
+      <div class="appearance-footer">
+        <span id="calendarUpdatedLabel" class="modal-subtext">Not fetched yet</span>
+        <button type="button" id="doneCalendarBtn" class="btn btn-primary btn-sm">Done</button>
+      </div>
+    </section>
+  </div>
+
   <button type="button" id="scrollTopBtn" class="scroll-top-chip hidden" aria-label="Scroll to top">↑ Top</button>
 
   <!-- Toast Banner -->
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=3.2.8"></script>
+  <script src="appearance.js?v=3.3.0"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=3.2.8"></script>
+  <script type="module" src="script.js?v=3.3.0"></script>
 </body>
 </html>

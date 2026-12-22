@@ -517,6 +517,8 @@ function syncModalScrollState() {
   const appearanceOpen = document.getElementById("appearanceModal") && !document.getElementById("appearanceModal").classList.contains("hidden");
   const renameOpen = document.getElementById("renameListModal") && !document.getElementById("renameListModal").classList.contains("hidden");
   const bulkOpen = document.getElementById("listTitlesModal") && !document.getElementById("listTitlesModal").classList.contains("hidden");
+  const tierOpen = document.getElementById("tierListModal") && !document.getElementById("tierListModal").classList.contains("hidden");
+  const calOpen = document.getElementById("calendarModal") && !document.getElementById("calendarModal").classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
@@ -525,7 +527,9 @@ function syncModalScrollState() {
     listsOpen ||
     appearanceOpen ||
     renameOpen ||
-    bulkOpen;
+    bulkOpen ||
+    tierOpen ||
+    calOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -714,7 +718,7 @@ timestampInput.addEventListener("blur", (e) => {
 });
 
 function normalizeStatusForCategory(status, category) {
-  const isComic = category === "Comic";
+  const isComic = category === "Comic" || category === "Novel";
   if (isComic) {
     if (status === "Watching") return "Reading";
     if (status === "Plan to Watch") return "Plan to Read";
@@ -829,17 +833,18 @@ function applyCategoryLayout(category, preserveStatus = false) {
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.add("hidden");
     notesInput.placeholder = "Language, platform, or reminder...";
-  } else if (category === "Comic") {
-    titleInput.placeholder = "Search Manga / Manhwa / Comic...";
+  } else if (category === "Comic" || category === "Novel") {
+    const isNovel = category === "Novel";
+    titleInput.placeholder = isNovel ? "Search Light Novel / Web Novel..." : "Search Manga / Manhwa / Comic...";
     seasonGroup.classList.add("hidden");
     episodeGroup.classList.remove("hidden");
-    episodeLabel.textContent = "Chapters";
+    episodeLabel.textContent = isNovel ? "Volumes / Ch" : "Chapters";
     metaInputsRow.classList.remove("hidden");
     metaInputsRow.classList.add("single-col");
     timestampGroup.classList.add("hidden");
     manualTotalGroup.classList.remove("hidden");
-    manualTotalLabel.textContent = "Total Ch (cap)";
-    notesInput.placeholder = "Site, translation group, or arc...";
+    manualTotalLabel.textContent = isNovel ? "Total Vol/Ch (cap)" : "Total Ch (cap)";
+    notesInput.placeholder = isNovel ? "Translator, platform, or arc..." : "Site, translation group, or arc...";
   }
 
   syncStepperCapsUI();
@@ -4348,7 +4353,7 @@ let selectedFilterStatuses = new Set(); // empty set = no explicit filter (shows
 
 function getAvailableFilterStatuses(cat = libraryCategoryFilter) {
   if (cat === "All") return [...FILTER_ALL_STATUSES];
-  if (cat === "Comic") return [...FILTER_COMIC_STATUSES];
+  if (cat === "Comic" || cat === "Novel") return [...FILTER_COMIC_STATUSES];
   return [...FILTER_VIDEO_STATUSES];
 }
 
@@ -4884,7 +4889,7 @@ importFileInput.addEventListener("change", async (e) => {
 
     for (const rawItem of parsed) {
       if (!rawItem || !rawItem.title) continue;
-      const category = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(rawItem.category)
+      const category = ["Anime", "Series", "K-Drama", "Movie", "Comic", "Novel"].includes(rawItem.category)
         ? rawItem.category
         : "Anime";
 
@@ -5515,22 +5520,25 @@ function setDiscoverCache(cat, data) {
 }
 
 async function fetchAniListDiscoverShelves(mediaType) {
+  const isNovel = mediaType === "NOVEL";
+  const gqlType = isNovel ? "MANGA" : mediaType;
+  const formatFilter = mediaType === "MANGA" ? ", format_not_in: [NOVEL]" : isNovel ? ", format: NOVEL" : "";
   const query = `
     query ($type: MediaType) {
       airing: Page(page: 1, perPage: 18) {
-        media(type: $type, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC], format_not_in: [NOVEL]) {
+        media(type: $type, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC]${formatFilter}) {
           id title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
       upcoming: Page(page: 1, perPage: 18) {
-        media(type: $type, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC], format_not_in: [NOVEL]) {
+        media(type: $type, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]${formatFilter}) {
           id title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
       completed: Page(page: 1, perPage: 18) {
-        media(type: $type, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC], format_not_in: [NOVEL]) {
+        media(type: $type, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC]${formatFilter}) {
           id title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
@@ -5540,11 +5548,11 @@ async function fetchAniListDiscoverShelves(mediaType) {
   const resp = await fetch("https://graphql.anilist.co", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query, variables: { type: mediaType } }),
+    body: JSON.stringify({ query, variables: { type: gqlType } }),
   });
   if (!resp.ok) throw new Error("AniList discover failed");
   const json = await resp.json();
-  const catLabel = mediaType === "MANGA" ? "Comic" : "Anime";
+  const catLabel = isNovel ? "Novel" : gqlType === "MANGA" ? "Comic" : "Anime";
   const mapNode = (m) => ({
     title: m.title?.english || m.title?.romaji || "Untitled",
     category: catLabel,
@@ -5782,6 +5790,7 @@ async function fetchAnimatedMoviesDiscoverShelves() {
 async function fetchDiscoverForCategory(cat) {
   if (cat === "Anime") return fetchAniListDiscoverShelves("ANIME");
   if (cat === "Comic") return fetchAniListDiscoverShelves("MANGA");
+  if (cat === "Novel") return fetchAniListDiscoverShelves("NOVEL");
   if (cat === "Series") return fetchTVMazeDiscoverShelves(false);
   if (cat === "K-Drama") return fetchTVMazeDiscoverShelves(true);
   if (cat === "Movie") return fetchMovieDiscoverShelves();
@@ -6029,24 +6038,115 @@ function openStatsModal() {
     .filter((x) => x.category === "Anime" || x.category === "Series" || x.category === "K-Drama")
     .reduce((sum, x) => sum + (parseInt(x.episode, 10) || 0), 0);
   const totalChapters = entries
-    .filter((x) => x.category === "Comic")
+    .filter((x) => x.category === "Comic" || x.category === "Novel")
     .reduce((sum, x) => sum + (parseInt(x.episode, 10) || 0), 0);
   const totalRewatches = entries.reduce((sum, x) => sum + (parseInt(x.rewatches, 10) || 0), 0);
+  const ratedEntries = entries.filter((x) => Number(x.rating) > 0);
+  const avgRating = ratedEntries.length
+    ? (ratedEntries.reduce((s, x) => s + Number(x.rating), 0) / ratedEntries.length).toFixed(1)
+    : "—";
 
-  const byCat = ["Anime", "Series", "K-Drama", "Movie", "Comic"].map(
-    (cat) => [cat, entries.filter((x) => x.category === cat).length]
-  );
+  const cats = ["Anime", "Series", "K-Drama", "Movie", "Comic", "Novel"];
+  const byCat = cats.map((cat) => [cat, entries.filter((x) => x.category === cat).length]);
+  const maxCat = Math.max(1, ...byCat.map(([, c]) => c));
+
+  const statusGroups = [
+    ["Active", entries.filter((x) => x.status === "Watching" || x.status === "Reading").length],
+    ["Planned", entries.filter((x) => x.status === "Plan to Watch" || x.status === "Plan to Read").length],
+    ["Completed", entries.filter((x) => x.status === "Completed").length],
+    ["On Hold", entries.filter((x) => x.status === "On Hold").length],
+    ["Dropped", entries.filter((x) => x.status === "Dropped").length]
+  ];
+  const maxStatus = Math.max(1, ...statusGroups.map(([, c]) => c));
+
+  const buckets = Array(10).fill(0);
+  ratedEntries.forEach((x) => {
+    const idx = Math.min(9, Math.max(0, Math.round(Number(x.rating)) - 1));
+    buckets[idx]++;
+  });
+  const maxBucket = Math.max(1, ...buckets);
+
+  const topRated = [...ratedEntries]
+    .sort((a, b) => Number(b.rating) - Number(a.rating) || (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, 8);
 
   body.innerHTML = `
     <div class="stats-kpi-grid">
       <div class="stats-kpi"><strong>${totalTitles}</strong><span>Titles</span></div>
       <div class="stats-kpi"><strong>${totalEpisodes + totalChapters}</strong><span>Eps / Ch</span></div>
+      <div class="stats-kpi"><strong>${avgRating}</strong><span>Avg Rating</span></div>
+    </div>
+    <div class="stats-kpi-grid">
+      <div class="stats-kpi"><strong>${totalEpisodes}</strong><span>Episodes</span></div>
+      <div class="stats-kpi"><strong>${totalChapters}</strong><span>Chapters</span></div>
       <div class="stats-kpi"><strong>${totalRewatches}</strong><span>Rewatches</span></div>
     </div>
     <div class="stats-list">
-      ${byCat.map(([cat, cnt]) => `<div class="stats-row"><span>${cat}</span><span>${cnt}</span></div>`).join("")}
+      <div class="stats-section-title">By Category</div>
+      ${byCat.map(([cat, cnt]) => `
+        <div class="stats-bar-row">
+          <span>${cat}</span>
+          <div class="stats-bar-track"><div class="stats-bar-fill" style="width:${Math.round((cnt / maxCat) * 100)}%"></div></div>
+          <span>${cnt}</span>
+        </div>`).join("")}
     </div>
+    <div class="stats-list">
+      <div class="stats-section-title">By Status</div>
+      ${statusGroups.map(([st, cnt]) => `
+        <div class="stats-bar-row">
+          <span>${st}</span>
+          <div class="stats-bar-track"><div class="stats-bar-fill status-fill" style="width:${Math.round((cnt / maxStatus) * 100)}%"></div></div>
+          <span>${cnt}</span>
+        </div>`).join("")}
+    </div>
+    ${ratedEntries.length ? `
+      <div>
+        <div class="stats-section-title">Rating Distribution (1–10)</div>
+        <div class="stats-hist">
+          ${buckets.map((cnt, i) => `
+            <div class="stats-hist-col" title="${i + 1}/10: ${cnt} title(s)">
+              <div class="stats-hist-bar" style="height:${cnt ? Math.max(8, Math.round((cnt / maxBucket) * 44)) : 2}px;opacity:${cnt ? 1 : 0.25}"></div>
+              <span>${i + 1}</span>
+            </div>`).join("")}
+        </div>
+      </div>` : ""}
+    ${topRated.length ? `
+      <div>
+        <div class="stats-section-title">Top Rated</div>
+        <div class="stats-top-strip" id="statsTopStrip"></div>
+      </div>` : ""}
   `;
+
+  const topStrip = body.querySelector("#statsTopStrip");
+  if (topStrip) {
+    topRated.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "stats-top-card";
+      const pWrap = document.createElement("div");
+      pWrap.className = "stats-top-poster";
+      if (item.poster) {
+        const img = document.createElement("img");
+        img.src = upgradePosterUrl(item.poster);
+        img.alt = item.title;
+        img.loading = "lazy";
+        pWrap.appendChild(img);
+      }
+      const sc = document.createElement("span");
+      sc.className = "stats-top-score";
+      sc.textContent = `★ ${Number(item.rating)}`;
+      pWrap.appendChild(sc);
+      const t = document.createElement("div");
+      t.className = "stats-top-title";
+      t.textContent = item.title;
+      card.append(pWrap, t);
+      card.addEventListener("click", () => {
+        closeStatsModal();
+        openDetailsSheet(item);
+      });
+      topStrip.appendChild(card);
+    });
+  }
+
   modal.classList.remove("hidden");
   syncModalScrollState();
 }
@@ -6068,16 +6168,76 @@ document.getElementById("statsModal")?.addEventListener("click", (e) => {
   if (e.target.id === "statsModal") closeStatsModal();
 });
 
-// Auto-hide mobile bottom nav while scrolling; reveal once stopped
+// Auto-hide mobile bottom nav while scrolling; ignore synthetic modal lock/unlock jumps
 let navScrollTimer = null;
+let suppressNavScrollUntil = 0;
+const origSyncModalScrollState = syncModalScrollState;
+syncModalScrollState = function guardedSyncModalScrollState() {
+  suppressNavScrollUntil = Date.now() + 320;
+  document.body.classList.remove("nav-scrolling");
+  clearTimeout(navScrollTimer);
+  return origSyncModalScrollState();
+};
+window.MediaTrackerModalGuard = { sync: syncModalScrollState };
+
 window.addEventListener("scroll", () => {
   if (window.innerWidth >= 700) return;
+  if (document.body.classList.contains("modal-open") || Date.now() < suppressNavScrollUntil) return;
   document.body.classList.add("nav-scrolling");
   clearTimeout(navScrollTimer);
   navScrollTimer = setTimeout(() => {
     document.body.classList.remove("nav-scrolling");
   }, 450);
 }, { passive: true });
+
+// Up Next Queue toggle & renderer
+let upNextVisible = false;
+const toggleUpNextBtn = document.getElementById("toggleUpNextBtn");
+const upNextSection = document.getElementById("upNextSection");
+const upNextList = document.getElementById("upNextList");
+const upNextCount = document.getElementById("upNextCount");
+
+function renderUpNextQueue() {
+  if (!upNextSection || !upNextList) return;
+  if (!upNextVisible) {
+    upNextSection.classList.add("hidden");
+    return;
+  }
+  const active = entries.filter((x) => x.status === "Watching" || x.status === "Reading");
+  upNextSection.classList.remove("hidden");
+  if (upNextCount) upNextCount.textContent = `${active.length} queued`;
+  upNextList.innerHTML = "";
+  if (!active.length) {
+    upNextList.innerHTML = '<div class="discover-loading">No titles currently in Watching or Reading.</div>';
+    return;
+  }
+  active.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "up-next-row";
+    const meta = document.createElement("div");
+    meta.className = "up-next-meta";
+    const unit = item.category === "Comic" ? "Ch" : item.category === "Novel" ? "Vol/Ch" : "Ep";
+    meta.innerHTML = `<div class="up-next-title">${item.title}</div><div class="up-next-sub">${item.category} • ${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}</div>`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-primary btn-sm";
+    btn.textContent = "+1";
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      quickIncrementCard(item.id);
+      renderUpNextQueue();
+    });
+    row.addEventListener("click", () => openDetailsSheet(item));
+    row.append(meta, btn);
+    upNextList.appendChild(row);
+  });
+}
+
+toggleUpNextBtn?.addEventListener("click", () => {
+  upNextVisible = !upNextVisible;
+  toggleUpNextBtn.setAttribute("aria-pressed", String(upNextVisible));
+  renderUpNextQueue();
+});
 
 /* ==========================================
    v3.2.8: SCROLL-TO-TOP CHIP
@@ -6091,4 +6251,366 @@ function syncScrollTopChip() {
 window.addEventListener("scroll", syncScrollTopChip, { passive: true });
 scrollTopBtn?.addEventListener("click", () => {
   window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+/* ==========================================
+   v3.3.0: TIER LIST & AIRING CALENDAR
+   ========================================== */
+let activeTierCategory = "All";
+
+function renderTierList() {
+  const body = document.getElementById("tierListBody");
+  if (!body) return;
+  document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tierCat === activeTierCategory);
+  });
+
+  const rated = entries.filter((x) => {
+    if (!(Number(x.rating) > 0)) return false;
+    if (activeTierCategory !== "All" && x.category !== activeTierCategory) return false;
+    return true;
+  });
+
+  const tiers = [
+    { key: "s", label: "S", title: "9.5–10", match: (r) => r >= 9.5 },
+    { key: "a", label: "A", title: "8.5–9", match: (r) => r >= 8.5 && r < 9.5 },
+    { key: "b", label: "B", title: "7–8", match: (r) => r >= 7 && r < 8.5 },
+    { key: "c", label: "C", title: "5–6.5", match: (r) => r >= 5 && r < 7 },
+    { key: "d", label: "D", title: "< 5", match: (r) => r < 5 }
+  ];
+
+  body.innerHTML = "";
+  if (!rated.length) {
+    body.innerHTML = '<div class="discover-loading">No rated titles in this category yet. Open any entry and add a 1–10 rating to build your tier list.</div>';
+    return;
+  }
+
+  tiers.forEach((tier) => {
+    const items = rated
+      .filter((x) => tier.match(Number(x.rating)))
+      .sort((a, b) => Number(b.rating) - Number(a.rating));
+    const row = document.createElement("div");
+    row.className = "tier-row";
+    const lbl = document.createElement("div");
+    lbl.className = `tier-label tier-${tier.key}`;
+    lbl.title = `Rating ${tier.title}`;
+    lbl.textContent = tier.label;
+
+    const wrap = document.createElement("div");
+    wrap.className = "tier-items";
+    if (!items.length) {
+      const hint = document.createElement("span");
+      hint.className = "tier-empty-hint";
+      hint.textContent = tier.title;
+      wrap.appendChild(hint);
+    } else {
+      items.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tier-poster-btn";
+        btn.title = `${item.title} (${Number(item.rating)}/10)`;
+        if (item.poster) {
+          const img = document.createElement("img");
+          img.src = upgradePosterUrl(item.poster);
+          img.alt = item.title;
+          img.loading = "lazy";
+          btn.appendChild(img);
+        } else {
+          btn.textContent = item.title.slice(0, 6);
+        }
+        btn.addEventListener("click", () => {
+          closeTierListModal();
+          openDetailsSheet(item);
+        });
+        wrap.appendChild(btn);
+      });
+    }
+    row.append(lbl, wrap);
+    body.appendChild(row);
+  });
+}
+
+function openTierListModal() {
+  const modal = document.getElementById("tierListModal");
+  if (!modal) return;
+  renderTierList();
+  modal.classList.remove("hidden");
+  syncModalScrollState();
+}
+
+function closeTierListModal() {
+  const modal = document.getElementById("tierListModal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  syncModalScrollState();
+}
+
+document.getElementById("openTierListBtn")?.addEventListener("click", () => {
+  closeToolsMenu();
+  openTierListModal();
+});
+document.getElementById("closeTierListBtn")?.addEventListener("click", closeTierListModal);
+document.getElementById("doneTierListBtn")?.addEventListener("click", closeTierListModal);
+document.getElementById("tierListModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "tierListModal") closeTierListModal();
+});
+document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeTierCategory = btn.dataset.tierCat;
+    renderTierList();
+  });
+});
+
+// Airing Calendar (on-demand only + 15 min session cache)
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v330";
+const CALENDAR_TTL_MS = 15 * 60 * 1000;
+
+function formatAirCountdown(airMs) {
+  const diff = airMs - Date.now();
+  if (diff <= 0) return "Airing / Out";
+  const hrs = Math.round(diff / 3600000);
+  if (hrs < 24) return `In ${Math.max(1, hrs)}h`;
+  const days = Math.round(diff / 86400000);
+  return days === 1 ? "Tomorrow" : `In ${days}d`;
+}
+
+async function fetchAnimeNextAiring(item) {
+  const ext = String(item.externalId || "");
+  let idVar = "";
+  let args = "search: $search, type: ANIME, isAdult: false";
+  const vars = { search: item.title };
+  if (ext.startsWith("anilist:") || ext.startsWith("anilist_")) {
+    idVar = ", $id: Int";
+    args = "id: $id, type: ANIME";
+    vars.id = Number(ext.replace(/^anilist[:_]/, ""));
+  } else if (ext.startsWith("mal_")) {
+    idVar = ", $idMal: Int";
+    args = "idMal: $idMal, type: ANIME";
+    vars.idMal = Number(ext.replace("mal_", ""));
+  }
+  const query = `query ($search: String${idVar}) {
+    Media(${args}) {
+      status
+      nextAiringEpisode { airingAt episode }
+    }
+  }`;
+  try {
+    const resp = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query, variables: vars })
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const ep = json?.data?.Media?.nextAiringEpisode;
+    if (!ep?.airingAt) return null;
+    return {
+      airMs: ep.airingAt * 1000,
+      label: `Ep ${ep.episode}`
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchTVMazeNextAiring(item) {
+  const ext = String(item.externalId || "");
+  if (!ext.startsWith("tvmaze_")) return null;
+  const tvId = ext.replace("tvmaze_", "");
+  try {
+    const res = await fetch(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`);
+    if (!res.ok) return null;
+    const show = await res.json();
+    const nextEp = show?._embedded?.nextepisode;
+    if (!nextEp?.airstamp) return null;
+    const airMs = Date.parse(nextEp.airstamp);
+    if (!Number.isFinite(airMs)) return null;
+    return {
+      airMs,
+      label: nextEp.season && nextEp.number ? `S${nextEp.season} E${nextEp.number}` : "Next ep"
+    };
+  } catch {
+    return null;
+  }
+}
+
+function renderCalendarResults(results, updatedTs) {
+  const body = document.getElementById("calendarBody");
+  const label = document.getElementById("calendarUpdatedLabel");
+  if (!body) return;
+  if (label && updatedTs) {
+    label.textContent = `Updated ${new Date(updatedTs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  }
+
+  const now = Date.now();
+  const dayMs = 86400000;
+  const groups = [
+    { key: "today", title: "Today / Next 24h", items: [] },
+    { key: "week", title: "This Week", items: [] },
+    { key: "later", title: "Upcoming", items: [] },
+    { key: "none", title: "No Upcoming Schedule", items: [] }
+  ];
+
+  results.forEach((r) => {
+    if (!r.airMs) {
+      groups[3].items.push(r);
+    } else if (r.airMs - now <= dayMs) {
+      groups[0].items.push(r);
+    } else if (r.airMs - now <= 7 * dayMs) {
+      groups[1].items.push(r);
+    } else {
+      groups[2].items.push(r);
+    }
+  });
+
+  body.innerHTML = "";
+  groups.forEach((g) => {
+    if (!g.items.length) return;
+    g.items.sort((a, b) => (a.airMs || Infinity) - (b.airMs || Infinity));
+    const sec = document.createElement("div");
+    sec.className = "calendar-group";
+    const head = document.createElement("div");
+    head.className = "calendar-group-head";
+    head.textContent = `${g.title} (${g.items.length})`;
+    sec.appendChild(head);
+
+    g.items.forEach((r) => {
+      const row = document.createElement("div");
+      row.className = "calendar-row";
+      if (r.poster) {
+        const img = document.createElement("img");
+        img.className = "calendar-thumb";
+        img.src = upgradePosterUrl(r.poster);
+        img.alt = "";
+        img.loading = "lazy";
+        row.appendChild(img);
+      }
+      const meta = document.createElement("div");
+      meta.className = "calendar-meta";
+      const t = document.createElement("div");
+      t.className = "calendar-title";
+      t.textContent = r.title;
+      const sub = document.createElement("div");
+      sub.className = "calendar-sub";
+      const dateStr = r.airMs
+        ? new Date(r.airMs).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })
+        : "Finished or unscheduled";
+      sub.textContent = `${r.category} • ${r.epLabel ? `${r.epLabel} • ` : ""}${dateStr}`;
+      meta.append(t, sub);
+
+      const badge = document.createElement("span");
+      badge.className = "calendar-badge";
+      badge.textContent = r.airMs ? formatAirCountdown(r.airMs) : "—";
+
+      row.append(meta, badge);
+      row.addEventListener("click", () => {
+        const found = entries.find((e) => e.id === r.id);
+        if (found) {
+          closeCalendarModal();
+          openDetailsSheet(found);
+        }
+      });
+      sec.appendChild(row);
+    });
+    body.appendChild(sec);
+  });
+
+  if (!results.length) {
+    body.innerHTML = '<div class="discover-loading">No Anime, Series, or K-Drama titles in Watching or Plan to Watch.</div>';
+  }
+}
+
+async function loadCalendarSchedule(force = false) {
+  const body = document.getElementById("calendarBody");
+  const refreshBtn = document.getElementById("calendarRefreshBtn");
+  const targets = entries.filter(
+    (x) =>
+      (x.category === "Anime" || x.category === "Series" || x.category === "K-Drama") &&
+      (x.status === "Watching" || x.status === "Plan to Watch")
+  );
+  if (!targets.length) {
+    renderCalendarResults([], Date.now());
+    return;
+  }
+
+  if (!force) {
+    try {
+      const raw = sessionStorage.getItem(CALENDAR_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Date.now() - parsed.ts < CALENDAR_TTL_MS) {
+          renderCalendarResults(parsed.results, parsed.ts);
+          return;
+        }
+      }
+    } catch {}
+  }
+
+  if (body) body.innerHTML = `<div class="discover-loading">Checking schedule for ${targets.length} title(s)…</div>`;
+  refreshBtn?.classList.add("spinning");
+
+  try {
+    const capped = targets.slice(0, 20);
+    const results = await Promise.all(
+      capped.map(async (item) => {
+        const info = item.category === "Anime"
+          ? await fetchAnimeNextAiring(item)
+          : await fetchTVMazeNextAiring(item);
+        return {
+          id: item.id,
+          title: item.title,
+          category: item.category,
+          poster: item.poster || "",
+          airMs: info?.airMs || null,
+          epLabel: info?.label || ""
+        };
+      })
+    );
+    const ts = Date.now();
+    try {
+      sessionStorage.setItem(CALENDAR_CACHE_KEY, JSON.stringify({ ts, results }));
+    } catch {}
+    renderCalendarResults(results, ts);
+  } finally {
+    refreshBtn?.classList.remove("spinning");
+  }
+}
+
+function openCalendarModal() {
+  const modal = document.getElementById("calendarModal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  syncModalScrollState();
+  loadCalendarSchedule(false);
+}
+
+function closeCalendarModal() {
+  const modal = document.getElementById("calendarModal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  syncModalScrollState();
+}
+
+document.getElementById("openCalendarBtn")?.addEventListener("click", () => {
+  closeToolsMenu();
+  openCalendarModal();
+});
+document.getElementById("calendarRefreshBtn")?.addEventListener("click", () => loadCalendarSchedule(true));
+document.getElementById("closeCalendarBtn")?.addEventListener("click", closeCalendarModal);
+document.getElementById("doneCalendarBtn")?.addEventListener("click", closeCalendarModal);
+document.getElementById("calendarModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "calendarModal") closeCalendarModal();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const tier = document.getElementById("tierListModal");
+  const cal = document.getElementById("calendarModal");
+  if (tier && !tier.classList.contains("hidden")) {
+    e.preventDefault();
+    closeTierListModal();
+  } else if (cal && !cal.classList.contains("hidden")) {
+    e.preventDefault();
+    closeCalendarModal();
+  }
 });

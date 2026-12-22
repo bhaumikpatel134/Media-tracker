@@ -4030,3 +4030,361 @@ body.discover-active #mediaList {
     bottom: 24px;
   }
 }
+
+/* ==========================================
+   v3.2.9: UP NEXT QUEUE & NOVEL SUPPORT
+   ========================================== */
+.up-next-section {
+  grid-area: grid;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.up-next-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.up-next-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.up-next-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.up-next-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.up-next-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+#toggleUpNextBtn[aria-pressed="true"] {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+/* ==========================================
+   v3.3.0: WRAPPED STATS, TIER LIST & AIRING CALENDAR
+   ========================================== */
+.stats-card {
+  max-width: 520px;
+  max-height: 86dvh;
+  overflow-y: auto;
+}
+
+.stats-section-title {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--primary);
+  margin: 4px 0 6px;
+}
+
+.stats-bar-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.stats-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.stats-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.stats-bar-fill.status-fill {
+  background: linear-gradient(90deg, var(--primary), #818cf8);
+}
+
+.stats-hist {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  height: 68px;
+  padding: 8px 6px 4px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.stats-hist-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+}
+
+.stats-hist-bar {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: var(--primary);
+  min-height: 2px;
+}
+
+.stats-hist-col span {
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+.stats-top-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.stats-top-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.stats-top-card {
+  flex: 0 0 74px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.stats-top-poster {
+  position: relative;
+  width: 74px;
+  aspect-ratio: 2 / 3;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+}
+
+.stats-top-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.stats-top-score {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(10, 12, 18, 0.88);
+  color: #fcd34d;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.stats-top-title {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Tier List Modal */
+.tier-card {
+  max-width: 600px;
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.tier-cat-tabs {
+  margin-bottom: 10px;
+}
+
+.tier-list-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 2px;
+  margin-bottom: 12px;
+}
+
+.tier-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.tier-label {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 900;
+  color: #0a0c12;
+}
+
+.tier-label.tier-s { background: #f87171; }
+.tier-label.tier-a { background: #fb923c; }
+.tier-label.tier-b { background: #facc15; }
+.tier-label.tier-c { background: #4ade80; }
+.tier-label.tier-d { background: #60a5fa; }
+
+.tier-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-height: 54px;
+}
+
+.tier-poster-btn {
+  position: relative;
+  width: 44px;
+  aspect-ratio: 2 / 3;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  padding: 0;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 0.56rem;
+  font-weight: 700;
+}
+
+.tier-poster-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tier-empty-hint {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  padding-left: 4px;
+}
+
+/* Airing Calendar Modal */
+.calendar-card {
+  max-width: 560px;
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.calendar-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.calendar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.calendar-group-head {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--primary);
+}
+
+.calendar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.calendar-thumb {
+  width: 38px;
+  height: 54px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: var(--surface-3);
+  flex-shrink: 0;
+}
+
+.calendar-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.calendar-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.calendar-sub {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.calendar-badge {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface));
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  white-space: nowrap;
+}
+
+#tierListModal,
+#calendarModal {
+  z-index: 195;
+}
