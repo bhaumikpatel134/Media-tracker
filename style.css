@@ -4462,7 +4462,7 @@ body.discover-active #mediaList {
 
 .mobile-bottom-nav,
 body.nav-scrolling .mobile-bottom-nav {
-  pointer-events: none !important;
+  pointer-events: auto !important;
 }
 
 body.nav-scrolling .mobile-bottom-nav {
@@ -4524,7 +4524,7 @@ body.nav-scrolling .mobile-bottom-nav {
 @media (max-width: 699px) {
   .mobile-bottom-nav,
   body.nav-scrolling .mobile-bottom-nav {
-    pointer-events: none !important;
+    pointer-events: auto !important;
     touch-action: manipulation;
   }
 
@@ -4549,18 +4549,17 @@ body.nav-scrolling .mobile-bottom-nav {
   }
 }
 
-/* v3.3.2c: Full off-screen hide on scroll + reliable first-tap on mobile bottom nav */
+/* v3.3.2e: Hide cleanly on scroll without click-through to cards */
 @media (max-width: 699px) {
   .mobile-bottom-nav {
-    will-change: transform, opacity;
-    transition: transform 0.18s ease, opacity 0.16s ease;
-    pointer-events: none !important;
+    pointer-events: auto !important;
     touch-action: manipulation;
+    transition: transform 0.16s ease, opacity 0.14s ease;
   }
 
   body.nav-scrolling .mobile-bottom-nav {
     transform: translateY(calc(100% + env(safe-area-inset-bottom) + 36px)) !important;
     opacity: 0 !important;
-    pointer-events: none !important;
+    pointer-events: auto !important;
   }
 }
