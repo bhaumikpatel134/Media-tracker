@@ -518,6 +518,7 @@ function syncModalScrollState() {
   const tierOpen = document.getElementById("tierListModal") && !document.getElementById("tierListModal").classList.contains("hidden");
   const statsOpen = document.getElementById("statsModal") && !document.getElementById("statsModal").classList.contains("hidden");
   const calOpen = document.getElementById("calendarModal") && !document.getElementById("calendarModal").classList.contains("hidden");
+  const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
@@ -529,7 +530,8 @@ function syncModalScrollState() {
     bulkOpen ||
     tierOpen ||
     statsOpen ||
-    calOpen;
+    calOpen ||
+    pickerOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -6890,4 +6892,17 @@ document.getElementById("accountOpenSettingsBtn")?.addEventListener("click", () 
   authModal.classList.add("hidden");
   syncModalScrollState();
   document.getElementById("openAppearanceBtn")?.click();
+});
+
+
+document.getElementById("settingsBackBtn")?.addEventListener("click", () => {
+  document.getElementById("closeAppearanceBtn")?.click();
+});
+
+document.getElementById("accountBackBtn")?.addEventListener("click", () => {
+  document.getElementById("closeAuthBtn")?.click();
+});
+
+document.getElementById("listsBackBtn")?.addEventListener("click", () => {
+  document.getElementById("closeListsBtn")?.click();
 });

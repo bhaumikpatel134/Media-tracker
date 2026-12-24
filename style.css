@@ -1074,3 +1074,101 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
   line-clamp: 4 !important;
   overflow: hidden !important;
 }
+
+/* ==========================================================
+   v4.0.10 — Picker Backdrop Z-Index Above Modals
+   ========================================================== */
+#pickerBackdrop.picker-backdrop {
+  z-index: 300 !important;
+}
+
+/* ==========================================================
+   v4.1.0 — Full-Page Settings on Mobile
+   ========================================================== */
+@media (max-width: 699px) {
+  #appearanceModal.appearance-backdrop {
+    padding: 0 !important;
+    align-items: stretch !important;
+    background: var(--bg) !important;
+    z-index: 260 !important;
+  }
+
+  #appearanceModal .appearance-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    padding: calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  .settings-header-left {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-width: 0 !important;
+  }
+
+  .settings-back-btn {
+    flex-shrink: 0 !important;
+    padding: 6px 10px !important;
+    border-radius: 999px !important;
+  }
+}
+
+@media (min-width: 700px) {
+  .settings-back-btn {
+    display: none !important;
+  }
+}
+
+/* ==========================================================
+   v4.1.1 — Full-Page Account on Mobile
+   ========================================================== */
+@media (max-width: 699px) {
+  #authModal.modal-backdrop {
+    padding: 0 !important;
+    align-items: stretch !important;
+    background: var(--bg) !important;
+    z-index: 260 !important;
+  }
+
+  #authModal .modal-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    padding: calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+}
+
+/* ==========================================================
+   v4.1.2 — Full-Page Lists on Mobile (on v4.0.10 baseline)
+   ========================================================== */
+@media (max-width: 699px) {
+  #listsModal.modal-backdrop {
+    padding: 0 !important;
+    align-items: stretch !important;
+    background: var(--bg) !important;
+    z-index: 260 !important;
+  }
+
+  #listsModal .modal-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    padding: calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+}
