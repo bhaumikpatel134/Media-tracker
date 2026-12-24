@@ -694,3 +694,62 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
   color: var(--primary) !important;
   font-weight: 700 !important;
 }
+
+/* ==========================================================
+   v4.0.3 — Blank Toast Guard, Header Count Fix & Strip Polish
+   ========================================================== */
+.toast.hidden,
+.undo-toast.hidden,
+#toastBanner.hidden,
+#undoToast.hidden {
+  display: none !important;
+}
+
+#categoryFilterPills.category-pills {
+  gap: 16px !important;
+  padding-right: 4px !important;
+}
+
+.library-title-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
+}
+
+.library-heading-copy {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  flex-shrink: 1 !important;
+}
+
+#libraryHeading {
+  font-size: 1.05rem !important;
+  white-space: nowrap !important;
+}
+
+#countSummary {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  font-size: 0.7rem !important;
+}
+
+.quick-action-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+.details-section-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+.picker-option-row.selected {
+  box-shadow: none !important;
+}

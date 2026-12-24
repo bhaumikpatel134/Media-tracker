@@ -567,7 +567,13 @@ if (window.visualViewport) {
 
 let toastTimeout = null;
 function showToast(msg) {
-  toastBanner.textContent = msg;
+  const clean = String(msg || "").trim();
+  if (!clean) {
+    toastBanner.textContent = "";
+    toastBanner.classList.add("hidden");
+    return;
+  }
+  toastBanner.textContent = clean;
   toastBanner.classList.remove("hidden");
   clearTimeout(toastTimeout);
   toastTimeout = setTimeout(() => toastBanner.classList.add("hidden"), 2800);
@@ -5600,11 +5606,11 @@ async function fetchAniListDiscoverShelves(mediaType) {
   const resp = await fetch("https://graphql.anilist.co", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query, variables: { type: gqlType } }),
+    body: JSON.stringify({ query, variables: { type: mediaType } }),
   });
   if (!resp.ok) throw new Error("AniList discover failed");
   const json = await resp.json();
-  const catLabel = gqlType === "MANGA" ? "Comic" : "Anime";
+  const catLabel = mediaType === "MANGA" ? "Comic" : "Anime";
   const mapNode = (m) => ({
     title: m.title?.english || m.title?.romaji || "Untitled",
     category: catLabel,
@@ -5839,8 +5845,37 @@ async function fetchAnimatedMoviesDiscoverShelves() {
   return shelves;
 }
 
+async function fetchJikanAnimeDiscoverFallback() {
+  const [airingRes, upcomingRes] = await Promise.all([
+    fetch("https://api.jikan.moe/v4/top/anime?filter=airing&limit=10").then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetch("https://api.jikan.moe/v4/top/anime?filter=upcoming&limit=10").then((r) => r.ok ? r.json() : null).catch(() => null),
+  ]);
+  const mapJikan = (a, isUp) => ({
+    title: a.title_english || a.title || "Untitled",
+    category: "Anime",
+    poster: upgradePosterUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || ""),
+    externalId: `mal_${a.mal_id}`,
+    totalEpisodes: a.episodes || null,
+    year: a.year || "",
+    score: a.score ? `${Number(a.score).toFixed(1)}★` : "",
+    isUpcoming: isUp,
+  });
+  const shelves = [];
+  const airItems = (airingRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, false));
+  const upItems = (upcomingRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, true));
+  if (airItems.length) shelves.push({ key: "airing", title: "Airing Now", items: airItems });
+  if (upItems.length) shelves.push({ key: "upcoming", title: "Upcoming", items: upItems });
+  return shelves;
+}
+
 async function fetchDiscoverForCategory(cat) {
-  if (cat === "Anime") return fetchAniListDiscoverShelves("ANIME");
+  if (cat === "Anime") {
+    try {
+      const shelves = await fetchAniListDiscoverShelves("ANIME");
+      if (shelves && shelves.length) return shelves;
+    } catch {}
+    return fetchJikanAnimeDiscoverFallback();
+  }
   if (cat === "Comic") return fetchAniListDiscoverShelves("MANGA");
   if (cat === "Series") return fetchTVMazeDiscoverShelves(false);
   if (cat === "K-Drama") return fetchTVMazeDiscoverShelves(true);
