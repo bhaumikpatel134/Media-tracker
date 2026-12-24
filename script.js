@@ -718,11 +718,11 @@ timestampInput.addEventListener("blur", (e) => {
 });
 
 function isReadingCategory(category) {
-  return category === "Comic" || category === "Novel";
+  return category === "Comic";
 }
 
 function normalizeStatusForCategory(status, category) {
-  const isComic = category === "Comic" || category === "Novel";
+  const isComic = category === "Comic";
   if (isComic) {
     if (status === "Watching") return "Reading";
     if (status === "Plan to Watch") return "Plan to Read";
@@ -837,7 +837,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     timestampGroup.classList.remove("hidden");
     manualTotalGroup.classList.add("hidden");
     notesInput.placeholder = "Language, platform, or reminder...";
-  } else if (category === "Comic" || category === "Novel") {
+  } else if (category === "Comic") {
     const isNovel = category === "Novel";
     titleInput.placeholder = isNovel ? "Search Light Novel / Web Novel..." : "Search Manga / Manhwa / Comic...";
     seasonGroup.classList.add("hidden");
@@ -2092,37 +2092,6 @@ async function searchMoviesWikipedia(query, signal) {
 }
 
 // ---------- 4. Comic: AniList -> Jikan ----------
-async function searchNovelAniList(query, signal) {
-  const gql = `query ($search: String) {
-    Page(perPage: 8) {
-      media(search: $search, type: MANGA, isAdult: false, format: NOVEL) {
-        id title { english romaji } countryOfOrigin chapters volumes coverImage { extraLarge large medium }
-      }
-    }
-  }`;
-  const json = await fetchJSON("https://graphql.anilist.co", signal, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query: gql, variables: { search: query } })
-  });
-  const originLabel = { KR: "Web Novel", JP: "Light Novel", CN: "Web Novel" };
-  return (json?.data?.Page?.media || [])
-    .map((m) => {
-      const totalCount = Number(m.volumes) > 0 ? Number(m.volumes) : (Number(m.chapters) > 0 ? Number(m.chapters) : null);
-      const unitLabel = Number(m.volumes) > 0 ? "vol" : "ch";
-      return {
-        title: m.title?.english || m.title?.romaji,
-        poster: upgradePosterUrl(m.coverImage?.extraLarge || m.coverImage?.large || m.coverImage?.medium),
-        externalId: `anilist_manga_${m.id}`,
-        totalEpisodes: totalCount,
-        meta: [originLabel[m.countryOfOrigin] || "Novel", totalCount ? `${totalCount} ${unitLabel}` : ""]
-          .filter(Boolean)
-          .join(" • ")
-      };
-    })
-    .filter((x) => x.title);
-}
-
 async function searchComicAniList(query, signal) {
   const gql = `query ($search: String) {
     Page(perPage: 8) {
@@ -2214,12 +2183,6 @@ function sourcesForCategory(category, query) {
       ["IMDb", (s) => searchMoviesIMDb(query, s)],
       ["iTunes", (s) => searchMoviesITunes(query, s)],
       ["Wikipedia", (s) => searchMoviesWikipedia(query, s)]
-    ];
-  }
-  if (category === "Novel") {
-    return [
-      ["AniList", (s) => searchNovelAniList(query, s)],
-      ["Jikan", (s) => searchComicJikan(query, s)]
     ];
   }
   return [
@@ -4971,7 +4934,7 @@ importFileInput.addEventListener("change", async (e) => {
 
     for (const rawItem of parsed) {
       if (!rawItem || !rawItem.title) continue;
-      const category = ["Anime", "Series", "K-Drama", "Movie", "Comic", "Novel"].includes(rawItem.category)
+      const category = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(rawItem.category)
         ? rawItem.category
         : "Anime";
 
@@ -5611,9 +5574,7 @@ function setDiscoverCache(cat, data) {
 }
 
 async function fetchAniListDiscoverShelves(mediaType) {
-  const isNovel = mediaType === "NOVEL";
-  const gqlType = isNovel ? "MANGA" : mediaType;
-  const formatFilter = mediaType === "MANGA" ? ", format_not_in: [NOVEL]" : isNovel ? ", format: NOVEL" : "";
+  const formatFilter = mediaType === "MANGA" ? ", format_not_in: [NOVEL]" : "";
   const query = `
     query ($type: MediaType) {
       airing: Page(page: 1, perPage: 18) {
@@ -5643,7 +5604,7 @@ async function fetchAniListDiscoverShelves(mediaType) {
   });
   if (!resp.ok) throw new Error("AniList discover failed");
   const json = await resp.json();
-  const catLabel = isNovel ? "Novel" : gqlType === "MANGA" ? "Comic" : "Anime";
+  const catLabel = gqlType === "MANGA" ? "Comic" : "Anime";
   const mapNode = (m) => ({
     title: m.title?.english || m.title?.romaji || "Untitled",
     category: catLabel,
@@ -5656,7 +5617,7 @@ async function fetchAniListDiscoverShelves(mediaType) {
   });
   const hasPoster = (m) => Boolean(m?.coverImage?.large || m?.coverImage?.medium);
   return [
-    { key: "airing", title: (mediaType === "MANGA" || isNovel) ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
+    { key: "airing", title: (mediaType === "MANGA") ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
     { key: "upcoming", title: "Upcoming", items: (json.data?.upcoming?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
     { key: "completed", title: "Recently Completed", items: (json.data?.completed?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
   ].filter((sh) => sh.items.length > 0);
@@ -5881,7 +5842,6 @@ async function fetchAnimatedMoviesDiscoverShelves() {
 async function fetchDiscoverForCategory(cat) {
   if (cat === "Anime") return fetchAniListDiscoverShelves("ANIME");
   if (cat === "Comic") return fetchAniListDiscoverShelves("MANGA");
-  if (cat === "Novel") return fetchAniListDiscoverShelves("NOVEL");
   if (cat === "Series") return fetchTVMazeDiscoverShelves(false);
   if (cat === "K-Drama") return fetchTVMazeDiscoverShelves(true);
   if (cat === "Movie") return fetchMovieDiscoverShelves();
@@ -5895,7 +5855,7 @@ function isItemInLibrary(item) {
 
 async function quickAddDiscoverItem(item, btnEl) {
   if (isItemInLibrary(item)) return;
-  const planStatus = (item.category === "Comic" || item.category === "Novel") ? "Plan to Read" : "Plan to Watch";
+  const planStatus = item.category === "Comic" ? "Plan to Read" : "Plan to Watch";
   const now = Date.now();
   const newEntry = {
     id: `entry_${now}_${Math.random().toString(36).slice(2, 7)}`,
@@ -6129,7 +6089,7 @@ function openStatsModal() {
     .filter((x) => x.category === "Anime" || x.category === "Series" || x.category === "K-Drama")
     .reduce((sum, x) => sum + (parseInt(x.episode, 10) || 0), 0);
   const totalChapters = entries
-    .filter((x) => x.category === "Comic" || x.category === "Novel")
+    .filter((x) => x.category === "Comic")
     .reduce((sum, x) => sum + (parseInt(x.episode, 10) || 0), 0);
   const totalRewatches = entries.reduce((sum, x) => sum + (parseInt(x.rewatches, 10) || 0), 0);
   const ratedEntries = entries.filter((x) => Number(x.rating) > 0);
@@ -6137,7 +6097,7 @@ function openStatsModal() {
     ? (ratedEntries.reduce((s, x) => s + Number(x.rating), 0) / ratedEntries.length).toFixed(1)
     : "—";
 
-  const cats = ["Anime", "Series", "K-Drama", "Movie", "Comic", "Novel"];
+  const cats = ["Anime", "Series", "K-Drama", "Movie", "Comic"];
   const byCat = cats.map((cat) => [cat, entries.filter((x) => x.category === cat).length]);
   const maxCat = Math.max(1, ...byCat.map(([, c]) => c));
 
@@ -6320,7 +6280,7 @@ function renderUpNextQueue() {
     row.className = "up-next-row";
     const meta = document.createElement("div");
     meta.className = "up-next-meta";
-    const unit = item.category === "Comic" ? "Ch" : item.category === "Novel" ? "Vol/Ch" : "Ep";
+    const unit = item.category === "Comic" ? "Ch" : "Ep";
     meta.innerHTML = `<div class="up-next-title"></div><div class="up-next-sub">${item.category} • ${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}</div>`;
     meta.querySelector(".up-next-title").textContent = item.title;
     const btn = document.createElement("button");
