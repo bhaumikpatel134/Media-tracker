@@ -3759,13 +3759,10 @@ async function openEditSheet(item) {
 
 function closeEntrySheet() {
   hideSuggestions();
-  if (entrySheetBackdrop.classList.contains("hidden")) return;
-  entrySheetBackdrop.classList.remove("is-open");
   clearTimeout(entrySheetCloseTimer);
-  entrySheetCloseTimer = setTimeout(() => {
-    entrySheetBackdrop.classList.add("hidden");
-    syncModalScrollState();
-  }, 40);
+  entrySheetBackdrop.classList.remove("is-open");
+  entrySheetBackdrop.classList.add("hidden");
+  syncModalScrollState();
 }
 
 openAddSheetBtn?.addEventListener("click", openAddSheet);
@@ -4523,13 +4520,12 @@ function closeDarkPicker() {
   if (filterStatusBtn) filterStatusBtn.setAttribute("aria-expanded", "false");
   if (sortOrderBtn) sortOrderBtn.setAttribute("aria-expanded", "false");
   if (statusSelectBtn) statusSelectBtn.setAttribute("aria-expanded", "false");
-  if (pickerBackdrop.classList.contains("hidden")) return;
-  pickerBackdrop.classList.remove("is-open");
+  document.getElementById("prefDefaultAddCatBtn")?.setAttribute("aria-expanded", "false");
+  document.getElementById("prefDefaultDiscoverCatBtn")?.setAttribute("aria-expanded", "false");
   clearTimeout(pickerCloseTimer);
-  pickerCloseTimer = setTimeout(() => {
-    pickerBackdrop.classList.add("hidden");
-    syncModalScrollState();
-  }, 40);
+  pickerBackdrop.classList.remove("is-open");
+  pickerBackdrop.classList.add("hidden");
+  syncModalScrollState();
 }
 
 function renderMultiStatusOptions() {
@@ -5486,9 +5482,15 @@ function applyAppPrefsToUI() {
     btn.setAttribute("aria-pressed", String(btn.dataset.prefAutocomplete === (appPrefs.autoCompleteAtCap ? "on" : "off")));
   });
   const addCatSel = document.getElementById("prefDefaultAddCat");
-  if (addCatSel) addCatSel.value = appPrefs.defaultAddCategory || "Anime";
+  const addCatLbl = document.getElementById("prefDefaultAddCatLabel");
+  const addVal = appPrefs.defaultAddCategory || "Anime";
+  if (addCatSel) addCatSel.value = addVal;
+  if (addCatLbl) addCatLbl.textContent = addVal === "last" ? "Last used" : addVal;
   const discCatSel = document.getElementById("prefDefaultDiscoverCat");
-  if (discCatSel) discCatSel.value = appPrefs.defaultDiscoverCategory || "Anime";
+  const discCatLbl = document.getElementById("prefDefaultDiscoverCatLabel");
+  const discVal = appPrefs.defaultDiscoverCategory || "Anime";
+  if (discCatSel) discCatSel.value = discVal;
+  if (discCatLbl) discCatLbl.textContent = discVal;
 }
 
 // Hide list tags cleanly via CSS when toggled off
@@ -5902,7 +5904,24 @@ async function fetchDiscoverForCategory(cat) {
     } catch {}
     return fetchJikanAnimeDiscoverFallback();
   }
-  if (cat === "Comic") return fetchAniListDiscoverShelves("MANGA");
+  if (cat === "Comic") {
+    try {
+      const shelves = await fetchAniListDiscoverShelves("MANGA");
+      if (shelves && shelves.length) return shelves;
+    } catch {}
+    const jikanRes = await fetch("https://api.jikan.moe/v4/top/manga?limit=12").then((r) => r.ok ? r.json() : null).catch(() => null);
+    const items = (jikanRes?.data || []).filter((m) => m?.images?.jpg?.image_url).map((m) => ({
+      title: m.title_english || m.title || "Untitled",
+      category: "Comic",
+      poster: upgradePosterUrl(m.images?.jpg?.large_image_url || m.images?.jpg?.image_url || ""),
+      externalId: `mal_manga_${m.mal_id}`,
+      totalEpisodes: m.chapters || null,
+      year: m.published?.prop?.from?.year || "",
+      score: m.score ? `${Number(m.score).toFixed(1)}★` : "",
+      isUpcoming: false,
+    }));
+    return items.length ? [{ key: "top_comics", title: "Popular Comics", items }] : [];
+  }
   if (cat === "Series") return fetchTVMazeDiscoverShelves(false);
   if (cat === "K-Drama") return fetchTVMazeDiscoverShelves(true);
   if (cat === "Movie") return fetchMovieDiscoverShelves();
@@ -6748,3 +6767,60 @@ document.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("mobileAccountNavBtn")?.addEventListener("click", () => { document.getElementById("openAuthBtn")?.click(); });
+
+
+function openSettingsCategoryPicker(mode) {
+  const isAdd = mode === "pref_add_cat";
+  activePickerMode = mode;
+  pickerTitle.textContent = isAdd ? "Default Add Category" : "Default Discover Tab";
+  pickerFooter.classList.add("hidden");
+  const trigger = document.getElementById(isAdd ? "prefDefaultAddCatBtn" : "prefDefaultDiscoverCatBtn");
+  trigger?.setAttribute("aria-expanded", "true");
+
+  const options = isAdd
+    ? [
+        { value: "Anime", label: "Anime" },
+        { value: "Series", label: "Series" },
+        { value: "K-Drama", label: "K-Drama" },
+        { value: "Movie", label: "Movie" },
+        { value: "Comic", label: "Comic" },
+        { value: "last", label: "Last used" }
+      ]
+    : [
+        { value: "Anime", label: "Anime" },
+        { value: "Series", label: "Series" },
+        { value: "K-Drama", label: "K-Drama" },
+        { value: "Movie", label: "Movie" },
+        { value: "Comic", label: "Comic" }
+      ];
+
+  const hiddenInput = document.getElementById(isAdd ? "prefDefaultAddCat" : "prefDefaultDiscoverCat");
+  const labelEl = document.getElementById(isAdd ? "prefDefaultAddCatLabel" : "prefDefaultDiscoverCatLabel");
+  const currentVal = hiddenInput?.value || "Anime";
+
+  pickerOptionsList.innerHTML = "";
+  options.forEach((opt) => {
+    const isSelected = opt.value === currentVal;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = `picker-option-row ${isSelected ? "selected" : ""}`;
+    row.setAttribute("role", "radio");
+    row.setAttribute("aria-checked", String(isSelected));
+    row.textContent = opt.label;
+    row.addEventListener("click", () => {
+      if (hiddenInput) hiddenInput.value = opt.value;
+      if (labelEl) labelEl.textContent = opt.label;
+      if (pendingAppPrefs) {
+        if (isAdd) pendingAppPrefs.defaultAddCategory = opt.value;
+        else pendingAppPrefs.defaultDiscoverCategory = opt.value;
+      }
+      closeDarkPicker();
+    });
+    pickerOptionsList.appendChild(row);
+  });
+
+  revealDarkPicker();
+}
+
+document.getElementById("prefDefaultAddCatBtn")?.addEventListener("click", () => openSettingsCategoryPicker("pref_add_cat"));
+document.getElementById("prefDefaultDiscoverCatBtn")?.addEventListener("click", () => openSettingsCategoryPicker("pref_discover_cat"));

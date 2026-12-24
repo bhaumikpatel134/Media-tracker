@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.5" />
+  <link rel="stylesheet" href="style.css?v=4.0.6" />
 </head>
 <body>
   <div class="app-shell">
@@ -587,26 +587,21 @@
       </div>
       <div class="appearance-setting">
         <div><h3>Default Add category</h3><p>Starting tab when adding media.</p></div>
-        <select id="prefDefaultAddCat" class="settings-select" aria-label="Default Add category">
-          <option value="Anime">Anime</option>
-          <option value="Series">Series</option>
-          <option value="K-Drama">K-Drama</option>
-          <option value="Movie">Movie</option>
-          <option value="Comic">Comic</option>
-          <option value="last">Last used</option>
-        </select>
+        <button type="button" id="prefDefaultAddCatBtn" class="custom-select-trigger settings-picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Default Add category">
+          <span id="prefDefaultAddCatLabel" class="custom-select-label">Anime</span>
+          <span class="custom-select-chevron" aria-hidden="true">▾</span>
+        </button>
+        <input type="hidden" id="prefDefaultAddCat" value="Anime" />
       </div>
 
       <div class="settings-section-label">Discover</div>
       <div class="appearance-setting">
         <div><h3>Default Discover tab</h3><p>Category shown when opening Discover.</p></div>
-        <select id="prefDefaultDiscoverCat" class="settings-select" aria-label="Default Discover category">
-          <option value="Anime">Anime</option>
-          <option value="Series">Series</option>
-          <option value="K-Drama">K-Drama</option>
-          <option value="Movie">Movie</option>
-          <option value="Comic">Comic</option>
-        </select>
+        <button type="button" id="prefDefaultDiscoverCatBtn" class="custom-select-trigger settings-picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Default Discover category">
+          <span id="prefDefaultDiscoverCatLabel" class="custom-select-label">Anime</span>
+          <span class="custom-select-chevron" aria-hidden="true">▾</span>
+        </button>
+        <input type="hidden" id="prefDefaultDiscoverCat" value="Anime" />
       </div>
       <div class="appearance-setting">
         <div><h3>Discover cache</h3><p>Clear cached shelves for fresh picks.</p></div>
@@ -735,8 +730,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.5"></script>
+  <script src="appearance.js?v=4.0.6"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.5"></script>
+  <script type="module" src="script.js?v=4.0.6"></script>
 </body>
 </html>
