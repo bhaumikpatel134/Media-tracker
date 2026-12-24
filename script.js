@@ -3759,7 +3759,7 @@ function closeEntrySheet() {
   entrySheetCloseTimer = setTimeout(() => {
     entrySheetBackdrop.classList.add("hidden");
     syncModalScrollState();
-  }, 240);
+  }, 40);
 }
 
 openAddSheetBtn?.addEventListener("click", openAddSheet);
@@ -4500,7 +4500,7 @@ function closeDarkPicker() {
   pickerCloseTimer = setTimeout(() => {
     pickerBackdrop.classList.add("hidden");
     syncModalScrollState();
-  }, 240);
+  }, 40);
 }
 
 function renderMultiStatusOptions() {
