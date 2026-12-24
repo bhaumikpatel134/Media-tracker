@@ -1,6 +1,6 @@
 (() => {
-  const KEY = "media_tracker_appearance_v1";
-  const defaults = { theme: "dark", accent: "violet", background: "glow", density: "comfortable" };
+  const KEY = "media_tracker_appearance_v4";
+  const defaults = { theme: "dark", accent: "amber", background: "glow", density: "comfortable" };
   const modal = document.getElementById("appearanceModal");
   const toolsDetails = document.getElementById("toolsMenuDetails");
   const toolsSummary = toolsDetails ? toolsDetails.querySelector("summary") : null;

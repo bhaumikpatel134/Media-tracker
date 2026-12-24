@@ -6679,3 +6679,5 @@ document.addEventListener("keydown", (e) => {
     closeCalendarModal();
   }
 });
+
+document.getElementById("mobileAccountNavBtn")?.addEventListener("click", () => { document.getElementById("openAuthBtn")?.click(); });
