@@ -907,3 +907,170 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
   border-color: var(--primary) !important;
   background: color-mix(in srgb, var(--primary) 16%, var(--surface-2)) !important;
 }
+
+/* ==========================================================
+   v4.0.7 — Glyph Spin, Picker Scale, Settings Cards & Account Hub
+   ========================================================== */
+.modal-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.spinning,
+.btn-icon.spinning,
+#discoverRefreshBtn.spinning,
+#calendarRefreshBtn.spinning,
+#sheetRefreshBtn.spinning {
+  animation: none !important;
+}
+
+.spinning .refresh-glyph,
+.btn-icon.spinning .refresh-glyph,
+#discoverRefreshBtn.spinning .refresh-glyph,
+#calendarRefreshBtn.spinning .refresh-glyph,
+#sheetRefreshBtn.spinning .refresh-glyph {
+  display: inline-block !important;
+  transform-origin: center center !important;
+  animation: spinIcon 0.75s linear infinite !important;
+}
+
+.picker-header h2,
+#pickerTitle {
+  font-size: 1.02rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+}
+
+.picker-option-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-height: 42px !important;
+  font-size: 0.88rem !important;
+  font-weight: 600 !important;
+}
+
+.picker-footer {
+  padding-top: 10px !important;
+  gap: 8px !important;
+}
+
+.settings-section-label {
+  margin-top: 16px !important;
+  margin-bottom: 6px !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  color: var(--primary) !important;
+}
+
+.appearance-card .appearance-setting {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  padding: 11px 12px !important;
+  margin-bottom: 8px !important;
+}
+
+.appearance-card .appearance-setting h3 {
+  font-size: 0.88rem !important;
+  font-weight: 700 !important;
+}
+
+.appearance-card .appearance-setting p {
+  font-size: 0.74rem !important;
+  color: var(--text-muted) !important;
+  margin-top: 2px !important;
+}
+
+.account-box {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  padding: 12px 14px !important;
+  margin-bottom: 10px !important;
+}
+
+.account-top-row {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+.account-value {
+  font-size: 1rem !important;
+  font-weight: 800 !important;
+  margin-top: 2px !important;
+}
+
+.account-email,
+.account-sync-meta {
+  font-size: 0.74rem !important;
+  color: var(--text-muted) !important;
+  margin-top: 4px !important;
+}
+
+.account-stats-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+.account-stat-tile {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  padding: 10px 8px !important;
+  text-align: center !important;
+}
+
+.account-stat-tile strong {
+  display: block !important;
+  font-size: 1.05rem !important;
+  font-weight: 800 !important;
+}
+
+.account-stat-tile span {
+  font-size: 0.7rem !important;
+  color: var(--text-muted) !important;
+}
+
+.account-actions-grid {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+.details-badges-row {
+  gap: 5px !important;
+  margin-bottom: 4px !important;
+}
+
+.details-genre-chips {
+  gap: 5px !important;
+  margin: 4px 0 6px !important;
+}
+
+.suggestions-dropdown {
+  max-height: 185px !important;
+}
+
+.bottom-sheet {
+  padding-bottom: calc(56px + env(safe-area-inset-bottom)) !important;
+}
+
+/* ==========================================================
+   v4.0.8 — Synopsis Line Clamp & Toggle Fix
+   ========================================================== */
+.details-synopsis.clamped {
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical !important;
+  -webkit-line-clamp: 4 !important;
+  line-clamp: 4 !important;
+  overflow: hidden !important;
+}

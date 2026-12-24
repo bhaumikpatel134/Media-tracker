@@ -537,9 +537,12 @@ function syncModalScrollState() {
     document.body.style.top = `-${lockedBodyScrollY}px`;
     document.body.classList.add("modal-open");
   } else if (!anyOpen && wasOpen) {
+    const prevBehavior = document.documentElement.style.scrollBehavior;
+    document.documentElement.style.scrollBehavior = "auto";
     document.body.classList.remove("modal-open");
     document.body.style.top = "";
     window.scrollTo(0, lockedBodyScrollY);
+    document.documentElement.style.scrollBehavior = prevBehavior;
   }
 }
 
@@ -844,7 +847,7 @@ function applyCategoryLayout(category, preserveStatus = false) {
     manualTotalGroup.classList.add("hidden");
     notesInput.placeholder = "Language, platform, or reminder...";
   } else if (category === "Comic") {
-    const isNovel = category === "Novel";
+    const isNovel = false;
     titleInput.placeholder = isNovel ? "Search Light Novel / Web Novel..." : "Search Manga / Manhwa / Comic...";
     seasonGroup.classList.add("hidden");
     episodeGroup.classList.remove("hidden");
@@ -3224,7 +3227,7 @@ async function fetchRichDetailsForItem(item, signal = new AbortController().sign
   if (cached) return cached;
 
   let data = null;
-  if (item.category === "Anime" || item.category === "Comic" || item.category === "Novel") {
+  if (item.category === "Anime" || item.category === "Comic" || item.false) {
     try {
       data = await fetchAniListRichDetails(item, signal);
     } catch (err) {
@@ -3352,16 +3355,21 @@ function renderRichDetailsPayload(rich, item) {
     detailsSynopsisText.textContent = rich.synopsis;
     detailsSynopsisText.classList.add("clamped");
     detailsSynopsisSection.classList.remove("hidden");
-    if (rich.synopsis.length > 180) {
-      detailsSynopsisToggle.textContent = "Read more";
+    detailsSynopsisToggle.textContent = "Read more";
+    detailsSynopsisToggle.classList.add("hidden");
+    requestAnimationFrame(() => {
+      const isOverflowing =
+        detailsSynopsisText.scrollHeight > detailsSynopsisText.clientHeight + 2;
+      if (!isOverflowing) {
+        detailsSynopsisText.classList.remove("clamped");
+        return;
+      }
       detailsSynopsisToggle.classList.remove("hidden");
       detailsSynopsisToggle.onclick = () => {
-        const isClamped = detailsSynopsisText.classList.toggle("clamped");
-        detailsSynopsisToggle.textContent = isClamped ? "Read more" : "Show less";
+        const clamped = detailsSynopsisText.classList.toggle("clamped");
+        detailsSynopsisToggle.textContent = clamped ? "Read more" : "Show less";
       };
-    } else {
-      detailsSynopsisToggle.classList.add("hidden");
-    }
+    });
   } else {
     detailsSynopsisSection.classList.add("hidden");
   }
@@ -4607,7 +4615,7 @@ function openSortPicker() {
     if (isSelected) {
       const chk = document.createElement("span");
       chk.className = "picker-check-icon";
-      chk.textContent = "✓";
+      chk.textContent = " ✓";
       row.appendChild(chk);
     }
 
@@ -6824,3 +6832,62 @@ function openSettingsCategoryPicker(mode) {
 
 document.getElementById("prefDefaultAddCatBtn")?.addEventListener("click", () => openSettingsCategoryPicker("pref_add_cat"));
 document.getElementById("prefDefaultDiscoverCatBtn")?.addEventListener("click", () => openSettingsCategoryPicker("pref_discover_cat"));
+
+
+function refreshAccountModalPanel() {
+  const totalEl = document.getElementById("acctTotalTitles");
+  const activeEl = document.getElementById("acctActiveTitles");
+  const listsEl = document.getElementById("acctListsCount");
+  const pillEl = document.getElementById("accountSyncPill");
+  const metaEl = document.getElementById("accountSyncMeta");
+  if (totalEl) totalEl.textContent = String(entries.length);
+  if (activeEl) {
+    const activeCnt = entries.filter((x) => {
+      const st = normalizeStatusForCategory(x.status, x.category);
+      return st === "Watching" || st === "Reading";
+    }).length;
+    activeEl.textContent = String(activeCnt);
+  }
+  if (listsEl) listsEl.textContent = String(customLists.length);
+  const pending = currentUser ? hasPendingOutbox(currentUser.uid) : false;
+  if (pillEl) {
+    pillEl.textContent = pending || !navigator.onLine ? "Sync Pending" : "Cloud Synced";
+    pillEl.className = `sync-badge ${pending || !navigator.onLine ? "guest" : "synced"}`;
+  }
+  if (metaEl) {
+    metaEl.textContent = !navigator.onLine
+      ? "Offline — changes queued locally"
+      : pending
+      ? "Pending changes will flush automatically"
+      : "Real-time cloud sync active";
+  }
+}
+
+openAuthBtn.addEventListener("click", () => {
+  refreshAccountModalPanel();
+});
+
+document.getElementById("accountSyncNowBtn")?.addEventListener("click", async () => {
+  if (!currentUser || !firebaseReady || !db) return;
+  const ok = await pushCloud(currentUser.uid, entries, customLists, 3500);
+  refreshAccountModalPanel();
+  showToast(ok ? "Synced to cloud" : "Sync queued");
+});
+
+document.getElementById("accountExportBtn")?.addEventListener("click", () => {
+  authModal.classList.add("hidden");
+  syncModalScrollState();
+  exportBtn.click();
+});
+
+document.getElementById("accountImportBtn")?.addEventListener("click", () => {
+  authModal.classList.add("hidden");
+  syncModalScrollState();
+  importBtn.click();
+});
+
+document.getElementById("accountOpenSettingsBtn")?.addEventListener("click", () => {
+  authModal.classList.add("hidden");
+  syncModalScrollState();
+  document.getElementById("openAppearanceBtn")?.click();
+});

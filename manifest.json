@@ -1,15 +1,11 @@
 {
   "name": "Media Tracker",
-  "short_name": "Media Tracker",
+  "short_name": "MediaTracker",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0c0d12",
   "theme_color": "#0c0d12",
   "icons": [
-    {
-      "src": "logo.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
+    { "src": "logo.png", "sizes": "512x512", "type": "image/png" }
   ]
 }

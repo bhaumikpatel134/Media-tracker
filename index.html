@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.6" />
+  <link rel="stylesheet" href="style.css?v=4.0.9" />
 </head>
 <body>
   <div class="app-shell">
@@ -150,7 +150,7 @@
             <h2>Discover</h2>
             <p class="discover-subtext">Trending, upcoming, and binge-ready picks. Tap a card for details or <strong>+ Plan</strong> to queue it.</p>
           </div>
-          <button type="button" id="discoverRefreshBtn" class="btn btn-secondary btn-sm" title="Refresh Discover shelves">↻ Refresh</button>
+          <button type="button" id="discoverRefreshBtn" class="btn btn-secondary btn-sm" title="Refresh Discover shelves"><span class="refresh-glyph" aria-hidden="true">↻</span> Refresh</button>
         </div>
         <div id="discoverCategoryTabs" class="discover-cat-tabs" role="tablist" aria-label="Discover category">
           <button type="button" class="pill-btn active" data-discover-cat="Anime">Anime</button>
@@ -203,7 +203,7 @@
         </div>
         <div class="sheet-header-actions">
           <button type="button" id="sheetBackToDetailsBtn" class="btn btn-secondary btn-sm hidden" aria-label="Back to details">← Details</button>
-          <button type="button" id="sheetRefreshBtn" class="btn btn-icon hidden" title="Refresh poster & episode count" aria-label="Refresh metadata">↻</button>
+          <button type="button" id="sheetRefreshBtn" class="btn btn-icon hidden" title="Refresh poster & episode count" aria-label="Refresh metadata"><span class="refresh-glyph" aria-hidden="true">↻</span></button>
           <button type="button" id="closeEntrySheetBtn" class="icon-close" aria-label="Close sheet">&times;</button>
         </div>
       </div>
@@ -477,10 +477,30 @@
 
       <div id="signedInView" class="hidden">
         <div class="account-box">
-          <p class="account-label">Signed in as</p>
-          <p id="accountDisplayName" class="account-value"></p>
-          <p id="accountDisplayEmail" class="account-email"></p>
+          <div class="account-top-row">
+            <div>
+              <p class="account-label">Signed in as</p>
+              <p id="accountDisplayName" class="account-value"></p>
+              <p id="accountDisplayEmail" class="account-email"></p>
+            </div>
+            <span id="accountSyncPill" class="sync-badge synced">Synced</span>
+          </div>
+          <p id="accountSyncMeta" class="account-sync-meta">Real-time Firestore sync active</p>
         </div>
+
+        <div class="account-stats-grid" aria-label="Library summary">
+          <div class="account-stat-tile"><strong id="acctTotalTitles">0</strong><span>Titles</span></div>
+          <div class="account-stat-tile"><strong id="acctActiveTitles">0</strong><span>Active</span></div>
+          <div class="account-stat-tile"><strong id="acctListsCount">0</strong><span>Lists</span></div>
+        </div>
+
+        <div class="account-actions-grid">
+          <button type="button" id="accountSyncNowBtn" class="btn btn-primary btn-sm">Sync Now</button>
+          <button type="button" id="accountExportBtn" class="btn btn-secondary btn-sm">Export JSON</button>
+          <button type="button" id="accountImportBtn" class="btn btn-secondary btn-sm">Import JSON</button>
+          <button type="button" id="accountOpenSettingsBtn" class="btn btn-secondary btn-sm">Settings</button>
+        </div>
+
         <button type="button" id="signOutBtn" class="btn btn-danger btn-full">Sign Out</button>
       </div>
     </div>
@@ -711,7 +731,7 @@
           <h2 id="calendarModalTitle">Airing Calendar</h2>
         </div>
         <div class="sheet-header-actions">
-          <button type="button" id="calendarRefreshBtn" class="btn btn-icon" title="Refresh schedule" aria-label="Refresh schedule">↻</button>
+          <button type="button" id="calendarRefreshBtn" class="btn btn-icon" title="Refresh schedule" aria-label="Refresh schedule"><span class="refresh-glyph" aria-hidden="true">↻</span></button>
           <button type="button" id="closeCalendarBtn" class="icon-close" aria-label="Close calendar">&times;</button>
         </div>
       </div>
@@ -730,8 +750,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.6"></script>
+  <script src="appearance.js?v=4.0.9"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.6"></script>
+  <script type="module" src="script.js?v=4.0.9"></script>
 </body>
 </html>
