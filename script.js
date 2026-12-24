@@ -4181,8 +4181,7 @@ function startRotationAutoScroll(count) {
     rotationIndex = (rotationIndex + 1) % count;
     const width = rotationTrack.clientWidth;
     if (width > 0) {
-      rotationTrack.scrollTo({ left: rotationIndex * (width + 12), behavior: "smooth" });
-      updateRotationDots(rotationIndex);
+      scrollRotationToIndex(rotationIndex, rotationDots.children.length || rotationIndex + 1);
     }
   }, 5000);
 }
@@ -4192,12 +4191,36 @@ rotationTrack.addEventListener("touchstart", () => {
   stopRotationAutoScroll();
 }, { passive: true });
 
-rotationTrack.addEventListener("scroll", () => {
+let rotationProgrammaticScroll = false;
+let rotationScrollEndTimer = null;
+
+function scrollRotationToIndex(idx, total) {
+  if (!total) return;
+  rotationIndex = ((idx % total) + total) % total;
   const width = rotationTrack.clientWidth;
   if (width > 0) {
-    const idx = Math.round(rotationTrack.scrollLeft / (width + 12));
-    rotationIndex = idx;
-    updateRotationDots(idx);
+    rotationProgrammaticScroll = true;
+    clearTimeout(rotationScrollEndTimer);
+    rotationTrack.scrollTo({ left: rotationIndex * width, behavior: "smooth" });
+    updateRotationDots(rotationIndex);
+    rotationScrollEndTimer = setTimeout(() => {
+      rotationProgrammaticScroll = false;
+    }, 520);
+  }
+}
+
+rotationTrack.addEventListener("scroll", () => {
+  if (rotationProgrammaticScroll) return;
+  const width = rotationTrack.clientWidth;
+  if (width > 0) {
+    const idx = Math.min(
+      Math.max(0, Math.round(rotationTrack.scrollLeft / width)),
+      Math.max(0, rotationDots.children.length - 1)
+    );
+    if (idx !== rotationIndex) {
+      rotationIndex = idx;
+      updateRotationDots(idx);
+    }
   }
 }, { passive: true });
 
@@ -4358,8 +4381,7 @@ function renderInRotation() {
         stopRotationAutoScroll();
         rotationIndex = idx;
         const width = rotationTrack.clientWidth;
-        rotationTrack.scrollTo({ left: idx * (width + 12), behavior: "smooth" });
-        updateRotationDots(idx);
+        scrollRotationToIndex(idx, rotationDots.children.length || idx + 1);
       };
       rotationDots.appendChild(dot);
     }
@@ -4744,7 +4766,10 @@ function renderLibraryGrid() {
 
   const sorted = sortLibraryEntries(filtered, sortMode);
 
-  countSummary.textContent = `${sorted.length} of ${entries.length} titles`;
+  countSummary.textContent =
+    window.innerWidth < 700 && sorted.length === entries.length
+      ? `${entries.length} titles`
+      : `${sorted.length}/${entries.length}`;
   mediaList.innerHTML = "";
 
   if (!sorted.length) {

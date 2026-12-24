@@ -753,3 +753,62 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
 .picker-option-row.selected {
   box-shadow: none !important;
 }
+
+/* ==========================================================
+   v4.0.4 — No Safari Zoom, Refresh Spin, Clean Count & Dots
+   ========================================================== */
+@keyframes spinIcon {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spinning,
+.btn-icon.spinning,
+#discoverRefreshBtn.spinning,
+#calendarRefreshBtn.spinning,
+#sheetRefreshBtn.spinning {
+  animation: spinIcon 0.75s linear infinite !important;
+}
+
+.library-controls input[type="search"],
+#searchFilterInput {
+  font-size: 16px !important;
+  min-height: 42px !important;
+}
+
+.library-title-row {
+  flex-wrap: wrap !important;
+  row-gap: 8px !important;
+}
+
+.library-heading-copy {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+#countSummary {
+  font-size: 0.7rem !important;
+  padding: 2px 7px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.library-title-actions {
+  flex: 0 0 auto !important;
+}
+
+.rotation-dot {
+  transition: none !important;
+}
+
+.discover-badge {
+  max-width: calc(100% - 76px) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.discover-plan-btn {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
