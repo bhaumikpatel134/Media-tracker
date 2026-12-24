@@ -327,7 +327,7 @@ function renderListTitlesChecklist() {
         if (idx !== -1) current.splice(idx, 1);
       }
       item.lists = current;
-      item.updatedAt = Date.now();
+      if (!preserveOrderOnInc) item.updatedAt = Date.now();
       const updatedCount = entries.filter((x) => (x.lists || []).includes(activeBulkListName)).length;
       if (summaryEl) summaryEl.textContent = `${updatedCount} in “${activeBulkListName}”`;
       renderManagedLists();
@@ -2288,7 +2288,7 @@ async function refreshSingleEntryMetadata(item, silent = false) {
     }
 
     if (didUpdate) {
-      item.updatedAt = Date.now();
+      if (!preserveOrderOnInc) item.updatedAt = Date.now();
       renderAll();
       await persistEntries();
     }
@@ -4054,13 +4054,14 @@ async function quickIncrementCard(id) {
     timestamp: item.timestamp,
     updatedAt: item.updatedAt
   };
+  const preserveOrderOnInc = activeSortMode === "recent_asc";
 
   let toastMsg = "";
 
   if (item.category === "Movie") {
     item.status = "Completed";
     item.timestamp = "";
-    item.updatedAt = Date.now();
+    if (!preserveOrderOnInc) item.updatedAt = Date.now();
     toastMsg = `Completed "${item.title}"`;
   } else {
     const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
@@ -4070,7 +4071,7 @@ async function quickIncrementCard(id) {
       item.episode = maxEp;
       item.status = "Completed";
       if (!isReadingCategory(item.category)) item.timestamp = "";
-      item.updatedAt = Date.now();
+      if (!preserveOrderOnInc) item.updatedAt = Date.now();
       toastMsg = `Completed "${item.title}"`;
     } else {
       const nextEp = maxEp ? Math.min(maxEp, currentEp + 1) : currentEp + 1;
@@ -4088,7 +4089,7 @@ async function quickIncrementCard(id) {
         const unit = isReadingCategory(item.category) ? `Ch ${nextEp}` : `Ep ${nextEp}`;
         toastMsg = `${item.title} → ${unit}`;
       }
-      item.updatedAt = Date.now();
+      if (!preserveOrderOnInc) item.updatedAt = Date.now();
     }
   }
 
@@ -6104,8 +6105,14 @@ document.getElementById("mobileLibraryNavBtn")?.addEventListener("click", () => 
 document.querySelectorAll("#discoverCategoryTabs [data-discover-cat]").forEach((btn) => {
   btn.addEventListener("click", () => loadAndRenderDiscover(btn.dataset.discoverCat));
 });
-document.getElementById("discoverRefreshBtn")?.addEventListener("click", () => {
-  loadAndRenderDiscover(currentDiscoverCategory, true);
+document.getElementById("discoverRefreshBtn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("discoverRefreshBtn");
+  btn?.classList.add("spinning");
+  try {
+    await loadAndRenderDiscover(currentDiscoverCategory, true);
+  } finally {
+    setTimeout(() => btn?.classList.remove("spinning"), 350);
+  }
 });
 
 initSettingsHub();
