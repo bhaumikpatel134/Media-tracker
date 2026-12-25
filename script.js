@@ -7034,3 +7034,20 @@ if (syncNowBtnEl && !syncNowBtnEl.dataset.v4011Wired) {
     }
   });
 }
+
+
+[
+  ["calendarBackBtn", "closeCalendarBtn"],
+  ["tierBackBtn", "closeTierListBtn"],
+  ["statsBackBtn", "closeStatsBtn"]
+].forEach(([backId, closeId]) => {
+  const btn = document.getElementById(backId);
+  if (!btn || btn.dataset.v4012Wired) return;
+  btn.dataset.v4012Wired = "1";
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    document.getElementById(closeId)?.click();
+    if (typeof reopenAccountIfNeeded === "function") setTimeout(reopenAccountIfNeeded, 0);
+  }, true);
+});

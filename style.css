@@ -1413,3 +1413,75 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
   border: 1px solid var(--border) !important;
   background: var(--surface) !important;
 }
+
+/* ==========================================================
+   v4.0.12 — Full-Page Calendar, Tier List & Stats on Mobile
+   ========================================================== */
+@media (max-width: 699px) {
+  #calendarModal.modal-backdrop,
+  #tierListModal.modal-backdrop,
+  #statsModal.modal-backdrop {
+    padding: 0 !important;
+    align-items: stretch !important;
+    background: var(--bg) !important;
+    z-index: 260 !important;
+    transition: none !important;
+  }
+
+  #calendarModal .modal-card,
+  #tierListModal .modal-card,
+  #statsModal .modal-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    padding: calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    transition: none !important;
+    transform: none !important;
+  }
+
+  #calendarModal .icon-close,
+  #tierListModal .icon-close,
+  #statsModal .icon-close {
+    display: none !important;
+  }
+
+  #calendarModal .calendar-body,
+  #tierListModal .tier-list-body {
+    max-height: none !important;
+    flex: 1 1 auto !important;
+  }
+}
+
+.calendar-group {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.calendar-group + .calendar-group {
+  margin-top: 10px !important;
+  padding-top: 14px !important;
+  border-top: 1px solid var(--border) !important;
+}
+
+.calendar-group-head {
+  font-size: 0.72rem !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: var(--primary) !important;
+}
+
+.calendar-badge {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.tier-row + .tier-row {
+  margin-top: 2px !important;
+}
