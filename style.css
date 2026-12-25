@@ -1172,3 +1172,133 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
     -webkit-overflow-scrolling: touch !important;
   }
 }
+
+/* ==========================================================
+   v4.0.10 — Final UI Polish Batch
+   ========================================================== */
+
+/* Drop duplicate close × button on mobile full-page views where ← Back is shown */
+@media (max-width: 699px) {
+  #listsModal .icon-close,
+  #authModal .icon-close,
+  #appearanceModal .icon-close {
+    display: none !important;
+  }
+}
+
+/* Keep Cloud Synced / Sync Pending pill on one clean line */
+#accountSyncPill,
+.account-top-row .sync-badge {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+/* Discover shelf separation */
+.discover-shelf + .discover-shelf {
+  margin-top: 10px !important;
+  padding-top: 18px !important;
+  border-top: 1px solid var(--border) !important;
+}
+
+/* Highlight active Accent color swatch */
+.color-swatch[aria-pressed="true"] {
+  border-color: var(--swatch) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--swatch) 35%, transparent) !important;
+}
+
+/* Unified stepper & Add to lists box styling + accent Rewatch +1 button */
+.stepper-row,
+.collection-assignment {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
+}
+
+.collection-assignment {
+  margin: 0 0 12px !important;
+}
+
+.collection-assignment legend {
+  float: none !important;
+  width: auto !important;
+  padding: 0 6px !important;
+  font-size: 0.76rem !important;
+  font-weight: 700 !important;
+  color: var(--text-muted) !important;
+}
+
+.collection-assignment .field-hint {
+  display: block !important;
+  color: var(--text-muted) !important;
+  font-size: 0.78rem !important;
+}
+
+#stepRewatchPlusBtn {
+  background: var(--primary) !important;
+  color: #0c0d12 !important;
+  border-color: transparent !important;
+  font-weight: 800 !important;
+}
+
+/* Account lower sections */
+.account-section-label {
+  margin: 14px 0 6px !important;
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  color: var(--primary) !important;
+}
+
+.account-breakdown-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  margin-bottom: 10px !important;
+}
+
+.account-mini-tile {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
+  padding: 8px 4px !important;
+  text-align: center !important;
+}
+
+.account-mini-tile strong {
+  display: block !important;
+  font-size: 0.95rem !important;
+  font-weight: 800 !important;
+}
+
+.account-mini-tile span {
+  font-size: 0.66rem !important;
+  color: var(--text-muted) !important;
+}
+
+/* ==========================================================
+   v4.0.10 — Light Mode Contrast & Hero Fade Fix
+   ========================================================== */
+:root[data-theme="light"] .category-pills .pill-btn.active {
+  color: var(--text) !important;
+}
+
+:root[data-theme="light"] .hero-card {
+  background: var(--bg) !important;
+}
+
+:root[data-theme="light"] .hero-card::after {
+  background: linear-gradient(
+    180deg,
+    rgba(12, 13, 18, 0.14) 0%,
+    rgba(12, 13, 18, 0.62) 56%,
+    var(--bg) 100%
+  ) !important;
+}
+
+:root[data-theme="light"] .hero-title,
+:root[data-theme="light"] .hero-meta-row,
+:root[data-theme="light"] .hero-note-hint {
+  color: #f8fafc !important;
+}

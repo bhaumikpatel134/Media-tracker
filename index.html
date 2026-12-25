@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.100" />
+  <link rel="stylesheet" href="style.css?v=4.0.10" />
 </head>
 <body>
   <div class="app-shell">
@@ -415,7 +415,7 @@
       <div class="modal-header">
         <div class="settings-header-left">
           <button type="button" id="accountBackBtn" class="btn btn-secondary btn-sm settings-back-btn" aria-label="Back to library">← Back</button>
-          <h2 id="authModalTitle">Cloud Sync Account</h2>
+          <h2 id="authModalTitle">Account</h2>
         </div>
         <button type="button" id="closeAuthBtn" class="icon-close" aria-label="Close modal">&times;</button>
       </div>
@@ -504,6 +504,28 @@
           <button type="button" id="accountOpenSettingsBtn" class="btn btn-secondary btn-sm">Settings</button>
         </div>
 
+        <div class="account-section-label">Library Breakdown</div>
+        <div class="account-breakdown-grid" aria-label="Status breakdown">
+          <div class="account-mini-tile"><strong id="acctWatchingCount">0</strong><span>Active</span></div>
+          <div class="account-mini-tile"><strong id="acctPlannedCount">0</strong><span>Planned</span></div>
+          <div class="account-mini-tile"><strong id="acctCompletedCount">0</strong><span>Done</span></div>
+          <div class="account-mini-tile"><strong id="acctRatedCount">0</strong><span>Rated</span></div>
+        </div>
+
+        <div class="account-section-label">Quick Shortcuts</div>
+        <div class="account-actions-grid">
+          <button type="button" id="acctOpenStatsBtn" class="btn btn-secondary btn-sm">Stats</button>
+          <button type="button" id="acctOpenTierBtn" class="btn btn-secondary btn-sm">Tier List</button>
+          <button type="button" id="acctOpenCalendarBtn" class="btn btn-secondary btn-sm">Calendar</button>
+          <button type="button" id="acctOpenListsBtn" class="btn btn-secondary btn-sm">Your Lists</button>
+        </div>
+
+        <div class="account-section-label">Cache &amp; Recovery</div>
+        <div class="account-actions-grid">
+          <button type="button" id="acctClearDiscoverBtn" class="btn btn-secondary btn-sm">Clear Discover</button>
+          <button type="button" id="acctReloadAppBtn" class="btn btn-secondary btn-sm">Reload App</button>
+        </div>
+
         <button type="button" id="signOutBtn" class="btn btn-danger btn-full">Sign Out</button>
       </div>
     </div>
@@ -526,7 +548,7 @@
     <section class="modal-card lists-card">
       <div class="modal-header"><div class="settings-header-left"><button type="button" id="listsBackBtn" class="btn btn-secondary btn-sm settings-back-btn" aria-label="Back to library">← Back</button><div><span class="appearance-eyebrow">ORGANIZE YOUR LIBRARY</span><h2 id="listsModalTitle">Your Lists</h2></div></div><button type="button" id="closeListsBtn" class="icon-close" aria-label="Close lists">&times;</button></div>
       <p class="modal-subtext">Create collections such as Favorites, Watch Next, or Weekend picks. A title can be in multiple lists.</p>
-      <form id="newListForm" class="new-list-form"><input id="newListInput" type="text" maxlength="32" placeholder="Name a list…" aria-label="New list name" required /><button class="btn btn-primary btn-sm" type="submit">Create list</button></form>
+      <form id="newListForm" class="new-list-form" novalidate><input id="newListInput" type="text" maxlength="32" placeholder="Name a list…" aria-label="New list name" required /><button class="btn btn-primary btn-sm" type="submit">Create list</button></form>
       <div id="managedLists" class="managed-lists"></div>
       <div class="appearance-footer"><span class="modal-subtext">List names sync with your account.</span><button type="button" id="doneListsBtn" class="btn btn-primary btn-sm">Done</button></div>
     </section>
@@ -756,8 +778,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.100"></script>
+  <script src="appearance.js?v=4.0.10"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.100"></script>
+  <script type="module" src="script.js?v=4.0.10"></script>
 </body>
 </html>

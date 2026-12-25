@@ -492,7 +492,7 @@ if (doneListsBtn) doneListsBtn.addEventListener("click", closeListsManager);
 if (listsModal) listsModal.addEventListener("click", (e) => { if (e.target === listsModal) closeListsManager(); });
 if (newListForm) newListForm.addEventListener("submit", async (e) => {
   e.preventDefault(); const name = cleanListName(newListInput.value);
-  if (!name) return;
+  if (!name) { showToast("Enter a list name first"); newListInput.focus(); return; }
   if (customLists.some((x) => x.toLowerCase() === name.toLowerCase())) { showToast("A list with that name already exists"); return; }
   customLists.push(name); newListInput.value = ""; renderCustomListNav(); renderManagedLists(); renderEntryListChoices(); await persistCustomLists(); showToast(`Created “${name}”`);
 });
@@ -6906,3 +6906,34 @@ document.getElementById("accountBackBtn")?.addEventListener("click", () => {
 document.getElementById("listsBackBtn")?.addEventListener("click", () => {
   document.getElementById("closeListsBtn")?.click();
 });
+
+
+function refreshAccountBreakdownCounts() {
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+  setTxt("acctWatchingCount", entries.filter((x) => { const st = normalizeStatusForCategory(x.status, x.category); return st === "Watching" || st === "Reading"; }).length);
+  setTxt("acctPlannedCount", entries.filter((x) => { const st = normalizeStatusForCategory(x.status, x.category); return st === "Plan to Watch" || st === "Plan to Read"; }).length);
+  setTxt("acctCompletedCount", entries.filter((x) => normalizeStatusForCategory(x.status, x.category) === "Completed").length);
+  setTxt("acctRatedCount", entries.filter((x) => Number(x.rating) > 0).length);
+}
+openAuthBtn?.addEventListener("click", refreshAccountBreakdownCounts);
+document.getElementById("acctOpenStatsBtn")?.addEventListener("click", () => {
+  authModal.classList.add("hidden"); syncModalScrollState();
+  document.getElementById("openStatsBtn")?.click();
+});
+document.getElementById("acctOpenTierBtn")?.addEventListener("click", () => {
+  authModal.classList.add("hidden"); syncModalScrollState();
+  document.getElementById("openTierListBtn")?.click();
+});
+document.getElementById("acctOpenCalendarBtn")?.addEventListener("click", () => {
+  authModal.classList.add("hidden"); syncModalScrollState();
+  document.getElementById("openCalendarBtn")?.click();
+});
+document.getElementById("acctOpenListsBtn")?.addEventListener("click", () => {
+  authModal.classList.add("hidden"); syncModalScrollState();
+  openListsManager();
+});
+document.getElementById("acctClearDiscoverBtn")?.addEventListener("click", () => {
+  try { sessionStorage.removeItem(DISCOVER_CACHE_KEY); localStorage.removeItem(DISCOVER_CACHE_KEY); } catch {}
+  showToast("Discover cache cleared");
+});
+document.getElementById("acctReloadAppBtn")?.addEventListener("click", () => location.reload());
