@@ -100,13 +100,18 @@
     modal.classList.remove("is-open");
     triggers.forEach((btn) => btn.setAttribute("aria-expanded", "false"));
     clearTimeout(closeTimer);
-    closeTimer = setTimeout(() => {
+    const completeClose = () => {
       modal.classList.add("hidden");
       syncSharedScrollLock();
       if (lastOpener && typeof lastOpener.focus === "function") {
         lastOpener.focus();
       }
-    }, 180);
+    };
+    if (window.innerWidth < 700) {
+      completeClose();
+    } else {
+      closeTimer = setTimeout(completeClose, 180);
+    }
   }
 
   triggers.forEach((btn) => btn.addEventListener("click", () => open(btn)));

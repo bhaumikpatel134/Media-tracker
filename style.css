@@ -2344,3 +2344,24 @@ button.discover-nsfw-chip:active {
   background: var(--primary);
   color: #0c0d12;
 }
+
+/* ==========================================================
+   v4.0.32 — Font Inheritance & Press Feedback
+   ========================================================== */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+.btn:active,
+.primary-add-btn:active,
+.pill-btn:active,
+.appearance-choice:active,
+.custom-select-trigger:active,
+.bottom-nav-item:active,
+.tools-menu-trigger:active,
+.tool-menu-item:active {
+  transform: scale(0.97);
+}

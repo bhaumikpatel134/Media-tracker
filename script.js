@@ -126,7 +126,6 @@ const openAddSheetBtn = document.getElementById("openAddSheetBtn");
 const desktopAddBtn = document.getElementById("desktopAddBtn");
 const mobileLibraryNavBtn = document.getElementById("mobileLibraryNavBtn");
 const mobileListsNavBtn = document.getElementById("mobileListsNavBtn");
-const mobileSettingsNavBtn = document.getElementById("mobileSettingsNavBtn");
 const customListNav = document.getElementById("customListNav");
 const openListsBtn = document.getElementById("openListsBtn");
 const openAppearanceNavBtn = document.getElementById("openAppearanceNavBtn");
@@ -3927,7 +3926,6 @@ if (mobileLibraryNavBtn) mobileLibraryNavBtn.addEventListener("click", () => {
   document.querySelector(".library-header")?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 if (mobileListsNavBtn) mobileListsNavBtn.addEventListener("click", openListsManager);
-if (mobileSettingsNavBtn) mobileSettingsNavBtn.addEventListener("click", () => document.getElementById("openAppearanceBtn")?.click());
 closeEntrySheetBtn.addEventListener("click", () => closeEntrySheet());
 
 if (detailsEditFooterBtn) {
