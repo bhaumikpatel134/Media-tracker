@@ -1715,10 +1715,12 @@ async function runSources(sources, signal) {
 
 // ---------- 1. Anime: AniList -> Kitsu -> Jikan ----------
 async function searchAnimeAniList(query, signal) {
+  const nsfwMode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
+  const isAdultArg = nsfwMode === "off" ? ", isAdult: false" : nsfwMode === "only" ? ", isAdult: true" : "";
   const gql = `query ($search: String) {
     Page(perPage: 8) {
-      media(search: $search, type: ANIME, isAdult: false) {
-        id idMal title { english romaji } seasonYear format episodes
+      media(search: $search, type: ANIME${isAdultArg}) {
+        id idMal isAdult title { english romaji } seasonYear format episodes
         coverImage { extraLarge large medium }
       }
     }
@@ -1738,6 +1740,7 @@ async function searchAnimeAniList(query, signal) {
         externalId: m.idMal ? `mal_${m.idMal}` : `anilist_${m.id}`,
         totalEpisodes: totalEp,
         isMovie,
+        isAdult: Boolean(m.isAdult),
         meta: [
           m.format ? String(m.format).replace(/_/g, " ") : "",
           m.seasonYear,
@@ -1780,20 +1783,24 @@ async function searchAnimeKitsu(query, signal) {
 }
 
 async function searchAnimeJikan(query, signal) {
+  const nsfwMode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
+  const sfwParam = nsfwMode === "off" ? "&sfw=true" : "";
   const json = await fetchJSON(
-    `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=8&sfw=true`,
+    `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=8${sfwParam}`,
     signal
   );
   return (json?.data || [])
     .map((a) => {
       const isMovie = String(a.type || "").toLowerCase() === "movie";
       const totalEp = !isMovie && Number(a.episodes) > 0 ? Number(a.episodes) : null;
+      const isAdult = /rx|hentai/i.test(String(a.rating || "")) || (a.genres || []).some((g) => /hentai|erotica/i.test(g?.name || ""));
       return {
         title: a.title_english || a.title,
         poster: upgradePosterUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url),
         externalId: `mal_${a.mal_id}`,
         totalEpisodes: totalEp,
         isMovie,
+        isAdult,
         meta: [a.type, a.year, totalEp ? `${totalEp} eps` : ""].filter(Boolean).join(" • ")
       };
     })
@@ -2127,10 +2134,12 @@ async function searchMoviesWikipedia(query, signal) {
 
 // ---------- 4. Comic: AniList -> Jikan ----------
 async function searchComicAniList(query, signal) {
+  const nsfwMode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
+  const isAdultArg = nsfwMode === "off" ? ", isAdult: false" : nsfwMode === "only" ? ", isAdult: true" : "";
   const gql = `query ($search: String) {
     Page(perPage: 8) {
-      media(search: $search, type: MANGA, isAdult: false, format_not_in: [NOVEL]) {
-        id title { english romaji } countryOfOrigin chapters coverImage { extraLarge large medium }
+      media(search: $search, type: MANGA${isAdultArg}, format_not_in: [NOVEL]) {
+        id isAdult title { english romaji } countryOfOrigin chapters coverImage { extraLarge large medium }
       }
     }
   }`;
@@ -2148,6 +2157,7 @@ async function searchComicAniList(query, signal) {
         poster: upgradePosterUrl(m.coverImage?.extraLarge || m.coverImage?.large || m.coverImage?.medium),
         externalId: `anilist_manga_${m.id}`,
         totalEpisodes: totalCh,
+        isAdult: Boolean(m.isAdult),
         meta: [originLabel[m.countryOfOrigin] || "Comic", totalCh ? `${totalCh} ch` : ""]
           .filter(Boolean)
           .join(" • ")
@@ -2157,8 +2167,10 @@ async function searchComicAniList(query, signal) {
 }
 
 async function searchComicJikan(query, signal) {
+  const nsfwMode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
+  const sfwParam = nsfwMode === "off" ? "&sfw=true" : "";
   const json = await fetchJSON(
-    `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(query)}&limit=8&sfw=true`,
+    `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(query)}&limit=8${sfwParam}`,
     signal
   );
   return (json?.data || [])
@@ -2168,11 +2180,13 @@ async function searchComicJikan(query, signal) {
     })
     .map((m) => {
       const totalCh = Number(m.chapters) > 0 ? Number(m.chapters) : null;
+      const isAdult = (m.genres || []).some((g) => /hentai|erotica/i.test(g?.name || "")) || (m.explicit_genres || []).length > 0;
       return {
         title: m.title_english || m.title,
         poster: upgradePosterUrl(m.images?.jpg?.large_image_url || m.images?.jpg?.image_url),
         externalId: `mal_manga_${m.mal_id}`,
         totalEpisodes: totalCh,
+        isAdult,
         meta: [m.type, totalCh ? `${totalCh} ch` : ""].filter(Boolean).join(" • ")
       };
     })
@@ -2444,7 +2458,7 @@ async function triggerAutocompleteSearch(query) {
   const token = ++latestSearchToken;
 
   const category = activeCategory;
-  const cacheKey = `${category}|${query.toLowerCase()}`;
+  const cacheKey = `${category}|${(typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off"}|${query.toLowerCase()}`;
 
   if (searchCache.has(cacheKey)) {
     renderSuggestions(searchCache.get(cacheKey));
