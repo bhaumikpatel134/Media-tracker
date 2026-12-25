@@ -295,6 +295,29 @@ function closeRenameListModal() {
   syncModalScrollState();
 }
 
+const bulkListDraft = new Map();
+function isTickedInBulkList(item) {
+  return bulkListDraft.has(item.id) ? bulkListDraft.get(item.id) : (item.lists || []).includes(activeBulkListName);
+}
+async function applyBulkListDraft() {
+  const name = activeBulkListName;
+  let changed = false;
+  entries.forEach((item) => {
+    if (!name || !bulkListDraft.has(item.id)) return;
+    const current = Array.isArray(item.lists) ? item.lists : [];
+    const wanted = bulkListDraft.get(item.id);
+    if (current.includes(name) === wanted) return;
+    item.lists = wanted ? [...current, name] : current.filter((x) => x !== name);
+    if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
+    changed = true;
+  });
+  closeListTitlesModal();
+  if (!changed) return;
+  renderManagedLists();
+  renderAll();
+  await persistEntries();
+}
+
 function renderListTitlesChecklist() {
   const listEl = document.getElementById("listTitlesChecklist");
   const searchEl = document.getElementById("listTitlesSearchInput");
@@ -302,7 +325,7 @@ function renderListTitlesChecklist() {
   if (!listEl || !activeBulkListName) return;
   const q = (searchEl?.value || "").trim().toLowerCase();
   const filtered = entries.filter((item) => !q || item.title.toLowerCase().includes(q));
-  const selectedCount = entries.filter((x) => (x.lists || []).includes(activeBulkListName)).length;
+  const selectedCount = entries.filter(isTickedInBulkList).length;
   if (summaryEl) summaryEl.textContent = `${selectedCount} in “${activeBulkListName}”`;
   listEl.innerHTML = "";
   if (!filtered.length) {
@@ -317,22 +340,11 @@ function renderListTitlesChecklist() {
     row.className = "list-title-check-row";
     const cb = document.createElement("input");
     cb.type = "checkbox";
-    cb.checked = (item.lists || []).includes(activeBulkListName);
-    cb.addEventListener("change", async () => {
-      const current = Array.isArray(item.lists) ? [...item.lists] : [];
-      if (cb.checked) {
-        if (!current.includes(activeBulkListName)) current.push(activeBulkListName);
-      } else {
-        const idx = current.indexOf(activeBulkListName);
-        if (idx !== -1) current.splice(idx, 1);
-      }
-      item.lists = current;
-      if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
-      const updatedCount = entries.filter((x) => (x.lists || []).includes(activeBulkListName)).length;
-      if (summaryEl) summaryEl.textContent = `${updatedCount} in “${activeBulkListName}”`;
-      renderManagedLists();
-      renderAll();
-      await persistEntries();
+    cb.checked = isTickedInBulkList(item);
+    cb.addEventListener("change", () => {
+      // Ticks stay as a draft until "Apply" is tapped
+      bulkListDraft.set(item.id, cb.checked);
+      if (summaryEl) summaryEl.textContent = `${entries.filter(isTickedInBulkList).length} in “${activeBulkListName}”`;
     });
     const textWrap = document.createElement("div");
     textWrap.className = "list-title-check-meta";
@@ -373,6 +385,7 @@ function openListTitlesModal(name) {
   const searchEl = document.getElementById("listTitlesSearchInput");
   if (!modal) return;
   activeBulkListName = name;
+  bulkListDraft.clear();
   if (heading) heading.textContent = `Add to ${name}`;
   if (searchEl) searchEl.value = "";
   renderListTitlesChecklist();
@@ -5420,7 +5433,7 @@ document.getElementById("renameListForm")?.addEventListener("submit", async (e) 
 });
 
 document.getElementById("closeListTitlesBtn")?.addEventListener("click", closeListTitlesModal);
-document.getElementById("doneListTitlesBtn")?.addEventListener("click", closeListTitlesModal);
+document.getElementById("doneListTitlesBtn")?.addEventListener("click", applyBulkListDraft);
 document.getElementById("listTitlesModal")?.addEventListener("click", (e) => {
   if (e.target.id === "listTitlesModal") closeListTitlesModal();
 });
@@ -6287,6 +6300,7 @@ function openStatsModal() {
       t.textContent = item.title;
       card.append(pWrap, t);
       card.addEventListener("click", () => {
+        rememberModalReturn("statsModal", openStatsModal);
         closeStatsModal();
         openDetailsSheet(item);
       });
@@ -6296,6 +6310,20 @@ function openStatsModal() {
 
   modal.classList.remove("hidden");
   syncModalScrollState();
+}
+
+// Stats / Tier list -> Details -> Close returns to the screen it was opened from
+let pendingModalReturn = null;
+function rememberModalReturn(modalId, reopen) {
+  const modal = document.getElementById(modalId);
+  if (!modal) return;
+  const boxes = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body")];
+  const scrolls = boxes.map((el) => el.scrollTop);
+  pendingModalReturn = () => {
+    reopen();
+    const fresh = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body")];
+    fresh.forEach((el, i) => { el.scrollTop = scrolls[i] || 0; });
+  };
 }
 
 function closeStatsModal() {
@@ -6480,6 +6508,7 @@ function renderTierList() {
           btn.textContent = item.title.slice(0, 6);
         }
         btn.addEventListener("click", () => {
+          rememberModalReturn("tierListModal", openTierListModal);
           closeTierListModal();
           openDetailsSheet(item);
         });
@@ -7206,6 +7235,9 @@ closeEntrySheet = function guardedCloseEntrySheet() {
   returnToCalendarFromDetails = false;
   entrySheetBackdrop?.classList.remove("calendar-details-fullpage");
   const res = origCloseEntrySheetForStack();
+  const goBack = pendingModalReturn;
+  pendingModalReturn = null;
+  if (goBack) goBack();
   if (shouldReturnToCalendar) {
     restoreCalendarAfterDetails();
     requestAnimationFrame(() => restoreCalendarAfterDetails());

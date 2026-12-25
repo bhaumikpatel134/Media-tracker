@@ -1792,3 +1792,13 @@ html body #pickerBackdrop.picker-backdrop, html body #pickerBackdrop { z-index: 
 
 .cap-reset-btn { appearance: none; -webkit-appearance: none; background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary); border: 0; border-radius: 999px; padding: 2px 9px; font: inherit; font-size: 0.72rem; font-weight: 700; }
 .cap-reset-btn.hidden { display: none; }
+
+/* Library stats: Top Rated as one swipeable row of small posters */
+.stats-top-strip { gap: 10px; align-items: flex-start; padding-bottom: 4px; }
+.stats-top-card { flex: 0 0 96px; width: 96px; min-width: 0; cursor: pointer; }
+.stats-top-poster { position: relative; width: 96px; aspect-ratio: 2/3; border-radius: 10px; overflow: hidden; background: var(--surface-3); }
+.stats-top-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.stats-top-score { position: absolute; top: 5px; left: 5px; padding: 2px 6px; border-radius: 999px; background: rgba(12,13,18,0.82); color: #fff; font-size: 0.72rem; font-weight: 700; }
+.stats-top-title { white-space: normal !important; margin-top: 5px; font-size: 0.76rem; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.stats-hist { height: auto; }
+.stats-hist-col { height: 80px; }
