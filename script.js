@@ -2163,6 +2163,10 @@ async function searchComicJikan(query, signal) {
     signal
   );
   return (json?.data || [])
+    .filter((m) => {
+      const t = String(m?.type || "").trim().toLowerCase();
+      return t !== "novel" && t !== "light novel";
+    })
     .map((m) => {
       const totalCh = Number(m.chapters) > 0 ? Number(m.chapters) : null;
       return {
@@ -5642,6 +5646,9 @@ const DEFAULT_APP_PREFS = {
   autoCompleteAtCap: true,
   defaultAddCategory: "Anime",
   defaultDiscoverCategory: "Anime",
+  nsfwMode: "off", // "off" | "include" | "only"
+  blurNsfwPosters: true,
+  hideNsfwFromRotation: true,
 };
 
 function loadAppPrefs() {
@@ -5691,6 +5698,27 @@ function applyAppPrefsToUI() {
   const discVal = appPrefs.defaultDiscoverCategory || "Anime";
   if (discCatSel) discCatSel.value = discVal;
   if (discCatLbl) discCatLbl.textContent = discVal;
+
+  const nsfwMode = ["off", "include", "only"].includes(appPrefs.nsfwMode) ? appPrefs.nsfwMode : "off";
+  document.querySelectorAll("[data-pref-nsfw]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.prefNsfw === nsfwMode));
+  });
+  document.querySelectorAll("[data-pref-blur-nsfw]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.prefBlurNsfw === (appPrefs.blurNsfwPosters !== false ? "on" : "off")));
+  });
+  document.querySelectorAll("[data-pref-hide-nsfw-rot]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.prefHideNsfwRot === (appPrefs.hideNsfwFromRotation !== false ? "on" : "off")));
+  });
+
+  const nsfwChip = document.getElementById("discoverNsfwBadge");
+  if (nsfwChip) {
+    if (nsfwMode === "off") {
+      nsfwChip.classList.add("hidden");
+    } else {
+      nsfwChip.textContent = nsfwMode === "only" ? "NSFW: Only" : "NSFW: On";
+      nsfwChip.classList.remove("hidden");
+    }
+  }
 }
 
 // Hide list tags cleanly via CSS when toggled off
@@ -5742,6 +5770,33 @@ function initSettingsHub() {
     pendingAppPrefs.defaultDiscoverCategory = e.target.value;
   });
 
+  document.querySelectorAll("[data-pref-nsfw]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingAppPrefs.nsfwMode = btn.dataset.prefNsfw;
+      document.querySelectorAll("[data-pref-nsfw]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn))
+      );
+    });
+  });
+
+  document.querySelectorAll("[data-pref-blur-nsfw]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingAppPrefs.blurNsfwPosters = btn.dataset.prefBlurNsfw === "on";
+      document.querySelectorAll("[data-pref-blur-nsfw]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn))
+      );
+    });
+  });
+
+  document.querySelectorAll("[data-pref-hide-nsfw-rot]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingAppPrefs.hideNsfwFromRotation = btn.dataset.prefHideNsfwRot === "on";
+      document.querySelectorAll("[data-pref-hide-nsfw-rot]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn))
+      );
+    });
+  });
+
   document.getElementById("doneAppearanceBtn")?.addEventListener("click", () => {
     if (pendingAppPrefs) saveAppPrefs(pendingAppPrefs);
   });
@@ -5783,11 +5838,16 @@ let discoverActive = false;
 let currentDiscoverCategory = appPrefs.defaultDiscoverCategory || "Anime";
 const discoverMemCache = new Map();
 
+function getDiscoverCacheKey(cat) {
+  const mode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
+  return `${cat}_${mode}`;
+}
 function getDiscoverCache(cat) {
-  const mem = discoverMemCache.get(cat);
+  const key = getDiscoverCacheKey(cat);
+  const mem = discoverMemCache.get(key);
   if (mem && Date.now() - mem.ts < DISCOVER_CACHE_TTL) return mem.data;
   try {
-    const raw = sessionStorage.getItem(`${DISCOVER_CACHE_KEY}_${cat}`);
+    const raw = sessionStorage.getItem(`${DISCOVER_CACHE_KEY}_${key}`);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Date.now() - parsed.ts < DISCOVER_CACHE_TTL) {
@@ -5800,32 +5860,35 @@ function getDiscoverCache(cat) {
 }
 
 function setDiscoverCache(cat, data) {
+  const key = getDiscoverCacheKey(cat);
   const entry = { ts: Date.now(), data };
-  discoverMemCache.set(cat, entry);
+  discoverMemCache.set(key, entry);
   try {
-    sessionStorage.setItem(`${DISCOVER_CACHE_KEY}_${cat}`, JSON.stringify(entry));
+    sessionStorage.setItem(`${DISCOVER_CACHE_KEY}_${key}`, JSON.stringify(entry));
   } catch {}
 }
 
 async function fetchAniListDiscoverShelves(mediaType) {
+  const nsfwMode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
+  const isAdultArg = nsfwMode === "off" ? "false" : "true";
   const formatFilter = mediaType === "MANGA" ? ", format_not_in: [NOVEL]" : "";
   const query = `
     query ($type: MediaType) {
       airing: Page(page: 1, perPage: 18) {
-        media(type: $type, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC]${formatFilter}) {
-          id title { english romaji } coverImage { large medium }
+        media(type: $type, isAdult: ${isAdultArg}, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC]${formatFilter}) {
+          id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
       upcoming: Page(page: 1, perPage: 18) {
-        media(type: $type, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]${formatFilter}) {
-          id title { english romaji } coverImage { large medium }
+        media(type: $type, isAdult: ${isAdultArg}, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]${formatFilter}) {
+          id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
       completed: Page(page: 1, perPage: 18) {
-        media(type: $type, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC]${formatFilter}) {
-          id title { english romaji } coverImage { large medium }
+        media(type: $type, isAdult: ${isAdultArg}, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC]${formatFilter}) {
+          id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
@@ -7531,3 +7594,78 @@ if (importFileInput && !importFileInput.dataset.v4019ImportReturn) {
     }
   });
 }
+
+/* ==========================================================
+   v4.0.28 — Discover Catalog Search & NSFW Mode Sync
+   ========================================================== */
+let discoverSearchTimer = null;
+let discoverSearchAbort = null;
+
+function applyNsfwModeToDiscoverItems(items) {
+  const mode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
+  if (!Array.isArray(items)) return [];
+  if (mode === "only") return items.filter((it) => Boolean(it && it.isAdult));
+  if (mode === "off") return items.filter((it) => !it || !it.isAdult);
+  return items;
+}
+
+async function runDiscoverSearch(query, cat) {
+  const q = String(query || "").trim();
+  const container = document.getElementById("discoverContent");
+  if (!container) return;
+  if (q.length < 2) {
+    loadAndRenderDiscover(cat, false);
+    return;
+  }
+  if (discoverSearchAbort) discoverSearchAbort.abort();
+  const ctrl = new AbortController();
+  discoverSearchAbort = ctrl;
+  container.innerHTML = `<div class="discover-loading">Searching ${cat} for “${q}”…</div>`;
+  try {
+    const searchCat = (cat === "Animated") ? "Movie" : cat;
+    const out = await runSources(sourcesForCategory(searchCat, q), ctrl.signal);
+    const rawItems = Array.isArray(out) ? out : (out?.items || []);
+    const filtered = applyNsfwModeToDiscoverItems(rawItems).map((it) => ({
+      title: it.title,
+      category: it.isMovie ? "Movie" : searchCat,
+      poster: it.poster || "",
+      externalId: it.externalId || "",
+      totalEpisodes: it.totalEpisodes || null,
+      year: "",
+      score: "",
+      isAdult: Boolean(it.isAdult),
+      isMovie: Boolean(it.isMovie),
+    }));
+    renderDiscoverShelves(filtered.length ? [{ key: "search", title: `Results for “${q}”`, items: filtered }] : []);
+  } catch (err) {
+    if (err?.name === "AbortError") return;
+    container.innerHTML = `<div class="discover-loading">Search unavailable right now.</div>`;
+  }
+}
+
+const discSearchInput = document.getElementById("discoverSearchInput");
+const discSearchClearBtn = document.getElementById("discoverSearchClearBtn");
+discSearchInput?.addEventListener("input", () => {
+  const val = discSearchInput.value || "";
+  discSearchClearBtn?.classList.toggle("hidden", val.length === 0);
+  clearTimeout(discoverSearchTimer);
+  discoverSearchTimer = setTimeout(() => runDiscoverSearch(val, currentDiscoverCategory), 300);
+});
+discSearchClearBtn?.addEventListener("click", () => {
+  if (!discSearchInput) return;
+  discSearchInput.value = "";
+  discSearchClearBtn.classList.add("hidden");
+  loadAndRenderDiscover(currentDiscoverCategory, false);
+});
+
+const origSaveAppPrefsForNsfw = saveAppPrefs;
+saveAppPrefs = function guardedSaveAppPrefs(next) {
+  const prevMode = appPrefs?.nsfwMode || "off";
+  const res = origSaveAppPrefsForNsfw(next);
+  if (discoverActive && (appPrefs?.nsfwMode || "off") !== prevMode) {
+    const q = (discSearchInput?.value || "").trim();
+    if (q.length >= 2) runDiscoverSearch(q, currentDiscoverCategory);
+    else loadAndRenderDiscover(currentDiscoverCategory, true);
+  }
+  return res;
+};

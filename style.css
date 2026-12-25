@@ -2049,3 +2049,60 @@ html body #pickerBackdrop.picker-backdrop, html body #pickerBackdrop { z-index: 
   margin: 12px -18px 0 !important;
   padding: 12px 18px calc(16px + env(safe-area-inset-bottom)) !important;
 }
+
+/* ==========================================================
+   v4.0.28 — Discover Search Bar, NSFW Controls & Blur
+   ========================================================== */
+.discover-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.discover-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 34px 8px 12px;
+  font-size: 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+
+.discover-search-clear {
+  position: absolute;
+  right: 96px;
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.discover-nsfw-chip {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+  white-space: nowrap;
+}
+
+.nsfw-blurred img {
+  filter: blur(18px) brightness(0.75);
+  transform: scale(1.08);
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+
+.nsfw-revealed img {
+  filter: none;
+  transform: none;
+}
