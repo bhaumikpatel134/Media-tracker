@@ -1867,3 +1867,30 @@ html body #pickerBackdrop.picker-backdrop, html body #pickerBackdrop { z-index: 
   color: var(--text) !important;
   border-color: var(--border-strong) !important;
 }
+
+/* ==========================================================
+   v4.0.25 — Light Mode Details Badges & Genre Chips Contrast
+   ========================================================== */
+:root[data-theme="light"] .details-badge {
+  background: var(--surface-3) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border-strong) !important;
+}
+
+:root[data-theme="light"] .details-badge.airing {
+  background: var(--success-bg) !important;
+  color: #15803d !important;
+  border-color: rgba(21, 128, 61, 0.28) !important;
+}
+
+:root[data-theme="light"] .details-badge.upcoming {
+  background: color-mix(in srgb, var(--primary) 18%, transparent) !important;
+  color: #92400e !important;
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent) !important;
+}
+
+:root[data-theme="light"] .details-genre-chip {
+  background: var(--surface) !important;
+  color: var(--text-muted) !important;
+  border: 1px solid var(--border) !important;
+}
