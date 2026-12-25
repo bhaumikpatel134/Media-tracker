@@ -6937,3 +6937,100 @@ document.getElementById("acctClearDiscoverBtn")?.addEventListener("click", () =>
   showToast("Discover cache cleared");
 });
 document.getElementById("acctReloadAppBtn")?.addEventListener("click", () => location.reload());
+
+
+function fastCloseModal(modalId) {
+  const modal = document.getElementById(modalId);
+  if (!modal) return;
+  modal.classList.add("hidden");
+  if (modalId === "authModal") {
+    returnToAccountFromShortcut = false;
+  }
+  syncModalScrollState();
+}
+
+let returnToAccountFromShortcut = false;
+function reopenAccountIfNeeded() {
+  if (!returnToAccountFromShortcut) return;
+  returnToAccountFromShortcut = false;
+  if (window.innerWidth >= 700) return;
+  refreshAccountModalPanel();
+  if (typeof refreshAccountBreakdownCounts === "function") refreshAccountBreakdownCounts();
+  authModal.classList.remove("hidden");
+  authModal.scrollTop = 0;
+  syncModalScrollState();
+}
+
+document.getElementById("settingsBackBtn")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  fastCloseModal("appearanceModal");
+  reopenAccountIfNeeded();
+}, true);
+
+document.getElementById("accountBackBtn")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  fastCloseModal("authModal");
+}, true);
+
+document.getElementById("listsBackBtn")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  fastCloseModal("listsModal");
+  reopenAccountIfNeeded();
+}, true);
+
+// Keep Account open in the background when jumping from Account shortcuts on mobile
+["accountOpenSettingsBtn", "acctOpenStatsBtn", "acctOpenTierBtn", "acctOpenCalendarBtn", "acctOpenListsBtn"].forEach((id) => {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    if (window.innerWidth < 700) {
+      returnToAccountFromShortcut = true;
+    }
+  }, true);
+});
+
+// Return to Account when dismissing Stats, Tier List, Calendar, or Lists if opened from Account
+["closeStatsBtn", "doneStatsBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => setTimeout(reopenAccountIfNeeded, 0));
+});
+["closeTierListBtn", "doneTierListBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => setTimeout(reopenAccountIfNeeded, 0));
+});
+["closeCalendarBtn", "doneCalendarBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => setTimeout(reopenAccountIfNeeded, 0));
+});
+["closeListsBtn", "doneListsBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => setTimeout(reopenAccountIfNeeded, 0));
+});
+["closeAppearanceBtn", "doneAppearanceBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => setTimeout(reopenAccountIfNeeded, 0));
+});
+
+// Actionable Sync Now feedback + timestamp
+const syncNowBtnEl = document.getElementById("accountSyncNowBtn");
+if (syncNowBtnEl && !syncNowBtnEl.dataset.v4011Wired) {
+  syncNowBtnEl.dataset.v4011Wired = "1";
+  syncNowBtnEl.addEventListener("click", async () => {
+    if (!currentUser || !firebaseReady || !db) {
+      showToast("Sign in first to sync to cloud");
+      return;
+    }
+    const prevLabel = syncNowBtnEl.textContent;
+    syncNowBtnEl.disabled = true;
+    syncNowBtnEl.textContent = "Syncing…";
+    try {
+      const ok = await pushCloud(currentUser.uid, entries, customLists, 3500);
+      refreshAccountModalPanel();
+      const metaEl = document.getElementById("accountSyncMeta");
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (metaEl) metaEl.textContent = ok ? `Last pushed at ${timeStr}` : `Queued at ${timeStr}`;
+      showToast(ok ? `Synced ${entries.length} titles to cloud` : "Sync queued for retry");
+    } finally {
+      syncNowBtnEl.disabled = false;
+      syncNowBtnEl.textContent = prevLabel || "Sync Now";
+    }
+  });
+}

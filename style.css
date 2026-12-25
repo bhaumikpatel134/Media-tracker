@@ -1302,3 +1302,114 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
 :root[data-theme="light"] .hero-note-hint {
   color: #f8fafc !important;
 }
+
+/* ==========================================================
+   v4.0.11 — Auth Tabs, Toast Z-Index, Fast Close & Details Cards
+   ========================================================== */
+
+/* Toasts must sit above full-page modals (260) and pickers (300) */
+.toast,
+.undo-toast,
+#toastBanner,
+#undoToast {
+  z-index: 340 !important;
+}
+
+/* Logged-out Sign In / Create Account segmented bar */
+.auth-mode-tabs {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 6px !important;
+  padding: 4px !important;
+  margin-bottom: 14px !important;
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+}
+
+.auth-tab {
+  min-height: 38px !important;
+  border: 0 !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--text-muted) !important;
+  font-size: 0.84rem !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+}
+
+.auth-tab.active {
+  background: var(--primary) !important;
+  color: #0c0d12 !important;
+}
+
+/* Faster close on mobile full-page views */
+@media (max-width: 699px) {
+  #appearanceModal.appearance-backdrop,
+  #authModal.modal-backdrop,
+  #listsModal.modal-backdrop {
+    transition: none !important;
+  }
+  #appearanceModal .appearance-card,
+  #authModal .modal-card,
+  #listsModal .modal-card {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* Details sheet visual polish */
+.details-note-box,
+.details-section {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  padding: 12px 13px !important;
+}
+
+.details-section-label {
+  display: inline-block !important;
+  font-size: 0.7rem !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: var(--primary) !important;
+  margin-bottom: 6px !important;
+}
+
+.details-section-head {
+  margin-bottom: 8px !important;
+}
+
+.details-section-hint {
+  font-size: 0.68rem !important;
+  color: var(--text-muted) !important;
+}
+
+.cast-mini-card {
+  border-radius: 12px !important;
+  padding: 8px 6px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+}
+
+.cast-mini-card.active {
+  border-color: var(--primary) !important;
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface)) !important;
+}
+
+.details-cast-bio {
+  margin-top: 8px !important;
+  padding: 8px 10px !important;
+  border-radius: 10px !important;
+  background: var(--surface) !important;
+  border-left: 3px solid var(--primary) !important;
+  font-size: 0.78rem !important;
+  color: var(--text) !important;
+}
+
+.relation-pill-card {
+  border-radius: 12px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+}
