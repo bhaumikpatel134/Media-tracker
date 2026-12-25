@@ -424,7 +424,7 @@ function renderManagedLists() {
 
     const count = document.createElement("span");
     count.className = "managed-list-count-badge";
-    count.textContent = `${itemCount}`;
+    count.textContent = `${itemCount} ${itemCount === 1 ? "title" : "titles"}`;
     topRow.append(label, count);
 
     const actions = document.createElement("div");
