@@ -1976,3 +1976,76 @@ html body #pickerBackdrop.picker-backdrop, html body #pickerBackdrop { z-index: 
   background: var(--surface) !important;
   border-color: var(--border) !important;
 }
+
+/* ==========================================================
+   v4.0.27 — Unified Sticky Footers (Add, Edit, Details & Conflict)
+   ========================================================== */
+/* Override v4.0.26 inner sticky rule so .sheet-sticky-footer owns stickiness */
+#mediaForm .sheet-actions {
+  position: static !important;
+  bottom: auto !important;
+  background: transparent !important;
+  border-top: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#sheetDeleteRow {
+  margin-top: 8px !important;
+  padding-bottom: 0 !important;
+}
+
+.sheet-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.32);
+  margin: 12px -16px 0;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 699px) {
+  #entrySheetBackdrop .bottom-sheet {
+    padding-bottom: 0 !important;
+  }
+
+  #entrySheetBackdrop .bottom-sheet #mediaForm .sheet-sticky-footer {
+    margin: 12px -16px 0 !important;
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom)) !important;
+  }
+
+  #entrySheetBackdrop .bottom-sheet .details-footer-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.32);
+    margin: 12px -16px 0;
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Light mode shadow softening for sticky footers */
+:root[data-theme="light"] .sheet-sticky-footer,
+:root[data-theme="light"] #entrySheetBackdrop .bottom-sheet .details-footer-actions {
+  box-shadow: 0 -8px 20px rgba(24, 32, 51, 0.08);
+}
+
+/* Already Added / Conflict Dialog — cohesive sheet footer */
+#dialogModal .modal-card {
+  padding-bottom: 0 !important;
+  overflow: hidden !important;
+}
+
+#dialogModal .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  margin: 12px -18px 0 !important;
+  padding: 12px 18px calc(16px + env(safe-area-inset-bottom)) !important;
+}
