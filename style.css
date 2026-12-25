@@ -1820,3 +1820,50 @@ html body #pickerBackdrop.picker-backdrop, html body #pickerBackdrop { z-index: 
   opacity: 0.55 !important;
   box-shadow: none !important;
 }
+
+/* ==========================================================
+   v4.0.24 — Unified Popover SVG Icons & Light Mode Contrast
+   ========================================================== */
+.tool-menu-item svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+:root[data-theme="light"] .mobile-bottom-nav {
+  background: var(--surface) !important;
+  border-top-color: var(--border-strong) !important;
+}
+
+:root[data-theme="light"] .category-pills .pill-btn {
+  color: var(--text-muted) !important;
+}
+
+:root[data-theme="light"] .category-pills .pill-btn.active {
+  color: var(--text) !important;
+}
+
+:root[data-theme="light"] .section-header h2,
+:root[data-theme="light"] .library-heading-copy h2,
+:root[data-theme="light"] .discover-title-row h2 {
+  color: var(--text) !important;
+}
+
+:root[data-theme="light"] .hero-action-btn,
+:root[data-theme="light"] .bottom-nav-add,
+:root[data-theme="light"] .btn-primary,
+:root[data-theme="light"] .tab-btn.active,
+:root[data-theme="light"] .discover-cat-tabs .pill-btn.active,
+:root[data-theme="light"] .discover-plan-btn,
+:root[data-theme="light"] .auth-tab.active {
+  color: #0c0d12 !important;
+}
+
+:root[data-theme="light"] .tools-popover,
+:root[data-theme="light"] .toast,
+:root[data-theme="light"] .undo-toast,
+:root[data-theme="light"] #toastBanner,
+:root[data-theme="light"] #undoToast {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border-strong) !important;
+}
