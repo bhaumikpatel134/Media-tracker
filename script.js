@@ -7147,16 +7147,34 @@ if (syncNowBtnEl && !syncNowBtnEl.dataset.v4011Wired) {
   }, true);
 });
 
-// v4.0.16: Reopen Airing Calendar when closing Details sheet on mobile
+// v4.0.17: Preserve Account <-> Calendar <-> Details stack & Export/Import return on mobile
 let returnToCalendarFromDetails = false;
+let returnToAccountFromCalendar = false;
+
+const authModalForStack = document.getElementById("authModal");
+if (authModalForStack && !authModalForStack.dataset.v4017AcctStack) {
+  authModalForStack.dataset.v4017AcctStack = "1";
+  authModalForStack.addEventListener("click", (e) => {
+    const shortcut = e.target.closest("#acctOpenCalendarBtn, #acctOpenStatsBtn, #acctOpenTierBtn, #acctOpenListsBtn, #accountOpenSettingsBtn");
+    if (shortcut && window.innerWidth < 700) {
+      returnToAccountFromShortcut = true;
+      if (shortcut.id === "acctOpenCalendarBtn") {
+        returnToAccountFromCalendar = true;
+      }
+    }
+  }, true);
+}
 
 const calModalForStack = document.getElementById("calendarModal");
-if (calModalForStack && !calModalForStack.dataset.v4016CalStack) {
-  calModalForStack.dataset.v4016CalStack = "1";
+if (calModalForStack && !calModalForStack.dataset.v4017CalStack) {
+  calModalForStack.dataset.v4017CalStack = "1";
   calModalForStack.addEventListener("click", (e) => {
     const row = e.target.closest(".calendar-row");
     if (row && window.innerWidth < 700) {
       returnToCalendarFromDetails = true;
+      if (!authModal.classList.contains("hidden") || returnToAccountFromShortcut) {
+        returnToAccountFromCalendar = true;
+      }
     }
   }, true);
 }
@@ -7168,6 +7186,9 @@ closeEntrySheet = function guardedCloseEntrySheet() {
     returnToCalendarFromDetails = false;
     const calModal = document.getElementById("calendarModal");
     if (calModal) {
+      if (returnToAccountFromCalendar) {
+        returnToAccountFromShortcut = true;
+      }
       calModal.classList.remove("hidden");
       syncModalScrollState();
     }
@@ -7175,27 +7196,45 @@ closeEntrySheet = function guardedCloseEntrySheet() {
   return res;
 };
 
-// v4.0.16: Reopen Account after Export / Import JSON on mobile
-["accountExportBtn", "accountImportBtn"].forEach((id) => {
-  const btn = document.getElementById(id);
-  if (!btn || btn.dataset.v4016AcctReturn) return;
-  btn.dataset.v4016AcctReturn = "1";
-  btn.addEventListener("click", () => {
-    if (window.innerWidth < 700) {
+const calBackBtnEl = document.getElementById("calendarBackBtn");
+if (calBackBtnEl && !calBackBtnEl.dataset.v4017CalBack) {
+  calBackBtnEl.dataset.v4017CalBack = "1";
+  calBackBtnEl.addEventListener("click", () => {
+    if (returnToAccountFromCalendar && window.innerWidth < 700) {
+      returnToAccountFromCalendar = false;
       returnToAccountFromShortcut = true;
     }
   }, true);
-});
+}
 
-if (importFileInput && !importFileInput.dataset.v4016ImportReturn) {
-  importFileInput.dataset.v4016ImportReturn = "1";
-  importFileInput.addEventListener("change", () => {
-    if (returnToAccountFromShortcut && window.innerWidth < 700) {
+["accountExportBtn", "accountImportBtn"].forEach((id) => {
+  const btn = document.getElementById(id);
+  if (!btn || btn.dataset.v4017AcctReturn) return;
+  btn.dataset.v4017AcctReturn = "1";
+  btn.addEventListener("click", () => {
+    if (window.innerWidth < 700) {
+      returnToAccountFromShortcut = true;
       setTimeout(() => {
         if (dialogModal.classList.contains("hidden") && typeof reopenAccountIfNeeded === "function") {
           reopenAccountIfNeeded();
         }
-      }, 300);
+      }, 650);
+    }
+  }, true);
+});
+
+if (importFileInput && !importFileInput.dataset.v4017ImportReturn) {
+  importFileInput.dataset.v4017ImportReturn = "1";
+  importFileInput.addEventListener("change", () => {
+    if (returnToAccountFromShortcut && window.innerWidth < 700) {
+      const checkReopen = () => {
+        if (!dialogModal.classList.contains("hidden")) {
+          setTimeout(checkReopen, 250);
+          return;
+        }
+        if (typeof reopenAccountIfNeeded === "function") reopenAccountIfNeeded();
+      };
+      setTimeout(checkReopen, 350);
     }
   });
 }
