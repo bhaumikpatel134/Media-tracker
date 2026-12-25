@@ -2078,6 +2078,7 @@ async function searchMoviesITunes(query, signal) {
       title: m.trackName,
       poster: secureUrl(m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "600x900bb") : ""),
       externalId: `itunes_${m.trackId}`,
+      releaseDate: m.releaseDate ? String(m.releaseDate).slice(0, 10) : "",
       meta: [m.primaryGenreName, m.releaseDate ? m.releaseDate.slice(0, 4) : ""]
         .filter(Boolean)
         .join(" • ")
@@ -2302,6 +2303,18 @@ async function refreshSingleEntryMetadata(item, silent = false) {
     }
     if (patch.maxSeasons && patch.maxSeasons !== item.maxSeasons) {
       item.maxSeasons = patch.maxSeasons;
+      didUpdate = true;
+    }
+    if (patch.releaseDate && patch.releaseDate !== item.releaseDate) {
+      item.releaseDate = patch.releaseDate;
+      didUpdate = true;
+    }
+    if (patch.releaseYear && patch.releaseYear !== item.releaseYear) {
+      item.releaseYear = patch.releaseYear;
+      didUpdate = true;
+    }
+    if (patch.airStatus && patch.airStatus !== item.airStatus) {
+      item.airStatus = patch.airStatus;
       didUpdate = true;
     }
 
@@ -3028,11 +3041,59 @@ async function fetchTVMazeRichDetails(item, signal) {
   };
 }
 
+
+function parseReleaseDateMs(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const ms = Date.parse(`${s}T00:00:00Z`);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (/^\d{4}-\d{2}$/.test(s)) {
+    const ms = Date.parse(`${s}-01T00:00:00Z`);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  const parsed = Date.parse(s);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function formatShortReleaseDate(raw) {
+  const ms = parseReleaseDateMs(raw);
+  if (!ms) return "";
+  return new Date(ms).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+}
+
+function computeMovieReleaseStatus({ releaseDate, year, synopsis, fallbackStatus }) {
+  const now = new Date();
+  const nowMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const relMs = parseReleaseDateMs(releaseDate);
+  if (relMs) {
+    if (relMs > nowMs) {
+      return { status: "Upcoming", isUpcoming: true };
+    }
+    return { status: "Released", isUpcoming: false };
+  }
+  const yr = Number(year) || 0;
+  const curYr = now.getUTCFullYear();
+  if (yr > curYr) {
+    return { status: "Upcoming", isUpcoming: true };
+  }
+  if (yr === curYr && /upcoming|scheduled to be released|not yet released|to be released/i.test(String(synopsis || ""))) {
+    return { status: "Upcoming", isUpcoming: true };
+  }
+  if (!yr && /upcoming|scheduled to be released|not yet released/i.test(String(synopsis || ""))) {
+    return { status: "Upcoming", isUpcoming: true };
+  }
+  return { status: fallbackStatus || (yr ? "Released" : ""), isUpcoming: false };
+}
+
 async function fetchMovieRichDetails(item, signal) {
   let synopsis = "";
   let sublineParts = [];
   let cast = [];
   let relations = [];
+  let releaseDate = "";
+  let releaseYear = "";
 
   // 1. IMDb Suggest for release year, top-billed stars & related franchise titles
   try {
@@ -3051,7 +3112,9 @@ async function fetchMovieRichDetails(item, signal) {
           normalizeTitle(r.l) === normalizeTitle(item.title)
       );
       if (hit) {
-        if (hit.y) sublineParts.push(String(hit.y));
+        if (hit.y) {
+          releaseYear = String(hit.y);
+        }
         if (hit.s) {
           const stars = hit.s.split(",").map((s) => s.trim()).filter(Boolean);
           cast = stars.map((name) => ({
@@ -3093,7 +3156,22 @@ async function fetchMovieRichDetails(item, signal) {
     }
   } catch {}
 
-  // 2. Wikipedia Summary for plot overview
+  // 2. iTunes Search for exact release date (ISO) when available
+  try {
+    const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(item.title)}&country=US&media=movie&entity=movie&limit=5`;
+    const itunesJson = await fetchJSON(itunesUrl, signal, {}, 2600);
+    const results = Array.isArray(itunesJson?.results) ? itunesJson.results : [];
+    const matched =
+      results.find((m) => item.externalId && `itunes_${m.trackId}` === item.externalId) ||
+      results.find((m) => normalizeTitle(m.trackName) === normalizeTitle(item.title)) ||
+      (releaseYear ? results.find((m) => String(m.releaseDate || "").startsWith(releaseYear)) : null);
+    if (matched?.releaseDate) {
+      releaseDate = String(matched.releaseDate).slice(0, 10);
+      if (!releaseYear) releaseYear = releaseDate.slice(0, 4);
+    }
+  } catch {}
+
+  // 3. Wikipedia Summary for plot overview & fallback release date mentions
   try {
     const searchUrl =
       "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search" +
@@ -3105,15 +3183,34 @@ async function fetchMovieRichDetails(item, signal) {
     if (bestPage?.extract) {
       synopsis = stripHtmlTags(bestPage.extract);
     }
+    if (!releaseDate && synopsis) {
+      const dateMatch = synopsis.match(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+(?:19|20)\d{2}\b/i);
+      if (dateMatch) releaseDate = dateMatch[0];
+    }
     if (bestPage?.description && !sublineParts.length) {
       sublineParts.push(bestPage.description);
     }
   } catch {}
 
+  const formattedDate = formatShortReleaseDate(releaseDate);
+  if (formattedDate) {
+    sublineParts.unshift(`Release: ${formattedDate}`);
+  } else if (releaseYear) {
+    sublineParts.unshift(releaseYear);
+  }
+
+  const releaseInfo = computeMovieReleaseStatus({
+    releaseDate,
+    year: releaseYear,
+    synopsis,
+    fallbackStatus: "Released"
+  });
+
   await hydrateCastAvatars(cast, signal);
 
   return {
-    airStatus: "Released",
+    airStatus: releaseInfo.status,
+    releaseDate,
     score: "",
     subline: sublineParts.join(" • ") || "Feature Film",
     genres: [],
@@ -3592,6 +3689,24 @@ async function openDetailsSheet(item) {
     if (fetchToken !== activeDetailsFetchToken || activeDetailsItemId !== item.id) return;
     detailsLoadingBar.classList.add("hidden");
     if (rich) {
+      let metaChanged = false;
+      if (rich.releaseDate && rich.releaseDate !== item.releaseDate) {
+        item.releaseDate = rich.releaseDate;
+        metaChanged = true;
+      }
+      if (rich.airStatus && rich.airStatus !== item.airStatus) {
+        item.airStatus = rich.airStatus;
+        metaChanged = true;
+      }
+      const yrMatch = String(rich.subline || "").match(/\b(19|20)\d{2}\b/);
+      if (yrMatch && yrMatch[0] !== item.releaseYear) {
+        item.releaseYear = yrMatch[0];
+        metaChanged = true;
+      }
+      if (metaChanged) {
+        saveCloudCache(currentUser?.uid, entries);
+        if (!currentUser) saveLocalEntries(entries);
+      }
       renderRichDetailsPayload(rich, item);
     } else {
       detailsSubline.textContent = "Extra details unavailable right now • Tap ↻ to retry";
@@ -3908,6 +4023,9 @@ async function handleSaveEntry(addAnother = false) {
     lists: selectedEntryLists(),
     poster: upgradePosterUrl(selectedPoster.value || existingItem?.poster || ""),
     externalId: selectedExternalId.value || existingItem?.externalId || "",
+    releaseDate: existingItem?.releaseDate || "",
+    releaseYear: existingItem?.releaseYear || "",
+    airStatus: existingItem?.airStatus || "",
     updatedAt: Date.now()
   };
 
@@ -6619,6 +6737,44 @@ async function fetchAnimeNextAiring(item, attempt = 0) {
   }
 }
 
+
+async function fetchComicStatus(item, attempt = 0) {
+  const ext = String(item.externalId || "");
+  let idVar = "";
+  let args = "search: $search, type: MANGA, isAdult: false, format_not_in: [NOVEL]";
+  const vars = { search: item.title };
+  if (ext.startsWith("anilist_manga_") || ext.startsWith("anilist:")) {
+    idVar = ", $id: Int";
+    args = "id: $id, type: MANGA";
+    vars.id = Number(ext.replace(/^(anilist_manga_|anilist:)/, ""));
+  } else if (ext.startsWith("mal_manga_")) {
+    idVar = ", $idMal: Int";
+    args = "idMal: $idMal, type: MANGA";
+    vars.idMal = Number(ext.replace("mal_manga_", ""));
+  }
+  const query = `query ($search: String${idVar}) {
+    Media(${args}) { status }
+  }`;
+  try {
+    const resp = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query, variables: vars })
+    });
+    if (resp.status === 429 && attempt < 1) {
+      await new Promise((r) => setTimeout(r, 900));
+      return fetchComicStatus(item, attempt + 1);
+    }
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const rawStatus = json?.data?.Media?.status || "";
+    const friendly = mapFriendlyAirStatus(rawStatus);
+    return friendly ? { airMs: null, label: "", statusLabel: friendly } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchTVMazeNextAiring(item, attempt = 0) {
   const ext = String(item.externalId || "");
   if (!ext.startsWith("tvmaze_")) return null;
@@ -6765,7 +6921,7 @@ function renderCalendarResults(results, updatedTs) {
   });
 
   if (!results.length) {
-    body.innerHTML = '<div class="discover-loading">No Anime, Series, or K-Drama titles in Watching or Plan to Watch.</div>';
+    body.innerHTML = '<div class="discover-loading">No active or planned titles found for schedule & status checks.</div>';
   }
 }
 
@@ -6774,8 +6930,8 @@ async function loadCalendarSchedule(force = false) {
   const refreshBtn = document.getElementById("calendarRefreshBtn");
   const targets = entries.filter(
     (x) =>
-      (x.category === "Anime" || x.category === "Series" || x.category === "K-Drama") &&
-      (x.status === "Watching" || x.status === "Plan to Watch")
+      (x.category === "Anime" || x.category === "Series" || x.category === "K-Drama" || x.category === "Movie" || x.category === "Comic") &&
+      (x.status === "Watching" || x.status === "Plan to Watch" || x.status === "Reading" || x.status === "Plan to Read")
   );
   if (!targets.length) {
     renderCalendarResults([], Date.now());
@@ -6814,9 +6970,23 @@ async function loadCalendarSchedule(force = false) {
         slice.map(async (item) => {
           const cachedDetail = getCachedDetails(getDetailsCacheKey(item));
           const knownStatus = mapFriendlyAirStatus(item.airStatus || cachedDetail?.airStatus || "");
-          const info = item.category === "Anime"
-            ? await fetchAnimeNextAiring(item)
-            : await fetchTVMazeNextAiring(item);
+          let info = null;
+          if (item.category === "Anime") {
+            info = await fetchAnimeNextAiring(item);
+          } else if (item.category === "Series" || item.category === "K-Drama") {
+            info = await fetchTVMazeNextAiring(item);
+          } else if (item.category === "Movie") {
+            const relMs = parseReleaseDateMs(item.releaseDate || cachedDetail?.releaseDate || "");
+            const relStatus = computeMovieReleaseStatus({
+              releaseDate: item.releaseDate || cachedDetail?.releaseDate || "",
+              year: item.releaseYear || "",
+              synopsis: cachedDetail?.synopsis || "",
+              fallbackStatus: knownStatus || "Released"
+            });
+            info = { airMs: relMs && relMs > Date.now() ? relMs : null, label: "", statusLabel: relStatus.status };
+          } else if (item.category === "Comic") {
+            info = await fetchComicStatus(item);
+          }
           return {
             id: item.id,
             title: item.title,
