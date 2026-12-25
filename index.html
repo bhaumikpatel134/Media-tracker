@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.30" />
+  <link rel="stylesheet" href="style.css?v=4.0.31" />
 </head>
 <body>
   <div class="app-shell">
@@ -106,7 +106,7 @@
             placeholder="Search your library..."
             aria-label="Search saved titles"
             autocomplete="off"
-          />
+           enterkeyhint="search"/>
           <button type="button" id="librarySearchClearBtn" class="library-search-clear hidden" aria-label="Clear library search">&times;</button>
         </div>
 
@@ -167,11 +167,12 @@
               class="discover-search-input"
               placeholder="Search anime, manhwa, series, movies..."
               aria-label="Search Discover catalog"
+              enterkeyhint="search"
               autocomplete="off"
             />
             <button type="button" id="discoverSearchClearBtn" class="discover-search-clear hidden" aria-label="Clear Discover search">&times;</button>
           </div>
-          <span id="discoverNsfwBadge" class="discover-nsfw-chip hidden">NSFW: On</span>
+          <button type="button" id="discoverNsfwBadge" class="discover-nsfw-chip hidden" title="Turn NSFW off" aria-label="Turn NSFW off">NSFW: On &times;</button>
         </div>
         <div id="discoverCategoryTabs" class="discover-cat-tabs" role="tablist" aria-label="Discover category">
           <button type="button" class="pill-btn active" data-discover-cat="Anime">Anime</button>
@@ -838,8 +839,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.30"></script>
+  <script src="appearance.js?v=4.0.31"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.30"></script>
+  <script type="module" src="script.js?v=4.0.31"></script>
 </body>
 </html>

@@ -2328,3 +2328,19 @@ html body #pickerBackdrop.picker-backdrop, html body #pickerBackdrop { z-index: 
 .nsfw-revealed::after {
   display: none;
 }
+
+/* ==========================================================
+   v4.0.31 — Interactive NSFW Off Button & Keyboard Ergonomics
+   ========================================================== */
+button.discover-nsfw-chip {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+}
+
+button.discover-nsfw-chip:active {
+  background: var(--primary);
+  color: #0c0d12;
+}

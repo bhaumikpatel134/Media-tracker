@@ -7671,10 +7671,10 @@ function syncDiscoverNsfwBadge(mode) {
   const nsfwChip = document.getElementById("discoverNsfwBadge");
   if (!nsfwChip) return;
   if (mode === "include") {
-    nsfwChip.textContent = "NSFW: On";
+    nsfwChip.textContent = "NSFW: On ×";
     nsfwChip.classList.remove("hidden");
   } else if (mode === "only") {
-    nsfwChip.textContent = "NSFW: Only";
+    nsfwChip.textContent = "NSFW: Only ×";
     nsfwChip.classList.remove("hidden");
   } else {
     nsfwChip.classList.add("hidden");
@@ -7807,3 +7807,56 @@ saveAppPrefs = function guardedSaveAppPrefsV4030(next) {
   }
   return res;
 };
+
+/* ==========================================================
+   v4.0.31 — Keyboard Dismiss, Tab-Aware Search & Quick NSFW Off
+   ========================================================== */
+function wireSearchKeyboardDismiss(inputEl, onSubmit) {
+  if (!inputEl || inputEl.dataset.v4031DismissWired) return;
+  inputEl.dataset.v4031DismissWired = "1";
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (typeof onSubmit === "function") onSubmit();
+      inputEl.blur();
+    }
+  });
+  inputEl.addEventListener("search", () => {
+    if (typeof onSubmit === "function") onSubmit();
+  });
+}
+
+wireSearchKeyboardDismiss(discSearchInput, () => {
+  clearTimeout(discoverSearchTimer);
+  const q = (discSearchInput?.value || "").trim();
+  if (q.length >= 2) runDiscoverSearch(q, currentDiscoverCategory);
+  else loadAndRenderDiscover(currentDiscoverCategory, false);
+});
+
+wireSearchKeyboardDismiss(libSearchInput, () => {
+  renderLibraryGrid();
+});
+
+// Tab-aware search persistence: re-run active Discover query when switching tabs
+document.querySelectorAll("#discoverCategoryTabs [data-discover-cat]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const nextCat = btn.dataset.discoverCat;
+    const q = (discSearchInput?.value || "").trim();
+    if (q.length >= 2) {
+      clearTimeout(discoverSearchTimer);
+      setTimeout(() => runDiscoverSearch(q, nextCat), 0);
+    }
+  });
+});
+
+// One-tap NSFW Off beside Discover search bar
+const nsfwChipBtn = document.getElementById("discoverNsfwBadge");
+if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
+  nsfwChipBtn.dataset.v4031Wired = "1";
+  nsfwChipBtn.addEventListener("click", () => {
+    pendingAppPrefs = { ...(pendingAppPrefs || appPrefs), nsfwMode: "off" };
+    saveAppPrefs({ ...appPrefs, nsfwMode: "off" });
+    showToast("NSFW turned off");
+  });
+}
