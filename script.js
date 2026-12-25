@@ -6632,8 +6632,27 @@ function renderCalendarResults(results, updatedTs) {
     sec.className = "calendar-group";
     const head = document.createElement("div");
     head.className = "calendar-group-head";
-    head.textContent = `${g.title} (${g.items.length})`;
+    const isUnscheduled = g.key === "none";
+    const titleSpan = document.createElement("span");
+    titleSpan.textContent = `${g.title} (${g.items.length})`;
+    head.appendChild(titleSpan);
+
+    let rowsWrap = sec;
+    if (isUnscheduled) {
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "btn btn-secondary btn-sm calendar-toggle-btn";
+      toggleBtn.textContent = "Show";
+      rowsWrap = document.createElement("div");
+      rowsWrap.className = "calendar-group-rows hidden";
+      toggleBtn.addEventListener("click", () => {
+        const isHidden = rowsWrap.classList.toggle("hidden");
+        toggleBtn.textContent = isHidden ? "Show" : "Hide";
+      });
+      head.appendChild(toggleBtn);
+    }
     sec.appendChild(head);
+    if (isUnscheduled) sec.appendChild(rowsWrap);
 
     g.items.forEach((r) => {
       const row = document.createElement("div");
@@ -6671,7 +6690,7 @@ function renderCalendarResults(results, updatedTs) {
           openDetailsSheet(found);
         }
       });
-      sec.appendChild(row);
+      rowsWrap.appendChild(row);
     });
     body.appendChild(sec);
   });
@@ -6756,7 +6775,16 @@ document.getElementById("openCalendarBtn")?.addEventListener("click", () => {
   closeToolsMenu();
   openCalendarModal();
 });
-document.getElementById("calendarRefreshBtn")?.addEventListener("click", () => loadCalendarSchedule(true));
+document.getElementById("calendarRefreshBtn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("calendarRefreshBtn");
+  btn?.classList.add("spinning");
+  try {
+    await loadCalendarSchedule(true);
+    showToast("Airing calendar refreshed");
+  } finally {
+    setTimeout(() => btn?.classList.remove("spinning"), 300);
+  }
+});
 document.getElementById("closeCalendarBtn")?.addEventListener("click", closeCalendarModal);
 document.getElementById("doneCalendarBtn")?.addEventListener("click", closeCalendarModal);
 document.getElementById("calendarModal")?.addEventListener("click", (e) => {

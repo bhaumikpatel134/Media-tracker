@@ -1485,3 +1485,108 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
 .tier-row + .tier-row {
   margin-top: 2px !important;
 }
+
+/* ==========================================================
+   v4.0.13 — Calendar Header Alignment & Refresh Button Fix
+   ========================================================== */
+@media (max-width: 699px) {
+  #calendarModal .modal-header {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+  }
+
+  #calendarModal .settings-header-left {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  #calendarModal .settings-header-left > div {
+    min-width: 0 !important;
+  }
+
+  #calendarModal #calendarModalTitle {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    font-size: 1.35rem !important;
+    line-height: 1.15 !important;
+  }
+
+  #calendarModal .sheet-header-actions {
+    flex: 0 0 auto !important;
+    margin-left: auto !important;
+  }
+
+  #calendarModal #calendarRefreshBtn {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 50% !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+}
+
+/* ==========================================================
+   v4.0.14 — Calendar Pill Alignment, Group Cards & Toggle
+   ========================================================== */
+.calendar-group {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  padding: 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.calendar-group + .calendar-group {
+  margin-top: 12px !important;
+}
+
+.calendar-group-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding-bottom: 8px !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+
+.calendar-group-rows {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.calendar-row {
+  align-items: flex-start !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+}
+
+.calendar-meta {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.calendar-badge {
+  align-self: flex-start !important;
+  margin-top: 2px !important;
+  min-width: 44px !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.calendar-toggle-btn {
+  padding: 3px 9px !important;
+  font-size: 0.7rem !important;
+  border-radius: 999px !important;
+}
