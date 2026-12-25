@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.29" />
+  <link rel="stylesheet" href="style.css?v=4.0.30" />
 </head>
 <body>
   <div class="app-shell">
@@ -97,12 +97,18 @@
       </div>
 
       <div class="library-controls">
-        <input
-          type="search"
-          id="searchFilterInput"
-          placeholder="Search your library..."
-          aria-label="Search saved titles"
-        />
+        <div class="library-search-box">
+          <svg class="library-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input
+            type="search"
+            id="searchFilterInput"
+            class="library-search-input"
+            placeholder="Search your library..."
+            aria-label="Search saved titles"
+            autocomplete="off"
+          />
+          <button type="button" id="librarySearchClearBtn" class="library-search-clear hidden" aria-label="Clear library search">&times;</button>
+        </div>
 
         <button
           type="button"
@@ -832,8 +838,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.29"></script>
+  <script src="appearance.js?v=4.0.30"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.29"></script>
+  <script type="module" src="script.js?v=4.0.30"></script>
 </body>
 </html>

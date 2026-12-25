@@ -5902,13 +5902,15 @@ async function fetchAniListDiscoverShelves(mediaType) {
     totalEpisodes: mediaType === "MANGA" ? (m.chapters || null) : (m.episodes || null),
     year: m.seasonYear || m.startDate?.year || "",
     score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}★` : "",
+    isAdult: Boolean(m.isAdult),
     isUpcoming: !m.seasonYear && !m.episodes && !m.chapters && !m.averageScore,
   });
   const hasPoster = (m) => Boolean(m?.coverImage?.large || m?.coverImage?.medium);
+  const filterShelf = (arr) => applyNsfwModeToDiscoverItems((arr || []).filter(hasPoster).map(mapNode)).slice(0, 10);
   return [
-    { key: "airing", title: (mediaType === "MANGA") ? "Publishing Now" : "Airing Now", items: (json.data?.airing?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
-    { key: "upcoming", title: "Upcoming", items: (json.data?.upcoming?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
-    { key: "completed", title: "Recently Completed", items: (json.data?.completed?.media || []).filter(hasPoster).map(mapNode).slice(0, 10) },
+    { key: "airing", title: (mediaType === "MANGA") ? "Publishing Now" : "Airing Now", items: filterShelf(json.data?.airing?.media) },
+    { key: "upcoming", title: "Upcoming", items: filterShelf(json.data?.upcoming?.media) },
+    { key: "completed", title: "Recently Completed", items: filterShelf(json.data?.completed?.media) },
   ].filter((sh) => sh.items.length > 0);
 }
 
@@ -7691,3 +7693,117 @@ document.querySelectorAll("[data-pref-nsfw]").forEach((btn) => {
     applyAppPrefsToUI();
   }, true);
 });
+
+/* ==========================================================
+   v4.0.30 — NSFW Enforcement, Poster Blur & Library Search Clear
+   ========================================================== */
+function isItemNsfw(item) {
+  if (!item) return false;
+  if (item.isAdult === true || item.isNsfw === true) return true;
+  const hay = `${item.title || ""} ${item.notes || ""}`.toLowerCase();
+  return /\b(hentai|ecchi|nsfw|erotica|adult)\b/.test(hay);
+}
+
+function shouldBlurNsfw(item) {
+  if (typeof appPrefs === "undefined" || appPrefs.blurNsfwPosters === false) return false;
+  return isItemNsfw(item);
+}
+
+function attachNsfwBlur(el, item) {
+  if (!el || !shouldBlurNsfw(item)) return;
+  el.classList.add("nsfw-blurred");
+  el.addEventListener("click", (e) => {
+    if (!el.classList.contains("nsfw-revealed")) {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.add("nsfw-revealed");
+    }
+  }, true);
+}
+
+const origRenderDiscoverShelves = renderDiscoverShelves;
+renderDiscoverShelves = function guardedRenderDiscoverShelves(shelves) {
+  const res = origRenderDiscoverShelves(shelves);
+  const container = document.getElementById("discoverContent");
+  if (!container || !Array.isArray(shelves)) return res;
+  const cards = container.querySelectorAll(".discover-card");
+  let idx = 0;
+  shelves.forEach((shelf) => {
+    (shelf?.items || []).forEach((item) => {
+      const card = cards[idx++];
+      const wrap = card?.querySelector(".discover-poster-wrap");
+      if (wrap) attachNsfwBlur(wrap, item);
+    });
+  });
+  return res;
+};
+
+const origQuickAddDiscoverItem = quickAddDiscoverItem;
+quickAddDiscoverItem = async function guardedQuickAddDiscoverItem(item, btnEl) {
+  const res = await origQuickAddDiscoverItem(item, btnEl);
+  if (item?.isAdult) {
+    const match = findMatchingEntry({ title: item.title, category: item.category, externalId: item.externalId });
+    if (match?.match) {
+      match.match.isAdult = true;
+      await persistEntries();
+    }
+  }
+  return res;
+};
+
+const origRenderInRotation = renderInRotation;
+renderInRotation = function guardedRenderInRotation() {
+  if (typeof appPrefs !== "undefined" && appPrefs.hideNsfwFromRotation !== false) {
+    const saved = entries;
+    entries = saved.filter((x) => !isItemNsfw(x));
+    try {
+      return origRenderInRotation();
+    } finally {
+      entries = saved;
+    }
+  }
+  return origRenderInRotation();
+};
+
+const origRenderUpNextQueue = renderUpNextQueue;
+renderUpNextQueue = function guardedRenderUpNextQueue() {
+  if (typeof appPrefs !== "undefined" && appPrefs.hideNsfwFromRotation !== false) {
+    const saved = entries;
+    entries = saved.filter((x) => !isItemNsfw(x));
+    try {
+      return origRenderUpNextQueue();
+    } finally {
+      entries = saved;
+    }
+  }
+  return origRenderUpNextQueue();
+};
+
+const libSearchInput = document.getElementById("searchFilterInput");
+const libSearchClearBtn = document.getElementById("librarySearchClearBtn");
+libSearchInput?.addEventListener("input", () => {
+  libSearchClearBtn?.classList.toggle("hidden", !(libSearchInput.value || "").length);
+});
+libSearchClearBtn?.addEventListener("click", () => {
+  if (!libSearchInput) return;
+  libSearchInput.value = "";
+  libSearchClearBtn.classList.add("hidden");
+  renderLibraryGrid();
+});
+
+const origSaveAppPrefsForV4030 = saveAppPrefs;
+saveAppPrefs = function guardedSaveAppPrefsV4030(next) {
+  const prevBlur = appPrefs?.blurNsfwPosters;
+  const prevHideRot = appPrefs?.hideNsfwFromRotation;
+  const res = origSaveAppPrefsForV4030(next);
+  if (prevBlur !== appPrefs?.blurNsfwPosters || prevHideRot !== appPrefs?.hideNsfwFromRotation) {
+    renderAll();
+    if (upNextVisible) renderUpNextQueue();
+    if (discoverActive) {
+      const q = (discSearchInput?.value || "").trim();
+      if (q.length >= 2) runDiscoverSearch(q, currentDiscoverCategory);
+      else loadAndRenderDiscover(currentDiscoverCategory, false);
+    }
+  }
+  return res;
+};
