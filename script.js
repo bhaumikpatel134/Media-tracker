@@ -5710,15 +5710,7 @@ function applyAppPrefsToUI() {
     btn.setAttribute("aria-pressed", String(btn.dataset.prefHideNsfwRot === (appPrefs.hideNsfwFromRotation !== false ? "on" : "off")));
   });
 
-  const nsfwChip = document.getElementById("discoverNsfwBadge");
-  if (nsfwChip) {
-    if (nsfwMode === "off") {
-      nsfwChip.classList.add("hidden");
-    } else {
-      nsfwChip.textContent = nsfwMode === "only" ? "NSFW: Only" : "NSFW: On";
-      nsfwChip.classList.remove("hidden");
-    }
-  }
+  syncDiscoverNsfwBadge(nsfwMode);
 }
 
 // Hide list tags cleanly via CSS when toggled off
@@ -7669,3 +7661,33 @@ saveAppPrefs = function guardedSaveAppPrefs(next) {
   }
   return res;
 };
+
+/* ==========================================================
+   v4.0.29 — Active-Only NSFW Badge & Live Settings Preview
+   ========================================================== */
+function syncDiscoverNsfwBadge(mode) {
+  const nsfwChip = document.getElementById("discoverNsfwBadge");
+  if (!nsfwChip) return;
+  if (mode === "include") {
+    nsfwChip.textContent = "NSFW: On";
+    nsfwChip.classList.remove("hidden");
+  } else if (mode === "only") {
+    nsfwChip.textContent = "NSFW: Only";
+    nsfwChip.classList.remove("hidden");
+  } else {
+    nsfwChip.classList.add("hidden");
+  }
+}
+
+document.querySelectorAll("[data-pref-nsfw]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    syncDiscoverNsfwBadge(btn.dataset.prefNsfw || "off");
+  });
+});
+
+["closeAppearanceBtn", "settingsBackBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    pendingAppPrefs = { ...appPrefs };
+    applyAppPrefsToUI();
+  }, true);
+});
