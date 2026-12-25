@@ -3786,7 +3786,7 @@ if (mobileLibraryNavBtn) mobileLibraryNavBtn.addEventListener("click", () => {
 });
 if (mobileListsNavBtn) mobileListsNavBtn.addEventListener("click", openListsManager);
 if (mobileSettingsNavBtn) mobileSettingsNavBtn.addEventListener("click", () => document.getElementById("openAppearanceBtn")?.click());
-closeEntrySheetBtn.addEventListener("click", closeEntrySheet);
+closeEntrySheetBtn.addEventListener("click", () => closeEntrySheet());
 
 if (detailsEditFooterBtn) {
   detailsEditFooterBtn.addEventListener("click", () => {
@@ -3803,7 +3803,7 @@ if (sheetBackToDetailsBtn) {
 }
 
 if (detailsCloseFooterBtn) {
-  detailsCloseFooterBtn.addEventListener("click", closeEntrySheet);
+  detailsCloseFooterBtn.addEventListener("click", () => closeEntrySheet());
 }
 
 if (detailsQuickPlusBtn) {
@@ -7212,6 +7212,16 @@ closeEntrySheet = function guardedCloseEntrySheet() {
   }
   return res;
 };
+
+// Forget "came from Account" once the Calendar itself is dismissed
+["closeCalendarBtn", "doneCalendarBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => { returnToAccountFromCalendar = false; });
+});
+calModalForStack?.addEventListener("click", (e) => {
+  if (e.target !== calModalForStack) return;
+  returnToAccountFromCalendar = false;
+  returnToAccountFromShortcut = false;
+});
 
 const calBackBtnEl = document.getElementById("calendarBackBtn");
 if (calBackBtnEl && !calBackBtnEl.dataset.v4019CalBack) {
