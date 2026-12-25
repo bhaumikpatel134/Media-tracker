@@ -1808,3 +1808,15 @@ html body #pickerBackdrop.picker-backdrop, html body #pickerBackdrop { z-index: 
   #entrySheetBackdrop .bottom-sheet { width: 100% !important; max-width: 100% !important; height: 100dvh !important; max-height: 100dvh !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; overflow-y: auto !important; padding: calc(14px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom)) !important; }
   #entrySheetBackdrop .sheet-grabber { display: none !important; }
 }
+
+/* ==========================================================
+   v4.0.23 — Cap-Locked Visual State for Steppers & +1 Badges
+   ========================================================== */
+.stepper-plus.is-cap-locked,
+.grid-plus-btn.is-cap-locked {
+  background: var(--surface-3) !important;
+  color: var(--text-muted) !important;
+  border: 1px solid var(--border-strong) !important;
+  opacity: 0.55 !important;
+  box-shadow: none !important;
+}

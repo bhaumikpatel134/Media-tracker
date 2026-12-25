@@ -780,11 +780,16 @@ function syncStepperCapsUI() {
     seasonTotalLabel.textContent = `/${maxSea}`;
     const curSea = Math.max(1, parseInt(seasonInput.value, 10) || 1);
     if (curSea > maxSea) seasonInput.value = String(maxSea);
-    stepSeasonPlusBtn.disabled = curSea >= maxSea;
+    const seaAtCap = curSea >= maxSea;
+    stepSeasonPlusBtn.disabled = false;
+    stepSeasonPlusBtn.setAttribute("aria-disabled", String(seaAtCap));
+    stepSeasonPlusBtn.classList.toggle("is-cap-locked", seaAtCap);
   } else {
     seasonInput.removeAttribute("max");
     seasonTotalLabel.textContent = "/?";
     stepSeasonPlusBtn.disabled = false;
+    stepSeasonPlusBtn.setAttribute("aria-disabled", "false");
+    stepSeasonPlusBtn.classList.remove("is-cap-locked");
   }
 
   if (maxEp) {
@@ -792,11 +797,16 @@ function syncStepperCapsUI() {
     episodeTotalLabel.textContent = `/${maxEp}`;
     const curEp = Math.max(1, parseInt(episodeInput.value, 10) || 1);
     if (curEp > maxEp) episodeInput.value = String(maxEp);
-    stepEpisodePlusBtn.disabled = curEp >= maxEp;
+    const epAtCap = curEp >= maxEp;
+    stepEpisodePlusBtn.disabled = false;
+    stepEpisodePlusBtn.setAttribute("aria-disabled", String(epAtCap));
+    stepEpisodePlusBtn.classList.toggle("is-cap-locked", epAtCap);
   } else {
     episodeInput.removeAttribute("max");
     episodeTotalLabel.textContent = "/?";
     stepEpisodePlusBtn.disabled = false;
+    stepEpisodePlusBtn.setAttribute("aria-disabled", "false");
+    stepEpisodePlusBtn.classList.remove("is-cap-locked");
   }
 
   if (resetApiCapBtn) {
@@ -3401,15 +3411,15 @@ function syncDetailsProgressCard(item) {
     detailsQuickPlusBtn.classList.add("hidden");
   } else {
     detailsQuickPlusBtn.classList.remove("hidden");
-    if (item.category === "Movie") {
+    if (item.category === "Movie" || isAtCap) {
       detailsQuickPlusBtn.textContent = "Mark Completed";
       detailsQuickPlusBtn.disabled = false;
     } else if (item.category === "Comic") {
       detailsQuickPlusBtn.textContent = "+1 Ch";
-      detailsQuickPlusBtn.disabled = isAtCap;
+      detailsQuickPlusBtn.disabled = false;
     } else {
       detailsQuickPlusBtn.textContent = "+1 Ep";
-      detailsQuickPlusBtn.disabled = isAtCap;
+      detailsQuickPlusBtn.disabled = false;
     }
   }
 }
@@ -3938,7 +3948,13 @@ if (detailsQuickPlusBtn) {
   detailsQuickPlusBtn.addEventListener("click", async () => {
     const item = entries.find((x) => x.id === activeDetailsItemId);
     if (!item) return;
-    await quickIncrementCard(item.id);
+    const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
+    const isAtCap = Boolean(maxEp && (parseInt(item.episode, 10) || 0) >= maxEp);
+    if (item.category === "Movie" || isAtCap) {
+      await markEntryCompleted(item.id);
+    } else {
+      await quickIncrementCard(item.id);
+    }
     syncDetailsProgressCard(item);
   });
 }
@@ -4247,6 +4263,33 @@ async function quickIncrementCard(id) {
   }
 }
 
+
+async function markEntryCompleted(id) {
+  const item = entries.find((x) => x.id === id);
+  if (!item) return;
+  const prevSnapshot = {
+    status: item.status,
+    season: item.season,
+    episode: item.episode,
+    timestamp: item.timestamp,
+    updatedAt: item.updatedAt
+  };
+  item.status = "Completed";
+  if (!isReadingCategory(item.category)) item.timestamp = "";
+  item.updatedAt = Date.now();
+  renderAll();
+  await persistEntries();
+  showUndoToast(`Completed "${item.title}"`, async () => {
+    Object.assign(item, prevSnapshot);
+    renderAll();
+    if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
+      syncDetailsProgressCard(item);
+    }
+    await persistEntries();
+    showToast("Undid completion");
+  });
+}
+
 async function deleteEntry(item) {
   const confirmed = await showDarkDialog({
     title: "Delete Entry",
@@ -4483,21 +4526,35 @@ function renderInRotation() {
     const actionBtn = document.createElement("button");
     actionBtn.type = "button";
     actionBtn.className = "hero-action-btn";
-    if (item.category === "Movie") {
+    const isMaxReadyToComplete = item.category !== "Movie" && isAtCap && normalizedStat !== "Completed";
+    if (item.category === "Movie" || isMaxReadyToComplete) {
       actionBtn.textContent = "Mark Completed";
+      actionBtn.disabled = false;
+      actionBtn.onclick = (e) => {
+        e.stopPropagation();
+        rotationPaused = true;
+        stopRotationAutoScroll();
+        markEntryCompleted(item.id);
+      };
     } else if (isReadingCategory(item.category)) {
       actionBtn.textContent = "+1 Ch";
-      actionBtn.disabled = isAtCap;
+      actionBtn.disabled = false;
+      actionBtn.onclick = (e) => {
+        e.stopPropagation();
+        rotationPaused = true;
+        stopRotationAutoScroll();
+        quickIncrementCard(item.id);
+      };
     } else {
       actionBtn.textContent = "+1 Ep";
-      actionBtn.disabled = isAtCap;
+      actionBtn.disabled = false;
+      actionBtn.onclick = (e) => {
+        e.stopPropagation();
+        rotationPaused = true;
+        stopRotationAutoScroll();
+        quickIncrementCard(item.id);
+      };
     }
-    actionBtn.onclick = (e) => {
-      e.stopPropagation();
-      rotationPaused = true;
-      stopRotationAutoScroll();
-      quickIncrementCard(item.id);
-    };
 
     footer.appendChild(noteHint);
     footer.appendChild(actionBtn);
@@ -4976,7 +5033,9 @@ function renderLibraryGrid() {
       plusBtn.type = "button";
       plusBtn.className = "grid-plus-btn";
       plusBtn.textContent = "+1";
-      plusBtn.disabled = isAtCap;
+      plusBtn.disabled = false;
+      plusBtn.classList.toggle("is-cap-locked", isAtCap);
+      plusBtn.setAttribute("aria-disabled", String(isAtCap));
       plusBtn.setAttribute("aria-label", `Increment ${item.title}`);
       plusBtn.onclick = (e) => {
         e.stopPropagation();
