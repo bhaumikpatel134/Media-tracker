@@ -3784,7 +3784,7 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   sheetRefreshBtn.classList.add("hidden");
   sheetModeBadge.textContent = "Library";
   sheetTitle.textContent = "Add Media";
-  submitBtn.textContent = "Add to List";
+  submitBtn.textContent = "Save to Library";
   saveAndAnotherBtn.classList.remove("hidden");
   sheetActions.classList.add("two-col");
   sheetDeleteRow.classList.add("hidden");

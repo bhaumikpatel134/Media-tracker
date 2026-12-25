@@ -1894,3 +1894,85 @@ html body #pickerBackdrop.picker-backdrop, html body #pickerBackdrop { z-index: 
   color: var(--text-muted) !important;
   border: 1px solid var(--border) !important;
 }
+
+/* ==========================================================
+   v4.0.26 — Static Tracking Details Card & Sticky Action Footers
+   ========================================================== */
+.tracking-details-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.tracking-details-heading {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--primary);
+  margin-bottom: 10px;
+}
+
+.tracking-details-card .collection-assignment {
+  background: var(--surface) !important;
+  margin-bottom: 0 !important;
+}
+
+.tracking-details-card .form-group:last-child {
+  margin-bottom: 0;
+}
+
+/* Sticky Save / Save & Add Another footer on Add & Edit sheets */
+#mediaForm .sheet-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  margin: 12px -16px -6px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 699px) {
+  #entrySheetBackdrop .bottom-sheet #mediaForm .sheet-actions {
+    margin: 12px -16px -22px;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  #sheetDeleteRow {
+    padding-bottom: 8px;
+  }
+}
+
+/* Sticky action buttons inside Already Added / Conflict dialog */
+#dialogModal .modal-card {
+  display: flex;
+  flex-direction: column;
+}
+
+#dialogModal #dialogMessage {
+  overflow-y: auto;
+  max-height: 45dvh;
+}
+
+#dialogModal .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  margin: 10px -18px -18px;
+  padding: 12px 18px 16px;
+}
+
+/* Light mode polish for Tracking details card */
+:root[data-theme="light"] .tracking-details-card {
+  background: var(--surface-2) !important;
+  border-color: var(--border-strong) !important;
+}
+
+:root[data-theme="light"] .tracking-details-card .collection-assignment {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+}

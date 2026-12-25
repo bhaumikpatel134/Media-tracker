@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.25" />
+  <link rel="stylesheet" href="style.css?v=4.0.26" />
 </head>
 <body>
   <div class="app-shell">
@@ -335,54 +335,58 @@
           </div>
         </div>
 
-        <!-- Timestamp & Notes Always Visible -->
-        <div class="form-row-two" id="metaInputsRow">
-          <div class="form-group" id="timestampGroup">
-            <label for="timestampInput">Timestamp (HH:MM:SS)</label>
-            <input
-              type="text"
-              id="timestampInput"
-              placeholder="00:14:32"
-              inputmode="numeric"
-              maxlength="8"
-            />
-          </div>
+        <!-- Tracking details (static card, no collapsible toggle) -->
+        <section class="tracking-details-card" aria-label="Tracking details">
+          <div class="tracking-details-heading">Tracking details</div>
 
-          <div class="form-group" id="manualTotalGroup">
-            <div class="label-with-action">
-              <label for="manualTotalInput" id="manualTotalLabel">Total Eps (cap)</label>
-              <button type="button" id="resetApiCapBtn" class="cap-reset-btn hidden" title="Reset to original API count">Reset</button>
+          <div class="form-row-two" id="metaInputsRow">
+            <div class="form-group" id="timestampGroup">
+              <label for="timestampInput">Timestamp (HH:MM:SS)</label>
+              <input
+                type="text"
+                id="timestampInput"
+                placeholder="00:14:32"
+                inputmode="numeric"
+                maxlength="8"
+              />
             </div>
-            <input type="number" id="manualTotalInput" min="1" placeholder="Optional" inputmode="numeric" />
-          </div>
-        </div>
 
-        <div class="form-row-two" id="ratingRewatchRow">
-          <div class="form-group">
-            <label for="ratingInput">Rating (1–10)</label>
-            <input type="number" id="ratingInput" min="1" max="10" step="0.5" placeholder="Optional" inputmode="decimal" />
-          </div>
-          <div class="form-group">
-            <label for="rewatchInput">Rewatches</label>
-            <div class="rewatch-inline">
-              <input type="number" id="rewatchInput" min="0" value="0" inputmode="numeric" />
-              <button type="button" id="stepRewatchPlusBtn" class="btn btn-secondary btn-sm" aria-label="Increment rewatch count">+1</button>
+            <div class="form-group" id="manualTotalGroup">
+              <div class="label-with-action">
+                <label for="manualTotalInput" id="manualTotalLabel">Total Eps (cap)</label>
+                <button type="button" id="resetApiCapBtn" class="cap-reset-btn hidden" title="Reset to original API count">Reset</button>
+              </div>
+              <input type="number" id="manualTotalInput" min="1" placeholder="Optional" inputmode="numeric" />
             </div>
           </div>
-        </div>
 
-        <div class="form-group">
-          <label for="notesInput">Notes (optional)</label>
-          <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
-        </div>
+          <div class="form-row-two" id="ratingRewatchRow">
+            <div class="form-group">
+              <label for="ratingInput">Rating (1–10)</label>
+              <input type="number" id="ratingInput" min="1" max="10" step="0.5" placeholder="Optional" inputmode="decimal" />
+            </div>
+            <div class="form-group">
+              <label for="rewatchInput">Rewatches</label>
+              <div class="rewatch-inline">
+                <input type="number" id="rewatchInput" min="0" value="0" inputmode="numeric" />
+                <button type="button" id="stepRewatchPlusBtn" class="btn btn-secondary btn-sm" aria-label="Increment rewatch count">+1</button>
+              </div>
+            </div>
+          </div>
 
-        <fieldset class="form-group collection-assignment">
-          <legend>Add to lists <span>(optional)</span></legend>
-          <div id="entryListChoices" class="entry-list-choices"></div>
-        </fieldset>
+          <div class="form-group">
+            <label for="notesInput">Notes (optional)</label>
+            <input type="text" id="notesInput" placeholder="Arc, sub/dub, platform, or reminder..." />
+          </div>
+
+          <fieldset class="form-group collection-assignment">
+            <legend>Add to lists <span>(optional)</span></legend>
+            <div id="entryListChoices" class="entry-list-choices"></div>
+          </fieldset>
+        </section>
 
         <div class="sheet-actions">
-          <button type="submit" id="submitBtn" class="btn btn-primary btn-full">Add to List</button>
+          <button type="submit" id="submitBtn" class="btn btn-primary btn-full">Save to Library</button>
           <button type="button" id="saveAndAnotherBtn" class="btn btn-secondary btn-full">Save &amp; Add Another</button>
         </div>
 
@@ -787,8 +791,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.25"></script>
+  <script src="appearance.js?v=4.0.26"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.25"></script>
+  <script type="module" src="script.js?v=4.0.26"></script>
 </body>
 </html>
