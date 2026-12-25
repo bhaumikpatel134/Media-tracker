@@ -7147,7 +7147,7 @@ if (syncNowBtnEl && !syncNowBtnEl.dataset.v4011Wired) {
   }, true);
 });
 
-// v4.0.18: Full-page Calendar details return + seamless Account Export/Import overlay
+// v4.0.19: Calendar -> Details -> Close/X uses the same clean return stack as Account Export/Import
 let returnToCalendarFromDetails = false;
 let returnToAccountFromCalendar = false;
 let accountIoPendingTimer = null;
@@ -7160,9 +7160,20 @@ function clearAccountIoPending() {
   document.body.classList.remove("account-io-pending");
 }
 
+function restoreCalendarAfterDetails() {
+  const calModal = document.getElementById("calendarModal");
+  if (!calModal) return;
+  if (returnToAccountFromCalendar) {
+    returnToAccountFromShortcut = true;
+  }
+  calModal.classList.remove("hidden");
+  calModal.scrollTop = 0;
+  syncModalScrollState();
+}
+
 const authModalForStack = document.getElementById("authModal");
-if (authModalForStack && !authModalForStack.dataset.v4018AcctStack) {
-  authModalForStack.dataset.v4018AcctStack = "1";
+if (authModalForStack && !authModalForStack.dataset.v4019AcctStack) {
+  authModalForStack.dataset.v4019AcctStack = "1";
   authModalForStack.addEventListener("click", (e) => {
     const shortcut = e.target.closest("#acctOpenCalendarBtn, #acctOpenStatsBtn, #acctOpenTierBtn, #acctOpenListsBtn, #accountOpenSettingsBtn");
     if (shortcut && window.innerWidth < 700) {
@@ -7175,8 +7186,8 @@ if (authModalForStack && !authModalForStack.dataset.v4018AcctStack) {
 }
 
 const calModalForStack = document.getElementById("calendarModal");
-if (calModalForStack && !calModalForStack.dataset.v4018CalStack) {
-  calModalForStack.dataset.v4018CalStack = "1";
+if (calModalForStack && !calModalForStack.dataset.v4019CalStack) {
+  calModalForStack.dataset.v4019CalStack = "1";
   calModalForStack.addEventListener("click", (e) => {
     const row = e.target.closest(".calendar-row");
     if (row && window.innerWidth < 700) {
@@ -7191,25 +7202,20 @@ if (calModalForStack && !calModalForStack.dataset.v4018CalStack) {
 
 const origCloseEntrySheetForStack = closeEntrySheet;
 closeEntrySheet = function guardedCloseEntrySheet() {
+  const shouldReturnToCalendar = returnToCalendarFromDetails && window.innerWidth < 700;
+  returnToCalendarFromDetails = false;
   entrySheetBackdrop?.classList.remove("calendar-details-fullpage");
   const res = origCloseEntrySheetForStack();
-  if (returnToCalendarFromDetails && window.innerWidth < 700) {
-    returnToCalendarFromDetails = false;
-    const calModal = document.getElementById("calendarModal");
-    if (calModal) {
-      if (returnToAccountFromCalendar) {
-        returnToAccountFromShortcut = true;
-      }
-      calModal.classList.remove("hidden");
-      syncModalScrollState();
-    }
+  if (shouldReturnToCalendar) {
+    restoreCalendarAfterDetails();
+    requestAnimationFrame(() => restoreCalendarAfterDetails());
   }
   return res;
 };
 
 const calBackBtnEl = document.getElementById("calendarBackBtn");
-if (calBackBtnEl && !calBackBtnEl.dataset.v4018CalBack) {
-  calBackBtnEl.dataset.v4018CalBack = "1";
+if (calBackBtnEl && !calBackBtnEl.dataset.v4019CalBack) {
+  calBackBtnEl.dataset.v4019CalBack = "1";
   calBackBtnEl.addEventListener("click", () => {
     if (returnToAccountFromCalendar && window.innerWidth < 700) {
       returnToAccountFromCalendar = false;
@@ -7220,8 +7226,8 @@ if (calBackBtnEl && !calBackBtnEl.dataset.v4018CalBack) {
 
 ["accountExportBtn", "accountImportBtn"].forEach((id) => {
   const btn = document.getElementById(id);
-  if (!btn || btn.dataset.v4018AcctReturn) return;
-  btn.dataset.v4018AcctReturn = "1";
+  if (!btn || btn.dataset.v4019AcctReturn) return;
+  btn.dataset.v4019AcctReturn = "1";
   btn.addEventListener("click", () => {
     if (window.innerWidth < 700) {
       returnToAccountFromShortcut = true;
@@ -7238,8 +7244,8 @@ if (calBackBtnEl && !calBackBtnEl.dataset.v4018CalBack) {
   }, true);
 });
 
-if (importFileInput && !importFileInput.dataset.v4018ImportReturn) {
-  importFileInput.dataset.v4018ImportReturn = "1";
+if (importFileInput && !importFileInput.dataset.v4019ImportReturn) {
+  importFileInput.dataset.v4019ImportReturn = "1";
   importFileInput.addEventListener("change", () => {
     if (returnToAccountFromShortcut && window.innerWidth < 700) {
       const checkReopen = () => {
