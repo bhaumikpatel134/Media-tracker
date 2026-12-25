@@ -1730,3 +1730,31 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
 .sheet-backdrop {
   z-index: 320 !important;
 }
+
+/* ==========================================================
+   v4.0.18 — Calendar Full-Page Details & Account I/O Overlay
+   ========================================================== */
+@media (max-width: 699px) {
+  .sheet-backdrop.calendar-details-fullpage {
+    padding: 0 !important;
+    align-items: stretch !important;
+    background: var(--bg) !important;
+  }
+
+  .sheet-backdrop.calendar-details-fullpage .bottom-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    padding: calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)) !important;
+  }
+
+  body.account-io-pending #authModal.modal-backdrop {
+    display: flex !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    z-index: 260 !important;
+  }
+}

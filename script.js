@@ -7147,13 +7147,22 @@ if (syncNowBtnEl && !syncNowBtnEl.dataset.v4011Wired) {
   }, true);
 });
 
-// v4.0.17: Preserve Account <-> Calendar <-> Details stack & Export/Import return on mobile
+// v4.0.18: Full-page Calendar details return + seamless Account Export/Import overlay
 let returnToCalendarFromDetails = false;
 let returnToAccountFromCalendar = false;
+let accountIoPendingTimer = null;
+
+function clearAccountIoPending() {
+  if (accountIoPendingTimer) {
+    clearTimeout(accountIoPendingTimer);
+    accountIoPendingTimer = null;
+  }
+  document.body.classList.remove("account-io-pending");
+}
 
 const authModalForStack = document.getElementById("authModal");
-if (authModalForStack && !authModalForStack.dataset.v4017AcctStack) {
-  authModalForStack.dataset.v4017AcctStack = "1";
+if (authModalForStack && !authModalForStack.dataset.v4018AcctStack) {
+  authModalForStack.dataset.v4018AcctStack = "1";
   authModalForStack.addEventListener("click", (e) => {
     const shortcut = e.target.closest("#acctOpenCalendarBtn, #acctOpenStatsBtn, #acctOpenTierBtn, #acctOpenListsBtn, #accountOpenSettingsBtn");
     if (shortcut && window.innerWidth < 700) {
@@ -7166,12 +7175,13 @@ if (authModalForStack && !authModalForStack.dataset.v4017AcctStack) {
 }
 
 const calModalForStack = document.getElementById("calendarModal");
-if (calModalForStack && !calModalForStack.dataset.v4017CalStack) {
-  calModalForStack.dataset.v4017CalStack = "1";
+if (calModalForStack && !calModalForStack.dataset.v4018CalStack) {
+  calModalForStack.dataset.v4018CalStack = "1";
   calModalForStack.addEventListener("click", (e) => {
     const row = e.target.closest(".calendar-row");
     if (row && window.innerWidth < 700) {
       returnToCalendarFromDetails = true;
+      entrySheetBackdrop?.classList.add("calendar-details-fullpage");
       if (!authModal.classList.contains("hidden") || returnToAccountFromShortcut) {
         returnToAccountFromCalendar = true;
       }
@@ -7181,6 +7191,7 @@ if (calModalForStack && !calModalForStack.dataset.v4017CalStack) {
 
 const origCloseEntrySheetForStack = closeEntrySheet;
 closeEntrySheet = function guardedCloseEntrySheet() {
+  entrySheetBackdrop?.classList.remove("calendar-details-fullpage");
   const res = origCloseEntrySheetForStack();
   if (returnToCalendarFromDetails && window.innerWidth < 700) {
     returnToCalendarFromDetails = false;
@@ -7197,8 +7208,8 @@ closeEntrySheet = function guardedCloseEntrySheet() {
 };
 
 const calBackBtnEl = document.getElementById("calendarBackBtn");
-if (calBackBtnEl && !calBackBtnEl.dataset.v4017CalBack) {
-  calBackBtnEl.dataset.v4017CalBack = "1";
+if (calBackBtnEl && !calBackBtnEl.dataset.v4018CalBack) {
+  calBackBtnEl.dataset.v4018CalBack = "1";
   calBackBtnEl.addEventListener("click", () => {
     if (returnToAccountFromCalendar && window.innerWidth < 700) {
       returnToAccountFromCalendar = false;
@@ -7209,22 +7220,26 @@ if (calBackBtnEl && !calBackBtnEl.dataset.v4017CalBack) {
 
 ["accountExportBtn", "accountImportBtn"].forEach((id) => {
   const btn = document.getElementById(id);
-  if (!btn || btn.dataset.v4017AcctReturn) return;
-  btn.dataset.v4017AcctReturn = "1";
+  if (!btn || btn.dataset.v4018AcctReturn) return;
+  btn.dataset.v4018AcctReturn = "1";
   btn.addEventListener("click", () => {
     if (window.innerWidth < 700) {
       returnToAccountFromShortcut = true;
-      setTimeout(() => {
+      authModal.classList.remove("hidden");
+      document.body.classList.add("account-io-pending");
+      clearTimeout(accountIoPendingTimer);
+      accountIoPendingTimer = setTimeout(() => {
+        clearAccountIoPending();
         if (dialogModal.classList.contains("hidden") && typeof reopenAccountIfNeeded === "function") {
           reopenAccountIfNeeded();
         }
-      }, 650);
+      }, 900);
     }
   }, true);
 });
 
-if (importFileInput && !importFileInput.dataset.v4017ImportReturn) {
-  importFileInput.dataset.v4017ImportReturn = "1";
+if (importFileInput && !importFileInput.dataset.v4018ImportReturn) {
+  importFileInput.dataset.v4018ImportReturn = "1";
   importFileInput.addEventListener("change", () => {
     if (returnToAccountFromShortcut && window.innerWidth < 700) {
       const checkReopen = () => {
@@ -7232,6 +7247,7 @@ if (importFileInput && !importFileInput.dataset.v4017ImportReturn) {
           setTimeout(checkReopen, 250);
           return;
         }
+        clearAccountIoPending();
         if (typeof reopenAccountIfNeeded === "function") reopenAccountIfNeeded();
       };
       setTimeout(checkReopen, 350);
