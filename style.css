@@ -1723,3 +1723,10 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
   color: var(--text-muted) !important;
   margin-top: 2px !important;
 }
+
+/* ==========================================================
+   v4.0.16 — Sheet Z-Index Above Full-Page Mobile Views
+   ========================================================== */
+.sheet-backdrop {
+  z-index: 320 !important;
+}

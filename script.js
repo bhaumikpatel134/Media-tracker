@@ -327,7 +327,7 @@ function renderListTitlesChecklist() {
         if (idx !== -1) current.splice(idx, 1);
       }
       item.lists = current;
-      if (!preserveOrderOnInc) item.updatedAt = Date.now();
+      if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
       const updatedCount = entries.filter((x) => (x.lists || []).includes(activeBulkListName)).length;
       if (summaryEl) summaryEl.textContent = `${updatedCount} in “${activeBulkListName}”`;
       renderManagedLists();
@@ -2293,7 +2293,7 @@ async function refreshSingleEntryMetadata(item, silent = false) {
     }
 
     if (didUpdate) {
-      if (!preserveOrderOnInc) item.updatedAt = Date.now();
+      if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
       renderAll();
       await persistEntries();
     }
@@ -4068,7 +4068,7 @@ async function quickIncrementCard(id) {
   if (item.category === "Movie") {
     item.status = "Completed";
     item.timestamp = "";
-    if (!preserveOrderOnInc) item.updatedAt = Date.now();
+    if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
     toastMsg = `Completed "${item.title}"`;
   } else {
     const maxEp = parsePositiveIntOrNull(item.totalEpisodes);
@@ -4078,7 +4078,7 @@ async function quickIncrementCard(id) {
       item.episode = maxEp;
       item.status = "Completed";
       if (!isReadingCategory(item.category)) item.timestamp = "";
-      if (!preserveOrderOnInc) item.updatedAt = Date.now();
+      if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
       toastMsg = `Completed "${item.title}"`;
     } else {
       const nextEp = maxEp ? Math.min(maxEp, currentEp + 1) : currentEp + 1;
@@ -4096,7 +4096,7 @@ async function quickIncrementCard(id) {
         const unit = isReadingCategory(item.category) ? `Ch ${nextEp}` : `Ep ${nextEp}`;
         toastMsg = `${item.title} → ${unit}`;
       }
-      if (!preserveOrderOnInc) item.updatedAt = Date.now();
+      if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
     }
   }
 
@@ -7146,3 +7146,56 @@ if (syncNowBtnEl && !syncNowBtnEl.dataset.v4011Wired) {
     if (typeof reopenAccountIfNeeded === "function") setTimeout(reopenAccountIfNeeded, 0);
   }, true);
 });
+
+// v4.0.16: Reopen Airing Calendar when closing Details sheet on mobile
+let returnToCalendarFromDetails = false;
+
+const calModalForStack = document.getElementById("calendarModal");
+if (calModalForStack && !calModalForStack.dataset.v4016CalStack) {
+  calModalForStack.dataset.v4016CalStack = "1";
+  calModalForStack.addEventListener("click", (e) => {
+    const row = e.target.closest(".calendar-row");
+    if (row && window.innerWidth < 700) {
+      returnToCalendarFromDetails = true;
+    }
+  }, true);
+}
+
+const origCloseEntrySheetForStack = closeEntrySheet;
+closeEntrySheet = function guardedCloseEntrySheet() {
+  const res = origCloseEntrySheetForStack();
+  if (returnToCalendarFromDetails && window.innerWidth < 700) {
+    returnToCalendarFromDetails = false;
+    const calModal = document.getElementById("calendarModal");
+    if (calModal) {
+      calModal.classList.remove("hidden");
+      syncModalScrollState();
+    }
+  }
+  return res;
+};
+
+// v4.0.16: Reopen Account after Export / Import JSON on mobile
+["accountExportBtn", "accountImportBtn"].forEach((id) => {
+  const btn = document.getElementById(id);
+  if (!btn || btn.dataset.v4016AcctReturn) return;
+  btn.dataset.v4016AcctReturn = "1";
+  btn.addEventListener("click", () => {
+    if (window.innerWidth < 700) {
+      returnToAccountFromShortcut = true;
+    }
+  }, true);
+});
+
+if (importFileInput && !importFileInput.dataset.v4016ImportReturn) {
+  importFileInput.dataset.v4016ImportReturn = "1";
+  importFileInput.addEventListener("change", () => {
+    if (returnToAccountFromShortcut && window.innerWidth < 700) {
+      setTimeout(() => {
+        if (dialogModal.classList.contains("hidden") && typeof reopenAccountIfNeeded === "function") {
+          reopenAccountIfNeeded();
+        }
+      }, 300);
+    }
+  });
+}
