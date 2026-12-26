@@ -2846,3 +2846,44 @@ textarea {
   margin-top: auto !important;
   align-self: flex-start !important;
 }
+
+/* Related Seasons & Sequels: equal-height vertical cards with aligned bottom action */
+.details-relations-strip {
+  display: grid !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: minmax(118px, 1fr) !important;
+  gap: 10px !important;
+  align-items: stretch !important;
+  overflow-x: auto !important;
+}
+
+.details-relations-strip .relation-pill-card {
+  flex: none !important;
+  width: auto !important;
+  max-height: none !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 6px !important;
+  padding: 6px !important;
+}
+
+.details-relations-strip .relation-thumb {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+}
+
+.details-relations-strip .relation-info {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.details-relations-strip .relation-action-btn {
+  margin-top: auto !important;
+  align-self: stretch !important;
+}
