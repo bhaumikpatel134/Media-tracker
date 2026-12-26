@@ -3742,8 +3742,15 @@ async function openDetailsSheet(item) {
     detailsNoteBox.classList.add("hidden");
   }
 
-  renderRichDetailsPayload(null, item);
-  detailsLoadingBar.classList.remove("hidden");
+  const cacheKey = getDetailsCacheKey(item);
+  const cachedRich = getCachedDetails(cacheKey);
+  if (cachedRich) {
+    renderRichDetailsPayload(cachedRich, item);
+    detailsLoadingBar.classList.add("hidden");
+  } else {
+    renderRichDetailsPayload(null, item);
+    detailsLoadingBar.classList.remove("hidden");
+  }
 
   revealEntrySheet();
 
@@ -3786,6 +3793,10 @@ async function openDetailsSheet(item) {
         detailsSubline.textContent = "Could not load details • Tap ↻ to retry";
         detailsSubline.classList.remove("hidden");
       }
+    }
+  } finally {
+    if (fetchToken === activeDetailsFetchToken) {
+      detailsLoadingBar.classList.add("hidden");
     }
   }
 }

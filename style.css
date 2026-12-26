@@ -2743,3 +2743,10 @@ textarea {
 #detailsEditFooterBtn svg {
   flex-shrink: 0 !important;
 }
+
+/* ==========================================================
+   v4.0.39 — Details Loading Bar Hidden Guard
+   ========================================================== */
+#detailsLoadingBar.hidden {
+  display: none !important;
+}
