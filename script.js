@@ -3405,6 +3405,45 @@ async function fetchRichDetailsForItem(item, signal = new AbortController().sign
   return data;
 }
 
+function renderDetailsProgressSegments(item, normalizedStat) {
+  const totalEp = parsePositiveIntOrNull(item.totalEpisodes);
+  const cleanTs = isReadingCategory(item.category) ? "" : getEffectiveTimestamp(item.timestamp);
+  const parts = [];
+
+  if (item.category === "Movie") {
+    parts.push(`<span class="details-unit-tag">Movie</span>`);
+    if (normalizedStat === "Completed") {
+      parts.push(`<span class="details-cap-text">Completed</span>`);
+    } else if (cleanTs) {
+      parts.push(`<span class="details-cap-text">Paused at <strong class="details-num-strong">${cleanTs}</strong></span>`);
+    }
+  } else if (isReadingCategory(item.category)) {
+    const cur = Math.max(1, parseInt(item.episode, 10) || 1);
+    parts.push(`<span class="details-unit-tag">Ch</span>`);
+    parts.push(
+      totalEp
+        ? `<strong class="details-num-strong">${cur}</strong><span class="details-cap-text"> / ${totalEp}</span>`
+        : `<strong class="details-num-strong">${cur}</strong>`
+    );
+    if (normalizedStat === "Completed") parts.push(`<span class="details-cap-text">• Done</span>`);
+  } else {
+    const cur = Math.max(1, parseInt(item.episode, 10) || 1);
+    if (item.category === "Series" || item.category === "K-Drama") {
+      parts.push(`<span class="details-unit-tag">S${item.season || 1}</span>`);
+    }
+    parts.push(`<span class="details-unit-tag">Ep</span>`);
+    parts.push(
+      totalEp
+        ? `<strong class="details-num-strong">${cur}</strong><span class="details-cap-text"> / ${totalEp}</span>`
+        : `<strong class="details-num-strong">${cur}</strong><span class="details-cap-text"> / ?</span>`
+    );
+    if (cleanTs && normalizedStat !== "Completed") {
+      parts.push(`<span class="details-cap-text">• ${cleanTs}</span>`);
+    }
+  }
+  return parts.join(" ");
+}
+
 function syncDetailsProgressCard(item) {
   if (!item) return;
   const normalizedStat = normalizeStatusForCategory(item.status, item.category);
@@ -3414,7 +3453,7 @@ function syncDetailsProgressCard(item) {
 
   detailsStatusPill.textContent = normalizedStat;
   detailsStatusPill.classList.toggle("completed", normalizedStat === "Completed");
-  detailsProgressText.textContent = formatCardProgressText(item, normalizedStat);
+  detailsProgressText.innerHTML = renderDetailsProgressSegments(item, normalizedStat);
 
   if (pct !== null) {
     detailsProgressTrack.classList.remove("hidden");

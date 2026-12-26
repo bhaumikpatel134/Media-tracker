@@ -2641,3 +2641,105 @@ textarea {
 .autocomplete-wrapper .suggestion-manual .suggestion-title {
   color: var(--primary) !important;
 }
+
+/* ==========================================================
+   v4.0.38 — Details Sheet Progress Hierarchy, Loading & Footer
+   ========================================================== */
+.details-progress-box {
+  padding: 12px 14px !important;
+  gap: 10px !important;
+  border: 1px solid var(--border) !important;
+}
+
+.details-progress-top > div {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.details-status-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  font-size: 0.7rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em !important;
+  background: color-mix(in srgb, var(--primary) 16%, transparent) !important;
+  color: var(--primary) !important;
+}
+
+.details-status-pill.completed {
+  background: var(--success-bg) !important;
+  color: var(--success) !important;
+}
+
+.details-progress-text {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-size: 0.88rem !important;
+  color: var(--text) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.details-unit-tag {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 2px 7px !important;
+  border-radius: 6px !important;
+  font-size: 0.7rem !important;
+  font-weight: 800 !important;
+  background: var(--surface-3) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+}
+
+.details-num-strong {
+  font-size: 0.96rem !important;
+  font-weight: 800 !important;
+  color: var(--text) !important;
+}
+
+.details-cap-text {
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  color: var(--text-muted) !important;
+}
+
+#detailsLoadingBar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  padding: 10px 12px !important;
+  border-radius: 12px !important;
+  background: var(--surface-2) !important;
+  border: 1px dashed var(--border-strong) !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  color: var(--text-muted) !important;
+}
+
+#detailsLoadingBar::before {
+  content: "" !important;
+  width: 13px !important;
+  height: 13px !important;
+  border-radius: 50% !important;
+  border: 2px solid var(--border-strong) !important;
+  border-top-color: var(--primary) !important;
+  animation: spinIcon 0.75s linear infinite !important;
+}
+
+#detailsEditFooterBtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+}
+
+#detailsEditFooterBtn svg {
+  flex-shrink: 0 !important;
+}
