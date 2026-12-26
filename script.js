@@ -4259,6 +4259,7 @@ async function handleSaveEntry(addAnother = false) {
     closeEntrySheet();
     showToast(`Added "${entryData.title}"`);
   }
+  if (typeof syncDiscoverSavedStates === "function") syncDiscoverSavedStates();
 }
 
 mediaForm.addEventListener("submit", (e) => {
@@ -5154,10 +5155,28 @@ function renderLibraryGrid() {
   });
 }
 
+
+function syncDiscoverSavedStates() {
+  const container = document.getElementById("discoverContent");
+  if (!container) return;
+  container.querySelectorAll(".discover-card").forEach((card) => {
+    const title = card.querySelector(".discover-card-title")?.textContent?.trim() || "";
+    const cat = card.dataset.discoverCategory || currentDiscoverCategory || "Anime";
+    const extId = card.dataset.externalId || "";
+    const planBtn = card.querySelector(".discover-plan-btn");
+    if (!planBtn || !title) return;
+    const saved = Boolean(findMatchingEntry({ title, category: cat, externalId: extId }));
+    planBtn.textContent = saved ? "✓ Saved" : "+ Plan";
+    planBtn.classList.toggle("saved", saved);
+    planBtn.disabled = saved;
+  });
+}
+
 function renderAll() {
   renderInRotation();
   renderLibraryGrid();
   renderCustomListNav();
+  syncDiscoverSavedStates();
 }
 
 function syncFilterStatusOptions() {
@@ -6323,6 +6342,8 @@ function renderDiscoverShelves(shelves) {
       const saved = isItemInLibrary(item);
       const card = document.createElement("article");
       card.className = "discover-card";
+      card.dataset.discoverCategory = item.category || currentDiscoverCategory || "Anime";
+      card.dataset.externalId = item.externalId || "";
 
       const wrap = document.createElement("div");
       wrap.className = "discover-poster-wrap";
@@ -7655,6 +7676,7 @@ closeEntrySheet = function guardedCloseEntrySheet() {
   returnToCalendarFromDetails = false;
   entrySheetBackdrop?.classList.remove("calendar-details-fullpage");
   const res = origCloseEntrySheetForStack();
+  if (typeof syncDiscoverSavedStates === "function") syncDiscoverSavedStates();
   const goBack = pendingModalReturn;
   pendingModalReturn = null;
   if (goBack) goBack();
