@@ -2566,3 +2566,78 @@ textarea {
   margin-top: auto !important;
   padding-top: 2px;
 }
+
+/* ==========================================================
+   v4.0.37 — Autocomplete Dropdown UI Polish (Scoped)
+   ========================================================== */
+.autocomplete-wrapper .suggestions-dropdown {
+  top: calc(100% + 6px) !important;
+  max-height: 248px !important;
+  padding: 4px !important;
+  border-radius: 14px !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55) !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.autocomplete-wrapper .suggestion-status {
+  padding: 9px 12px !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  color: var(--text-muted) !important;
+  border-bottom: 1px solid var(--border) !important;
+  background: var(--surface-2) !important;
+  border-radius: 10px 10px 4px 4px !important;
+}
+
+.autocomplete-wrapper .suggestion-item {
+  padding: 8px 10px !important;
+  border-radius: 10px !important;
+  gap: 11px !important;
+  transition: background 0.12s ease !important;
+}
+
+.autocomplete-wrapper .suggestion-item + .suggestion-item {
+  border-top: 1px solid var(--border) !important;
+}
+
+.autocomplete-wrapper .suggestion-item:active {
+  background: var(--surface-3) !important;
+}
+
+.autocomplete-wrapper .suggestion-thumb {
+  width: 38px !important;
+  height: 54px !important;
+  border-radius: 7px !important;
+  flex-shrink: 0 !important;
+  border: 1px solid var(--border) !important;
+}
+
+.autocomplete-wrapper .suggestion-info {
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.autocomplete-wrapper .suggestion-title {
+  font-size: 0.86rem !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  color: var(--text) !important;
+}
+
+.autocomplete-wrapper .suggestion-meta {
+  font-size: 0.72rem !important;
+  color: var(--text-muted) !important;
+  margin-top: 2px !important;
+}
+
+.autocomplete-wrapper .suggestion-manual {
+  margin-top: 4px !important;
+  border-top: 1px solid var(--border-strong) !important;
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface-2)) !important;
+}
+
+.autocomplete-wrapper .suggestion-manual .suggestion-title {
+  color: var(--primary) !important;
+}
