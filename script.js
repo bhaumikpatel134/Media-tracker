@@ -6434,6 +6434,8 @@ document.getElementById("pickForMeBtn")?.addEventListener("click", () => {
   openDetailsSheet(pick);
 });
 
+let activeStatsRatingFilter = null;
+
 function openStatsModal() {
   const modal = document.getElementById("statsModal");
   const body = document.getElementById("statsModalBody");
@@ -6472,9 +6474,21 @@ function openStatsModal() {
   });
   const maxBucket = Math.max(1, ...buckets);
 
-  const topRated = [...ratedEntries]
+  if (activeStatsRatingFilter !== null && !buckets[activeStatsRatingFilter - 1]) {
+    activeStatsRatingFilter = null;
+  }
+
+  const filteredRated = activeStatsRatingFilter
+    ? ratedEntries.filter((x) => Math.min(10, Math.max(1, Math.round(Number(x.rating)))) === activeStatsRatingFilter)
+    : ratedEntries;
+
+  const ratedList = [...filteredRated]
     .sort((a, b) => Number(b.rating) - Number(a.rating) || (b.updatedAt || 0) - (a.updatedAt || 0))
-    .slice(0, 8);
+    .slice(0, 12);
+
+  const sectionHeading = activeStatsRatingFilter
+    ? `Rated ${activeStatsRatingFilter}/10`
+    : "Rated Titles";
 
   body.innerHTML = `
     <div class="stats-kpi-grid">
@@ -6506,52 +6520,93 @@ function openStatsModal() {
         </div>`).join("")}
     </div>
     ${ratedEntries.length ? `
-      <div>
-        <div class="stats-section-title">Rating Distribution (1–10)</div>
-        <div class="stats-hist">
-          ${buckets.map((cnt, i) => `
-            <div class="stats-hist-col" title="${i + 1}/10: ${cnt} title(s)">
-              <div class="stats-hist-bar" style="height:${cnt ? Math.max(8, Math.round((cnt / maxBucket) * 44)) : 2}px;opacity:${cnt ? 1 : 0.25}"></div>
-              <span>${i + 1}</span>
-            </div>`).join("")}
+      <div class="stats-section-card">
+        <div class="stats-section-head-row">
+          <div class="stats-section-title">Rating Distribution (1–10)</div>
+          <span class="stats-section-hint">Tap bar to filter</span>
+        </div>
+        <div class="stats-hist" role="group" aria-label="Filter rated titles by score">
+          ${buckets.map((cnt, i) => {
+            const score = i + 1;
+            const isSelected = activeStatsRatingFilter === score;
+            const barPct = cnt ? Math.max(14, Math.round((cnt / maxBucket) * 100)) : 6;
+            return `
+              <button
+                type="button"
+                class="stats-hist-col ${isSelected ? "is-selected" : ""} ${cnt === 0 ? "is-empty" : ""}"
+                data-stats-rating="${score}"
+                aria-pressed="${String(isSelected)}"
+                title="${score}/10: ${cnt} title(s)"
+              >
+                <span class="stats-hist-count">${cnt || ""}</span>
+                <span class="stats-hist-track"><span class="stats-hist-bar" style="height:${barPct}%"></span></span>
+                <span class="stats-hist-label">${score}</span>
+              </button>`;
+          }).join("")}
         </div>
       </div>` : ""}
-    ${topRated.length ? `
-      <div>
-        <div class="stats-section-title">Top Rated</div>
+    ${ratedEntries.length ? `
+      <div class="stats-section-card">
+        <div class="stats-section-head-row">
+          <div class="stats-section-title">${sectionHeading}</div>
+          ${activeStatsRatingFilter ? `<button type="button" id="statsClearRatingBtn" class="stats-filter-clear">Clear</button>` : `<span class="stats-section-hint">${ratedList.length} shown</span>`}
+        </div>
         <div class="stats-top-strip" id="statsTopStrip"></div>
       </div>` : ""}
   `;
 
+  body.querySelectorAll("[data-stats-rating]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const score = Number(btn.dataset.statsRating);
+      activeStatsRatingFilter = activeStatsRatingFilter === score ? null : score;
+      openStatsModal();
+    });
+  });
+
+  body.querySelector("#statsClearRatingBtn")?.addEventListener("click", () => {
+    activeStatsRatingFilter = null;
+    openStatsModal();
+  });
+
   const topStrip = body.querySelector("#statsTopStrip");
   if (topStrip) {
-    topRated.forEach((item) => {
-      const card = document.createElement("div");
-      card.className = "stats-top-card";
-      const pWrap = document.createElement("div");
-      pWrap.className = "stats-top-poster";
-      if (item.poster) {
-        const img = document.createElement("img");
-        img.src = upgradePosterUrl(item.poster);
-        img.alt = item.title;
-        img.loading = "lazy";
-        pWrap.appendChild(img);
-      }
-      const sc = document.createElement("span");
-      sc.className = "stats-top-score";
-      sc.textContent = `★ ${Number(item.rating)}`;
-      pWrap.appendChild(sc);
-      const t = document.createElement("div");
-      t.className = "stats-top-title";
-      t.textContent = item.title;
-      card.append(pWrap, t);
-      card.addEventListener("click", () => {
-        rememberModalReturn("statsModal", openStatsModal);
-        closeStatsModal();
-        openDetailsSheet(item);
+    if (!ratedList.length) {
+      const empty = document.createElement("div");
+      empty.className = "stats-empty-filter";
+      empty.textContent = `No titles rated ${activeStatsRatingFilter}/10.`;
+      topStrip.appendChild(empty);
+    } else {
+      ratedList.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "stats-top-card";
+        const pWrap = document.createElement("div");
+        pWrap.className = "stats-top-poster";
+        if (item.poster) {
+          const img = document.createElement("img");
+          img.src = upgradePosterUrl(item.poster);
+          img.alt = item.title;
+          img.loading = "lazy";
+          pWrap.appendChild(img);
+        }
+        const sc = document.createElement("span");
+        sc.className = "stats-top-score";
+        sc.textContent = `★ ${Number(item.rating)}`;
+        pWrap.appendChild(sc);
+        const t = document.createElement("div");
+        t.className = "stats-top-title";
+        t.textContent = item.title;
+        const cat = document.createElement("div");
+        cat.className = "stats-top-cat";
+        cat.textContent = item.category;
+        card.append(pWrap, t, cat);
+        card.addEventListener("click", () => {
+          rememberModalReturn("statsModal", openStatsModal);
+          closeStatsModal();
+          openDetailsSheet(item);
+        });
+        topStrip.appendChild(card);
       });
-      topStrip.appendChild(card);
-    });
+    }
   }
 
   modal.classList.remove("hidden");
