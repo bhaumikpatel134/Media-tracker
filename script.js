@@ -5649,7 +5649,7 @@ document.addEventListener("keydown", (e) => {
    v3.2.0: DISCOVER, ADD PREVIEW TOGGLE & SETTINGS HUB
    ========================================== */
 const APP_PREFS_KEY = "media_tracker_prefs_v320";
-const DISCOVER_CACHE_KEY = "media_tracker_discover_cache_v320";
+const DISCOVER_CACHE_KEY = "media_tracker_discover_cache_v4036";
 const DISCOVER_CACHE_TTL = 25 * 60 * 1000;
 
 const DEFAULT_APP_PREFS = {
@@ -5874,24 +5874,24 @@ function setDiscoverCache(cat, data) {
 
 async function fetchAniListDiscoverShelves(mediaType) {
   const nsfwMode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
-  const isAdultArg = nsfwMode === "off" ? "false" : "true";
+  const isAdultArg = nsfwMode === "include" ? "" : ", isAdult: false";
   const formatFilter = mediaType === "MANGA" ? ", format_not_in: [NOVEL]" : "";
   const query = `
     query ($type: MediaType) {
       airing: Page(page: 1, perPage: 18) {
-        media(type: $type, isAdult: ${isAdultArg}, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC]${formatFilter}) {
+        media(type: $type${isAdultArg}, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC]${formatFilter}) {
           id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
       upcoming: Page(page: 1, perPage: 18) {
-        media(type: $type, isAdult: ${isAdultArg}, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]${formatFilter}) {
+        media(type: $type${isAdultArg}, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]${formatFilter}) {
           id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
       completed: Page(page: 1, perPage: 18) {
-        media(type: $type, isAdult: ${isAdultArg}, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC]${formatFilter}) {
+        media(type: $type${isAdultArg}, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC]${formatFilter}) {
           id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
