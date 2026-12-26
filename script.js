@@ -3808,7 +3808,22 @@ async function openDetailsSheet(item) {
   }
 }
 
+let returnToDetailsAfterAdd = null;
+
+function captureDetailsReturnSnapshot() {
+  if (!entrySheetBackdrop || entrySheetBackdrop.classList.contains("hidden")) return null;
+  if (!entryDetailsView || entryDetailsView.classList.contains("hidden")) return null;
+  if (!activeDetailsItemId) return null;
+  const scroller = entrySheetBackdrop.querySelector(".sheet-body, .entry-sheet") || entrySheetBackdrop;
+  return {
+    itemId: activeDetailsItemId,
+    scrollTop: scroller ? scroller.scrollTop : 0,
+  };
+}
+
 function openAddSheetWithPrefill(prefill) {
+  const snapshot = captureDetailsReturnSnapshot();
+  if (snapshot) returnToDetailsAfterAdd = snapshot;
   batchSavedBanner.classList.add("hidden");
   resetSheetForm(false);
   renderEntryListChoices([]);
@@ -7672,6 +7687,20 @@ if (calModalForStack && !calModalForStack.dataset.v4019CalStack) {
 
 const origCloseEntrySheetForStack = closeEntrySheet;
 closeEntrySheet = function guardedCloseEntrySheet() {
+  if (returnToDetailsAfterAdd) {
+    const snap = returnToDetailsAfterAdd;
+    returnToDetailsAfterAdd = null;
+    const prevItem = entries.find((x) => x.id === snap.itemId);
+    if (prevItem) {
+      openDetailsSheet(prevItem);
+      const scroller = entrySheetBackdrop?.querySelector(".sheet-body, .entry-sheet") || entrySheetBackdrop;
+      if (scroller && snap.scrollTop) {
+        requestAnimationFrame(() => { scroller.scrollTop = snap.scrollTop; });
+      }
+      if (typeof syncDiscoverSavedStates === "function") syncDiscoverSavedStates();
+      return;
+    }
+  }
   const shouldReturnToCalendar = returnToCalendarFromDetails && window.innerWidth < 700;
   returnToCalendarFromDetails = false;
   entrySheetBackdrop?.classList.remove("calendar-details-fullpage");
