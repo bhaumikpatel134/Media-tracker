@@ -6436,6 +6436,13 @@ document.getElementById("pickForMeBtn")?.addEventListener("click", () => {
 
 let activeStatsRatingFilter = null;
 
+function getRatingBucket(rating) {
+  const num = Number(rating);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  if (num >= 10) return 10;
+  return Math.min(10, Math.max(1, Math.floor(num)));
+}
+
 function openStatsModal() {
   const modal = document.getElementById("statsModal");
   const body = document.getElementById("statsModalBody");
@@ -6469,8 +6476,8 @@ function openStatsModal() {
 
   const buckets = Array(10).fill(0);
   ratedEntries.forEach((x) => {
-    const idx = Math.min(9, Math.max(0, Math.round(Number(x.rating)) - 1));
-    buckets[idx]++;
+    const b = getRatingBucket(x.rating);
+    if (b >= 1 && b <= 10) buckets[b - 1]++;
   });
   const maxBucket = Math.max(1, ...buckets);
 
@@ -6479,7 +6486,7 @@ function openStatsModal() {
   }
 
   const filteredRated = activeStatsRatingFilter
-    ? ratedEntries.filter((x) => Math.min(10, Math.max(1, Math.round(Number(x.rating)))) === activeStatsRatingFilter)
+    ? ratedEntries.filter((x) => getRatingBucket(x.rating) === activeStatsRatingFilter)
     : ratedEntries;
 
   const ratedList = [...filteredRated]
@@ -6487,7 +6494,7 @@ function openStatsModal() {
     .slice(0, 12);
 
   const sectionHeading = activeStatsRatingFilter
-    ? `Rated ${activeStatsRatingFilter}/10`
+    ? (activeStatsRatingFilter === 10 ? "Rated 10/10" : `Rated ${activeStatsRatingFilter}s`)
     : "Rated Titles";
 
   body.innerHTML = `
@@ -6529,17 +6536,20 @@ function openStatsModal() {
           ${buckets.map((cnt, i) => {
             const score = i + 1;
             const isSelected = activeStatsRatingFilter === score;
-            const barPct = cnt ? Math.max(14, Math.round((cnt / maxBucket) * 100)) : 6;
+            const barPct = cnt ? Math.max(18, Math.round((cnt / maxBucket) * 100)) : 6;
+            const bucketTitle = score === 10 ? "10/10" : `${score}.0–${score}.9`;
             return `
               <button
                 type="button"
                 class="stats-hist-col ${isSelected ? "is-selected" : ""} ${cnt === 0 ? "is-empty" : ""}"
                 data-stats-rating="${score}"
                 aria-pressed="${String(isSelected)}"
-                title="${score}/10: ${cnt} title(s)"
+                title="${bucketTitle}: ${cnt} title(s)"
               >
-                <span class="stats-hist-count">${cnt || ""}</span>
-                <span class="stats-hist-track"><span class="stats-hist-bar" style="height:${barPct}%"></span></span>
+                <span class="stats-hist-stack">
+                  ${cnt ? `<span class="stats-hist-count">${cnt}</span>` : ""}
+                  <span class="stats-hist-bar" style="height:${barPct}%"></span>
+                </span>
                 <span class="stats-hist-label">${score}</span>
               </button>`;
           }).join("")}
@@ -6573,7 +6583,7 @@ function openStatsModal() {
     if (!ratedList.length) {
       const empty = document.createElement("div");
       empty.className = "stats-empty-filter";
-      empty.textContent = `No titles rated ${activeStatsRatingFilter}/10.`;
+      empty.textContent = `No titles in the ${activeStatsRatingFilter}s range.`;
       topStrip.appendChild(empty);
     } else {
       ratedList.forEach((item) => {

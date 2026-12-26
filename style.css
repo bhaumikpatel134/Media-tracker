@@ -2512,3 +2512,57 @@ textarea {
   border: 1px dashed var(--border-strong);
   border-radius: 12px;
 }
+
+/* ==========================================================
+   v4.0.34 — Anchored Bar Counts & Equal-Height Cards
+   ========================================================== */
+.stats-section-card .stats-hist {
+  align-items: stretch !important;
+}
+
+.stats-hist-col {
+  justify-content: space-between !important;
+  height: 98px !important;
+}
+
+.stats-hist-stack {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.stats-hist-count {
+  min-height: 0 !important;
+  font-size: 0.64rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.stats-hist-bar {
+  width: 100% !important;
+  border-radius: 4px 4px 0 0;
+}
+
+.stats-top-strip {
+  align-items: stretch !important;
+}
+
+.stats-top-card {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+}
+
+.stats-top-title {
+  min-height: 2.6em;
+}
+
+.stats-top-cat {
+  margin-top: auto !important;
+  padding-top: 2px;
+}
