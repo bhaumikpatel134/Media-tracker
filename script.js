@@ -3653,13 +3653,23 @@ function renderRichDetailsPayload(rich, item) {
       const btn = document.createElement("button");
       btn.type = "button";
       if (existingMatch) {
-        btn.className = "relation-action-btn in-lib";
-        btn.textContent = `In Library • ${existingMatch.status}`;
-        btn.onclick = () => openDetailsSheet(existingMatch);
+        btn.className = "relation-action-btn relation-action-round in-lib";
+        btn.textContent = "✓";
+        const label = `In Library (${existingMatch.status}) — ${rel.title}`;
+        btn.title = label;
+        btn.setAttribute("aria-label", label);
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          openDetailsSheet(existingMatch);
+        };
       } else {
-        btn.className = "relation-action-btn";
-        btn.textContent = "+ Add";
-        btn.onclick = () => {
+        btn.className = "relation-action-btn relation-action-round";
+        btn.textContent = "+";
+        const label = `Add ${rel.title}`;
+        btn.title = label;
+        btn.setAttribute("aria-label", label);
+        btn.onclick = (e) => {
+          e.stopPropagation();
           openAddSheetWithPrefill({
             category: rel.category,
             title: rel.title,
@@ -3672,8 +3682,8 @@ function renderRichDetailsPayload(rich, item) {
 
       info.appendChild(typeEl);
       info.appendChild(titleEl);
-      info.appendChild(btn);
       relCard.appendChild(info);
+      relCard.appendChild(btn);
       detailsRelationsStrip.appendChild(relCard);
     });
     detailsRelationsSection.classList.remove("hidden");
@@ -3810,14 +3820,28 @@ async function openDetailsSheet(item) {
 
 let returnToDetailsAfterAdd = null;
 
+function getSheetScrollContainer() {
+  if (!entrySheetBackdrop) return null;
+  const candidates = [
+    entrySheetBackdrop.querySelector(".entry-sheet"),
+    entrySheetBackdrop.querySelector(".sheet-body"),
+    entrySheetBackdrop.querySelector(".modal-card"),
+    entrySheetBackdrop
+  ].filter(Boolean);
+  for (const el of candidates) {
+    if (el.scrollHeight > el.clientHeight + 4) return el;
+  }
+  return candidates[0] || null;
+}
+
 function captureDetailsReturnSnapshot() {
   if (!entrySheetBackdrop || entrySheetBackdrop.classList.contains("hidden")) return null;
   if (!entryDetailsView || entryDetailsView.classList.contains("hidden")) return null;
   if (!activeDetailsItemId) return null;
-  const scroller = entrySheetBackdrop.querySelector(".sheet-body, .entry-sheet") || entrySheetBackdrop;
+  const scroller = getSheetScrollContainer();
   return {
     itemId: activeDetailsItemId,
-    scrollTop: scroller ? scroller.scrollTop : 0,
+    scrollTop: scroller ? scroller.scrollTop : 0
   };
 }
 
@@ -3841,7 +3865,7 @@ function openAddSheetWithPrefill(prefill) {
     sheetCoverPreview.classList.remove("hidden");
   }
   syncStepperCapsUI();
-  revealEntrySheet();
+  requestAnimationFrame(() => revealEntrySheet());
 }
 
 // ==========================================
@@ -7693,10 +7717,14 @@ closeEntrySheet = function guardedCloseEntrySheet() {
     const prevItem = entries.find((x) => x.id === snap.itemId);
     if (prevItem) {
       openDetailsSheet(prevItem);
-      const scroller = entrySheetBackdrop?.querySelector(".sheet-body, .entry-sheet") || entrySheetBackdrop;
-      if (scroller && snap.scrollTop) {
-        requestAnimationFrame(() => { scroller.scrollTop = snap.scrollTop; });
-      }
+      const restoreScroll = () => {
+        const scroller = getSheetScrollContainer();
+        if (scroller && snap.scrollTop > 0) scroller.scrollTop = snap.scrollTop;
+      };
+      requestAnimationFrame(() => {
+        restoreScroll();
+        setTimeout(restoreScroll, 60);
+      });
       if (typeof syncDiscoverSavedStates === "function") syncDiscoverSavedStates();
       return;
     }

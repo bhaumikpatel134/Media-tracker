@@ -2847,42 +2847,97 @@ textarea {
   align-self: flex-start !important;
 }
 
-/* Related Seasons & Sequels: compact vertical cards with aligned bottom action */
+/* ==========================================================
+   v4.0.44-b — Related Seasons & Sequels: Option B (Wide + Right Round Action)
+   ========================================================== */
 .details-relations-strip {
   display: flex !important;
-  gap: 8px !important;
-  align-items: stretch !important;
+  flex-direction: row !important;
+  gap: 10px !important;
+  align-items: center !important;
   overflow-x: auto !important;
+  scrollbar-width: none !important;
 }
 
 .details-relations-strip .relation-pill-card {
-  flex: 0 0 96px !important;
-  width: 96px !important;
+  flex: 0 0 248px !important;
+  width: 248px !important;
+  min-width: 248px !important;
   max-height: none !important;
   height: auto !important;
   display: flex !important;
-  flex-direction: column !important;
-  gap: 5px !important;
-  padding: 5px !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 8px 10px !important;
+  border-radius: 14px !important;
 }
 
 .details-relations-strip .relation-thumb {
-  width: 100% !important;
-  height: auto !important;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
+  flex: 0 0 42px !important;
+  width: 42px !important;
+  height: 62px !important;
+  aspect-ratio: 2 / 3 !important;
+  object-fit: cover !important;
+  border-radius: 8px !important;
 }
 
 .details-relations-strip .relation-info {
   display: flex !important;
   flex-direction: column !important;
+  justify-content: center !important;
   flex: 1 1 auto !important;
   min-width: 0 !important;
+  gap: 2px !important;
 }
 
-.details-relations-strip .relation-action-btn {
-  margin-top: auto !important;
-  align-self: stretch !important;
-  padding: 4px 6px !important;
-  font-size: 0.68rem !important;
+.details-relations-strip .relation-type {
+  font-size: 0.66rem !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+}
+
+.details-relations-strip .relation-title {
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  font-size: 0.84rem !important;
+  line-height: 1.25 !important;
+  white-space: normal !important;
+}
+
+.details-relations-strip .relation-action-btn.relation-action-round {
+  flex: 0 0 34px !important;
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 1.05rem !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  margin-top: 0 !important;
+  align-self: center !important;
+}
+
+.details-relations-strip .relation-action-btn.relation-action-round.in-lib {
+  background: rgba(46, 125, 79, 0.25) !important;
+  border-color: rgba(74, 190, 118, 0.45) !important;
+  color: #7ee2a8 !important;
+}
+
+@media (min-width: 900px) {
+  .details-relations-strip {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    overflow-x: visible !important;
+  }
+  .details-relations-strip .relation-pill-card {
+    flex: none !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
 }
