@@ -8012,3 +8012,63 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     showToast("NSFW turned off");
   });
 }
+
+/* ==========================================================
+   v4.0.44 — Desktop Carousel Arrows & Keyboard Shortcuts
+   ========================================================== */
+(function initV4044DesktopPolish() {
+  const rotSec = document.getElementById("rotationSection");
+  const track = document.getElementById("rotationTrack");
+  if (rotSec && track && !document.getElementById("rotationPrevBtn")) {
+    const prevBtn = document.createElement("button");
+    prevBtn.type = "button";
+    prevBtn.id = "rotationPrevBtn";
+    prevBtn.className = "rotation-nav-btn rotation-nav-prev";
+    prevBtn.setAttribute("aria-label", "Previous active title");
+    prevBtn.textContent = "‹";
+
+    const nextBtn = document.createElement("button");
+    nextBtn.type = "button";
+    nextBtn.id = "rotationNextBtn";
+    nextBtn.className = "rotation-nav-btn rotation-nav-next";
+    nextBtn.setAttribute("aria-label", "Next active title");
+    nextBtn.textContent = "›";
+
+    const stepCarousel = (delta) => {
+      rotationPaused = true;
+      stopRotationAutoScroll();
+      const total = rotationDots?.children?.length || track.children.length || 1;
+      scrollRotationToIndex(rotationIndex + delta, total);
+    };
+
+    prevBtn.addEventListener("click", (e) => { e.stopPropagation(); stepCarousel(-1); });
+    nextBtn.addEventListener("click", (e) => { e.stopPropagation(); stepCarousel(1); });
+    rotSec.append(prevBtn, nextBtn);
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    const tag = (e.target?.tagName || "").toLowerCase();
+    const isTyping = tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable;
+
+    if (e.key === "/" && !isTyping && window.innerWidth >= 900) {
+      const targetInput = document.body.classList.contains("discover-active")
+        ? document.getElementById("discoverSearchInput")
+        : document.getElementById("searchFilterInput");
+      if (targetInput) {
+        e.preventDefault();
+        targetInput.focus();
+      }
+      return;
+    }
+
+    if (e.key === "Escape" && entrySheetBackdrop && !entrySheetBackdrop.classList.contains("hidden")) {
+      const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
+      const dialogOpen = dialogModal && !dialogModal.classList.contains("hidden");
+      if (!pickerOpen && !dialogOpen) {
+        e.preventDefault();
+        closeEntrySheet();
+      }
+    }
+  });
+})();
