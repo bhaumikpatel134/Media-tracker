@@ -1716,7 +1716,7 @@ async function runSources(sources, signal) {
 // ---------- 1. Anime: AniList -> Kitsu -> Jikan ----------
 async function searchAnimeAniList(query, signal) {
   const nsfwMode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
-  const isAdultArg = nsfwMode === "off" ? ", isAdult: false" : nsfwMode === "only" ? ", isAdult: true" : "";
+  const isAdultArg = nsfwMode === "include" ? "" : ", isAdult: false";
   const gql = `query ($search: String) {
     Page(perPage: 8) {
       media(search: $search, type: ANIME${isAdultArg}) {
@@ -2135,7 +2135,7 @@ async function searchMoviesWikipedia(query, signal) {
 // ---------- 4. Comic: AniList -> Jikan ----------
 async function searchComicAniList(query, signal) {
   const nsfwMode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
-  const isAdultArg = nsfwMode === "off" ? ", isAdult: false" : nsfwMode === "only" ? ", isAdult: true" : "";
+  const isAdultArg = nsfwMode === "include" ? "" : ", isAdult: false";
   const gql = `query ($search: String) {
     Page(perPage: 8) {
       media(search: $search, type: MANGA${isAdultArg}, format_not_in: [NOVEL]) {
@@ -5658,7 +5658,7 @@ const DEFAULT_APP_PREFS = {
   autoCompleteAtCap: true,
   defaultAddCategory: "Anime",
   defaultDiscoverCategory: "Anime",
-  nsfwMode: "off", // "off" | "include" | "only"
+  nsfwMode: "off", // "off" | "include"
   blurNsfwPosters: true,
   hideNsfwFromRotation: true,
 };
@@ -5711,7 +5711,7 @@ function applyAppPrefsToUI() {
   if (discCatSel) discCatSel.value = discVal;
   if (discCatLbl) discCatLbl.textContent = discVal;
 
-  const nsfwMode = ["off", "include", "only"].includes(appPrefs.nsfwMode) ? appPrefs.nsfwMode : "off";
+  const nsfwMode = appPrefs.nsfwMode === "include" ? "include" : "off";
   document.querySelectorAll("[data-pref-nsfw]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.prefNsfw === nsfwMode));
   });
@@ -7675,9 +7675,8 @@ let discoverSearchAbort = null;
 function applyNsfwModeToDiscoverItems(items) {
   const mode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
   if (!Array.isArray(items)) return [];
-  if (mode === "only") return items.filter((it) => Boolean(it && it.isAdult));
-  if (mode === "off") return items.filter((it) => !it || !it.isAdult);
-  return items;
+  if (mode === "include") return items;
+  return items.filter((it) => !it || !it.isAdult);
 }
 
 async function runDiscoverSearch(query, cat) {
@@ -7749,9 +7748,6 @@ function syncDiscoverNsfwBadge(mode) {
   if (!nsfwChip) return;
   if (mode === "include") {
     nsfwChip.textContent = "NSFW: On ×";
-    nsfwChip.classList.remove("hidden");
-  } else if (mode === "only") {
-    nsfwChip.textContent = "NSFW: Only ×";
     nsfwChip.classList.remove("hidden");
   } else {
     nsfwChip.classList.add("hidden");
