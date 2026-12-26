@@ -3430,6 +3430,9 @@ function renderDetailsProgressSegments(item, normalizedStat) {
     if (cleanTs && normalizedStat !== "Completed") {
       return `Paused at <strong class="details-num-strong">${cleanTs}</strong>`;
     }
+    if (Number(item.rating) > 0) {
+      return `Your rating <strong class="details-num-strong">★ ${Number(item.rating)}</strong>`;
+    }
     return "";
   }
   if (isReadingCategory(item.category)) {

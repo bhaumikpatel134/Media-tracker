@@ -2796,3 +2796,22 @@ textarea {
   font-weight: 700 !important;
   color: var(--text) !important;
 }
+
+/* ==========================================================
+   v4.0.41 — Fix Collapsed Whitespace in Details Progress Line
+   ========================================================== */
+.details-progress-text {
+  display: inline-block !important;
+  font-size: 0.84rem !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: var(--text-muted) !important;
+  word-spacing: 0.08em !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.details-progress-text .details-num-strong {
+  font-size: 0.88rem !important;
+  font-weight: 700 !important;
+  color: var(--text) !important;
+}
