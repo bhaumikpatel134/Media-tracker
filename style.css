@@ -2815,3 +2815,11 @@ textarea {
   font-weight: 700 !important;
   color: var(--text) !important;
 }
+
+/* ==========================================================
+   v4.0.42 — Keep Details Quick Action Button on One Line
+   ========================================================== */
+#detailsQuickPlusBtn {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
