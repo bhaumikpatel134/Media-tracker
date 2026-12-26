@@ -3206,7 +3206,22 @@ async function fetchMovieRichDetails(item, signal) {
       "&prop=extracts%7Cdescription&exintro=1&explaintext=1&exsentences=4";
     const wikiJson = await fetchJSON(searchUrl, signal, {}, 3200);
     const pages = Object.values(wikiJson?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
-    const bestPage = pages.find((p) => /film|movie/i.test(`${p.title} ${p.description || ""}`)) || pages[0];
+    const isBadListPage = (p) => {
+      const t = String(p?.title || "").toLowerCase();
+      const d = String(p?.description || "").toLowerCase();
+      const e = String(p?.extract || "").toLowerCase();
+      return (
+        /^list of\b/.test(t) ||
+        /^upcoming films\b/.test(d) ||
+        /^this is a list of\b/.test(e) ||
+        /\blist of .* films\b/.test(t)
+      );
+    };
+    const validPages = pages.filter((p) => !isBadListPage(p));
+    const bestPage =
+      validPages.find((p) => /film|movie/i.test(`${p.title} ${p.description || ""}`)) ||
+      validPages[0] ||
+      null;
     if (bestPage?.extract) {
       synopsis = stripHtmlTags(bestPage.extract);
     }
@@ -3220,9 +3235,11 @@ async function fetchMovieRichDetails(item, signal) {
   } catch {}
 
   const formattedDate = formatShortReleaseDate(releaseDate);
+  const firstDesc = String(sublineParts[0] || "").trim();
+  const descStartsWithYear = Boolean(releaseYear && firstDesc.startsWith(releaseYear));
   if (formattedDate) {
     sublineParts.unshift(`Release: ${formattedDate}`);
-  } else if (releaseYear) {
+  } else if (releaseYear && !descStartsWithYear) {
     sublineParts.unshift(releaseYear);
   }
 
@@ -3408,40 +3425,30 @@ async function fetchRichDetailsForItem(item, signal = new AbortController().sign
 function renderDetailsProgressSegments(item, normalizedStat) {
   const totalEp = parsePositiveIntOrNull(item.totalEpisodes);
   const cleanTs = isReadingCategory(item.category) ? "" : getEffectiveTimestamp(item.timestamp);
-  const parts = [];
 
   if (item.category === "Movie") {
-    parts.push(`<span class="details-unit-tag">Movie</span>`);
-    if (normalizedStat === "Completed") {
-      parts.push(`<span class="details-cap-text">Completed</span>`);
-    } else if (cleanTs) {
-      parts.push(`<span class="details-cap-text">Paused at <strong class="details-num-strong">${cleanTs}</strong></span>`);
-    }
-  } else if (isReadingCategory(item.category)) {
-    const cur = Math.max(1, parseInt(item.episode, 10) || 1);
-    parts.push(`<span class="details-unit-tag">Ch</span>`);
-    parts.push(
-      totalEp
-        ? `<strong class="details-num-strong">${cur}</strong><span class="details-cap-text"> / ${totalEp}</span>`
-        : `<strong class="details-num-strong">${cur}</strong>`
-    );
-    if (normalizedStat === "Completed") parts.push(`<span class="details-cap-text">• Done</span>`);
-  } else {
-    const cur = Math.max(1, parseInt(item.episode, 10) || 1);
-    if (item.category === "Series" || item.category === "K-Drama") {
-      parts.push(`<span class="details-unit-tag">S${item.season || 1}</span>`);
-    }
-    parts.push(`<span class="details-unit-tag">Ep</span>`);
-    parts.push(
-      totalEp
-        ? `<strong class="details-num-strong">${cur}</strong><span class="details-cap-text"> / ${totalEp}</span>`
-        : `<strong class="details-num-strong">${cur}</strong><span class="details-cap-text"> / ?</span>`
-    );
     if (cleanTs && normalizedStat !== "Completed") {
-      parts.push(`<span class="details-cap-text">• ${cleanTs}</span>`);
+      return `Paused at <strong class="details-num-strong">${cleanTs}</strong>`;
     }
+    return "";
   }
-  return parts.join(" ");
+  if (isReadingCategory(item.category)) {
+    const cur = Math.max(1, parseInt(item.episode, 10) || 1);
+    const chPhrase = totalEp
+      ? `Chapter <strong class="details-num-strong">${cur}</strong> of <span class="details-cap-text">${totalEp}</span>`
+      : `Chapter <strong class="details-num-strong">${cur}</strong>`;
+    return normalizedStat === "Completed" ? `${chPhrase} • Done` : chPhrase;
+  }
+  const cur = Math.max(1, parseInt(item.episode, 10) || 1);
+  const prefix =
+    item.category === "Series" || item.category === "K-Drama"
+      ? `Season <strong class="details-num-strong">${item.season || 1}</strong> • `
+      : "";
+  const epPhrase = totalEp
+    ? `Episode <strong class="details-num-strong">${cur}</strong> of <span class="details-cap-text">${totalEp}</span>`
+    : `Episode <strong class="details-num-strong">${cur}</strong>`;
+  const tsPart = cleanTs && normalizedStat !== "Completed" ? ` • ${cleanTs}` : "";
+  return `${prefix}${epPhrase}${tsPart}`;
 }
 
 function syncDetailsProgressCard(item) {
@@ -3488,10 +3495,7 @@ function renderRichDetailsPayload(rich, item) {
   detailsCastBioCard.classList.add("hidden");
   detailsRelationsStrip.innerHTML = "";
 
-  const catBadge = document.createElement("span");
-  catBadge.className = "details-badge";
-  catBadge.textContent = item.category;
-  detailsBadgesRow.appendChild(catBadge);
+  // Category is already shown in the sheet eyebrow above the title.
 
   if (rich?.airStatus) {
     const airBadge = document.createElement("span");

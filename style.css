@@ -2750,3 +2750,49 @@ textarea {
 #detailsLoadingBar.hidden {
   display: none !important;
 }
+
+/* ==========================================================
+   v4.0.40 — Details Sheet Final Polish (Scoped)
+   ========================================================== */
+#detailsSynopsisText,
+.details-synopsis {
+  font-size: 0.85rem !important;
+  line-height: 1.48 !important;
+  color: var(--text) !important;
+}
+
+#sheetRefreshBtn {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--text-muted) !important;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+}
+
+#sheetRefreshBtn .refresh-glyph {
+  font-size: 1.18rem !important;
+  line-height: 1 !important;
+}
+
+#sheetRefreshBtn:active {
+  color: var(--text) !important;
+}
+
+.details-progress-text:empty {
+  display: none !important;
+}
+
+.details-progress-text {
+  font-size: 0.84rem !important;
+  font-weight: 500 !important;
+  gap: 0 !important;
+  color: var(--text-muted) !important;
+}
+
+.details-progress-text .details-num-strong {
+  font-size: 0.86rem !important;
+  font-weight: 700 !important;
+  color: var(--text) !important;
+}
