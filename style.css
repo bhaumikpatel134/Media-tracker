@@ -4049,3 +4049,172 @@ body > .grid-select-check {
   line-height: 1 !important;
   margin: 0 !important;
 }
+
+/* ==========================================================
+   v4.1.0 — Flush-Right Bulk Cancel, Clean Posters, Recaps & WTW
+   ========================================================== */
+
+/* Snap Cancel flush to the right edge of Row 1 above Delete */
+.bulk-action-bar-info {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+}
+.bulk-info-actions {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+#bulkCancelBtn {
+  padding-right: 0 !important;
+}
+
+/* Hide empty unchecked circles on posters; show check badge only when selected */
+.grid-select-check:not(.is-checked) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.grid-select-check.is-checked {
+  opacity: 1 !important;
+}
+
+/* ---- Recaps, Streaks & Goals ---- */
+.recap-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 14px !important;
+}
+.recap-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.recap-stat-card {
+  background: var(--surface, #141720);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.recap-stat-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.recap-stat-value {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--accent, #f5b942);
+  line-height: 1.1;
+}
+.recap-stat-value span {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+.recap-stat-sm {
+  font-size: 1.15rem;
+  color: var(--text);
+}
+.recap-goal-card {
+  background: var(--surface, #141720);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 14px;
+}
+.recap-goal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.recap-goal-text {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 2px;
+}
+.recap-goal-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.recap-goal-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #f5b942);
+  transition: width 0.25s ease;
+}
+.recap-summary-list {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.recap-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.recap-summary-row:last-child {
+  border-bottom: none;
+}
+.recap-summary-row span {
+  color: var(--text-muted);
+}
+.recap-share-cta {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+/* ---- Where to Watch (Details View) ---- */
+.details-wtw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.details-wtw-region {
+  background: var(--surface-2, #1b1f2b);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 0.74rem;
+}
+.details-wtw-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.details-wtw-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.details-wtw-chip:active {
+  background: var(--accent, #f5b942);
+  color: #121318;
+  border-color: var(--accent, #f5b942);
+}

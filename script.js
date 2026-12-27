@@ -9169,7 +9169,13 @@ function _whDiffAndLog() {
     _whPrevSnapshotMap = _whBuildSnapshotMap();
     return;
   }
-  if (!_whPrevSnapshotMap) {
+  if (!_whPrevSnapshotMap || _whPrevSnapshotMap.size === 0) {
+    _whPrevSnapshotMap = _whBuildSnapshotMap();
+    return;
+  }
+  // Bulk-sync / import guard: if >3 brand-new entries appear at once, re-baseline silently
+  const _newCount = entries.reduce((acc, it) => (it && it.id != null && !_whPrevSnapshotMap.has(String(it.id)) ? acc + 1 : acc), 0);
+  if (_newCount > 3) {
     _whPrevSnapshotMap = _whBuildSnapshotMap();
     return;
   }
@@ -9226,4 +9232,304 @@ function _whDiffAndLog() {
   _whPrevSnapshotMap = _whBuildSnapshotMap();
 }
 
-setTimeout(() => { try { _whPrevSnapshotMap = _whBuildSnapshotMap(); } catch {} }, 600);
+// v4.1.0: baseline seeded lazily on first non-empty persistEntries() call
+
+// ==========================================================
+// v4.1.0 — Streaks, Goals, Recaps, Share Card & Where to Watch
+// ==========================================================
+const WTW_REGION_KEY = "media_tracker_wtw_region_v1";
+const WEEKLY_GOAL_KEY = "media_tracker_weekly_goal_v1";
+
+function getWtwRegion() {
+  try { return localStorage.getItem(WTW_REGION_KEY) || "IN"; } catch { return "IN"; }
+}
+function setWtwRegion(code) {
+  try { localStorage.setItem(WTW_REGION_KEY, String(code || "IN")); } catch {}
+}
+function getWeeklyGoal() {
+  try {
+    const n = parseInt(localStorage.getItem(WEEKLY_GOAL_KEY) || "10", 10);
+    return Number.isFinite(n) && n > 0 ? Math.min(200, n) : 10;
+  } catch { return 10; }
+}
+function setWeeklyGoal(n) {
+  const safe = Math.max(1, Math.min(200, parseInt(n, 10) || 10));
+  try { localStorage.setItem(WEEKLY_GOAL_KEY, String(safe)); } catch {}
+  return safe;
+}
+
+function computeWatchStats() {
+  const history = typeof loadWatchHistory === "function" ? loadWatchHistory() : [];
+  const now = new Date();
+  const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const activeDays = new Set();
+  const catCounts = {};
+  let weekEpisodes = 0;
+  let monthEvents = 0;
+  const sevenDaysAgo = Date.now() - 7 * 86400000;
+  const thirtyDaysAgo = Date.now() - 30 * 86400000;
+  let activeLast30 = new Set();
+
+  history.forEach((ev) => {
+    const ts = Number(ev.at) || 0;
+    if (!ts) return;
+    const d = new Date(ts);
+    const dk = dayKey(d);
+    activeDays.add(dk);
+    if (ts >= thirtyDaysAgo) {
+      activeLast30.add(dk);
+      monthEvents += 1;
+    }
+    if (ts >= sevenDaysAgo) {
+      weekEpisodes += Math.max(1, Number(ev.delta) || 0);
+    }
+    const cat = ev.category || "Anime";
+    catCounts[cat] = (catCounts[cat] || 0) + 1;
+  });
+
+  // Fallback to entries updatedAt if history is empty
+  if (activeDays.size === 0 && Array.isArray(entries)) {
+    entries.forEach((e) => {
+      const ts = Number(e.updatedAt) || 0;
+      if (!ts) return;
+      const dk = dayKey(new Date(ts));
+      activeDays.add(dk);
+      if (ts >= thirtyDaysAgo) activeLast30.add(dk);
+    });
+  }
+
+  let currentStreak = 0;
+  const cursor = new Date(now);
+  while (activeDays.has(dayKey(cursor))) {
+    currentStreak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  if (currentStreak === 0) {
+    const yest = new Date(now);
+    yest.setDate(yest.getDate() - 1);
+    while (activeDays.has(dayKey(yest))) {
+      currentStreak += 1;
+      yest.setDate(yest.getDate() - 1);
+    }
+  }
+
+  let topCategory = "—";
+  let topCount = 0;
+  Object.entries(catCounts).forEach(([k, v]) => {
+    if (v > topCount) { topCategory = k; topCount = v; }
+  });
+
+  const completedCount = Array.isArray(entries) ? entries.filter((e) => e.status === "Completed").length : 0;
+  const watchingCount = Array.isArray(entries) ? entries.filter((e) => e.status === "Watching" || e.status === "Reading").length : 0;
+  const weeklyGoal = getWeeklyGoal();
+
+  return {
+    currentStreak,
+    active30: activeLast30.size,
+    weekEpisodes,
+    monthEvents,
+    topCategory,
+    completedCount,
+    watchingCount,
+    totalTitles: Array.isArray(entries) ? entries.length : 0,
+    weeklyGoal
+  };
+}
+
+function renderRecapModal() {
+  const body = document.getElementById("recapBody");
+  if (!body) return;
+  const s = computeWatchStats();
+  const pct = Math.min(100, Math.round((s.weekEpisodes / Math.max(1, s.weeklyGoal)) * 100));
+  body.innerHTML = `
+    <div class="recap-stats-grid">
+      <div class="recap-stat-card">
+        <span class="recap-stat-label">Current Streak</span>
+        <strong class="recap-stat-value">${s.currentStreak}<span>d</span></strong>
+      </div>
+      <div class="recap-stat-card">
+        <span class="recap-stat-label">Active (30d)</span>
+        <strong class="recap-stat-value">${s.active30}<span>d</span></strong>
+      </div>
+      <div class="recap-stat-card">
+        <span class="recap-stat-label">Completed</span>
+        <strong class="recap-stat-value">${s.completedCount}</strong>
+      </div>
+      <div class="recap-stat-card">
+        <span class="recap-stat-label">Top Category</span>
+        <strong class="recap-stat-value recap-stat-sm">${s.topCategory}</strong>
+      </div>
+    </div>
+
+    <div class="recap-goal-card">
+      <div class="recap-goal-top">
+        <div>
+          <span class="appearance-eyebrow">WEEKLY GOAL</span>
+          <div class="recap-goal-text">${s.weekEpisodes} / ${s.weeklyGoal} logged this week</div>
+        </div>
+        <button type="button" id="editWeeklyGoalBtn" class="btn btn-secondary btn-sm">Edit</button>
+      </div>
+      <div class="recap-goal-track"><div class="recap-goal-fill" style="width:${pct}%"></div></div>
+    </div>
+
+    <div class="recap-summary-list">
+      <div class="recap-summary-row"><span>Total Library</span><strong>${s.totalTitles} titles</strong></div>
+      <div class="recap-summary-row"><span>Currently Active</span><strong>${s.watchingCount} titles</strong></div>
+      <div class="recap-summary-row"><span>Activity (30 days)</span><strong>${s.monthEvents} events</strong></div>
+    </div>
+
+    <button type="button" id="recapDownloadCardBtn" class="btn btn-primary recap-share-cta">Generate Share Card (9:16)</button>
+  `;
+
+  document.getElementById("editWeeklyGoalBtn")?.addEventListener("click", () => {
+    const val = window.prompt("Set weekly episode/activity goal (1-200):", String(s.weeklyGoal));
+    if (val != null) {
+      setWeeklyGoal(val);
+      renderRecapModal();
+      showToast("Weekly goal updated");
+    }
+  });
+  document.getElementById("recapDownloadCardBtn")?.addEventListener("click", shareRecapCardImage);
+}
+
+async function shareRecapCardImage() {
+  const s = computeWatchStats();
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext("2d");
+
+  // Dark obsidian background
+  ctx.fillStyle = "#0d0f14";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle top amber glow
+  const grad = ctx.createRadialGradient(540, 260, 40, 540, 260, 720);
+  grad.addColorStop(0, "rgba(245, 185, 66, 0.16)");
+  grad.addColorStop(1, "rgba(13, 15, 20, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1000);
+
+  // Outer hairline frame
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(64, 88, 952, 1744);
+
+  // Eyebrow & Title
+  ctx.fillStyle = "#f5b942";
+  ctx.font = "700 32px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("MEDIA TRACKER · RECAP", 120, 210);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 84px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("My Watch Stats", 120, 318);
+
+  const cards = [
+    ["CURRENT STREAK", `${s.currentStreak} days`],
+    ["ACTIVE DAYS (30D)", `${s.active30} days`],
+    ["COMPLETED TITLES", `${s.completedCount}`],
+    ["TOP CATEGORY", s.topCategory],
+    ["WEEKLY PROGRESS", `${s.weekEpisodes} / ${s.weeklyGoal}`],
+    ["TOTAL LIBRARY", `${s.totalTitles} titles`]
+  ];
+
+  cards.forEach(([label, value], i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 120 + col * 432;
+    const y = 460 + row * 280;
+    ctx.fillStyle = "#151924";
+    ctx.fillRect(x, y, 408, 224);
+    ctx.strokeStyle = "rgba(255,255,255,0.1)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, 408, 224);
+    ctx.fillStyle = "#9aa3b2";
+    ctx.font = "700 24px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(label, x + 32, y + 66);
+    ctx.fillStyle = i === 0 ? "#f5b942" : "#ffffff";
+    ctx.font = "800 58px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(String(value).slice(0, 12), x + 32, y + 156);
+  });
+
+  ctx.fillStyle = "#7b8494";
+  ctx.font = "600 28px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" }), 120, 1740);
+
+  canvas.toBlob(async (blob) => {
+    if (!blob) return;
+    const file = new File([blob], "media-tracker-recap.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Media Tracker Recap" });
+        return;
+      } catch {}
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "media-tracker-recap.png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast("Saved recap share card");
+  }, "image/png");
+}
+
+function renderWhereToWatch(item) {
+  const sec = document.getElementById("detailsWhereToWatch");
+  const linksEl = document.getElementById("detailsWtwLinks");
+  const regionSel = document.getElementById("wtwRegionSelect");
+  if (!sec || !linksEl || !item) return;
+  const region = getWtwRegion();
+  if (regionSel) {
+    regionSel.value = region;
+    regionSel.onchange = () => {
+      setWtwRegion(regionSel.value);
+      renderWhereToWatch(item);
+    };
+  }
+  const q = encodeURIComponent(String(item.title || "").trim());
+  const r = region.toLowerCase();
+  const providers = [
+    { name: "JustWatch", url: `https://www.justwatch.com/${r}/search?q=${q}` },
+    ...(item.category === "Anime" ? [{ name: "Crunchyroll", url: `https://www.crunchyroll.com/search?q=${q}` }] : []),
+    { name: "Netflix", url: `https://www.netflix.com/search?q=${q}` },
+    { name: "Prime Video", url: `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${q}` }
+  ];
+  linksEl.innerHTML = providers
+    .map((p) => `<a class="details-wtw-chip" href="${p.url}" target="_blank" rel="noopener noreferrer">${p.name} ↗</a>`)
+    .join("");
+  sec.classList.remove("hidden");
+}
+
+// Wire Recaps modal open/close & Where to Watch sync
+document.addEventListener("DOMContentLoaded", () => {
+  const openRecap = document.getElementById("openRecapBtn");
+  const recapModal = document.getElementById("recapModal");
+  const recapBack = document.getElementById("recapBackBtn");
+  const shareBtn = document.getElementById("shareRecapBtn");
+  const toolsMenu = document.getElementById("toolsMenuDetails");
+
+  if (openRecap && recapModal) {
+    openRecap.addEventListener("click", () => {
+      if (toolsMenu) toolsMenu.open = false;
+      renderRecapModal();
+      recapModal.classList.remove("hidden");
+    });
+  }
+  if (recapBack && recapModal) {
+    recapBack.addEventListener("click", () => recapModal.classList.add("hidden"));
+  }
+  if (shareBtn) {
+    shareBtn.addEventListener("click", shareRecapCardImage);
+  }
+});
+
+// Hook renderWhereToWatch whenever syncDetailsProgressCard updates the details view
+if (typeof syncDetailsProgressCard === "function") {
+  const _origSyncDetailsProgressCard = syncDetailsProgressCard;
+  syncDetailsProgressCard = function (item) {
+    const res = _origSyncDetailsProgressCard.apply(this, arguments);
+    try { renderWhereToWatch(item); } catch {}
+    return res;
+  };
+}
