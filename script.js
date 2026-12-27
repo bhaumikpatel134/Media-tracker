@@ -4495,12 +4495,36 @@ function setSelectMode(active) {
   requestAnimationFrame(() => renderLibraryGrid());
 }
 
+function patchCardSelectionDOM(id, isSelected) {
+  if (!mediaList) return;
+  const cards = mediaList.querySelectorAll(".grid-card");
+  for (const card of cards) {
+    if (card.dataset.entryId === id) {
+      card.classList.toggle("is-selected", isSelected);
+      const chk = card.querySelector(".grid-select-check");
+      if (chk) {
+        chk.classList.toggle("is-checked", isSelected);
+        chk.textContent = isSelected ? "✓" : "";
+        const titleTxt = card.querySelector(".grid-title")?.textContent || "title";
+        chk.setAttribute("aria-label", `${isSelected ? "Deselect" : "Select"} ${titleTxt}`);
+      }
+      break;
+    }
+  }
+}
+
 function toggleEntrySelection(id) {
   if (!id) return;
-  if (selectedEntryIds.has(id)) selectedEntryIds.delete(id);
-  else selectedEntryIds.add(id);
+  let isSelected;
+  if (selectedEntryIds.has(id)) {
+    selectedEntryIds.delete(id);
+    isSelected = false;
+  } else {
+    selectedEntryIds.add(id);
+    isSelected = true;
+  }
   syncBulkUI();
-  requestAnimationFrame(() => renderLibraryGrid());
+  patchCardSelectionDOM(id, isSelected);
 }
 
 function formatDeleteRowMeta(item) {
@@ -4690,13 +4714,40 @@ async function deleteEntry(item) {
   await confirmAndDeleteEntries(item ? [item] : []);
 }
 
-function openRelationAddSheet(rel, anchorBtn, onUndoDone) {
+function openRelationAddSheet(rel, anchorBtn) {
   const backdrop = document.getElementById("relationAddBackdrop");
   const titleEl = document.getElementById("relationAddTitle");
+  const subEl = document.getElementById("relationAddSub");
+  const imgEl = document.getElementById("relationAddPosterImg");
+  const fbEl = document.getElementById("relationAddPosterFallback");
   const cancelBtn = document.getElementById("relationAddCancelBtn");
   if (!backdrop || !titleEl) return;
 
-  titleEl.textContent = `Add ${rel.title || "title"} as`;
+  const cleanTitle = rel.title || "Untitled";
+  titleEl.textContent = cleanTitle;
+
+  const metaParts = [rel.category || "Anime"];
+  if (rel.year) metaParts.push(String(rel.year));
+  else if (rel.relationLabel) metaParts.push(rel.relationLabel);
+  if (subEl) subEl.textContent = metaParts.join(" · ");
+
+  const safePoster = upgradePosterUrl(rel.poster || "");
+  if (fbEl) fbEl.textContent = cleanTitle.trim().charAt(0).toUpperCase() || "?";
+  if (imgEl && fbEl) {
+    if (safePoster) {
+      imgEl.src = safePoster;
+      imgEl.classList.remove("hidden");
+      fbEl.classList.add("hidden");
+      imgEl.onerror = () => {
+        imgEl.classList.add("hidden");
+        fbEl.classList.remove("hidden");
+      };
+    } else {
+      imgEl.classList.add("hidden");
+      fbEl.classList.remove("hidden");
+    }
+  }
+
   backdrop.classList.remove("hidden");
   backdrop.setAttribute("aria-hidden", "false");
 
@@ -4722,8 +4773,8 @@ function openRelationAddSheet(rel, anchorBtn, onUndoDone) {
       const newEntry = {
         id: newId,
         category: rel.category || "Anime",
-        title: rel.title || "Untitled",
-        poster: upgradePosterUrl(rel.poster || ""),
+        title: cleanTitle,
+        poster: safePoster,
         externalId: rel.externalId || "",
         status,
         season: 1,
@@ -4749,17 +4800,8 @@ function openRelationAddSheet(rel, anchorBtn, onUndoDone) {
       }
       renderAll();
       await persistEntries();
-      showUndoToast(
-        `Added “${newEntry.title}” (${status})`,
-        async () => {
-          entries = entries.filter((x) => x.id !== newId);
-          renderAll();
-          await persistEntries();
-          if (typeof onUndoDone === "function") onUndoDone();
-          showToast(`Removed “${newEntry.title}”`);
-        },
-        4500
-      );
+      // Plain toast only — no Undo bar when adding from the explicit bottom sheet
+      showToast(`Added “${newEntry.title}” as ${status}`);
     };
   });
 
@@ -4768,6 +4810,91 @@ function openRelationAddSheet(rel, anchorBtn, onUndoDone) {
     if (e.target === backdrop) closeSheet();
   };
   document.addEventListener("keydown", onKey);
+}
+
+function openBulkAddListSheet(items) {
+  const backdrop = document.getElementById("bulkListBackdrop");
+  const titleEl = document.getElementById("bulkListSheetTitle");
+  const countPill = document.getElementById("bulkListCountPill");
+  const form = document.getElementById("bulkNewListForm");
+  const input = document.getElementById("bulkNewListInput");
+  const optionsWrap = document.getElementById("bulkListOptions");
+  const cancelBtn = document.getElementById("bulkListCancelBtn");
+  if (!backdrop || !form || !input || !optionsWrap) return;
+
+  titleEl.textContent = items.length === 1 ? "Add title to list" : `Add ${items.length} titles to list`;
+  countPill.textContent = `${items.length} selected`;
+  input.value = "";
+  optionsWrap.innerHTML = "";
+
+  const closeSheet = () => {
+    backdrop.classList.add("hidden");
+    backdrop.setAttribute("aria-hidden", "true");
+    form.onsubmit = null;
+    if (cancelBtn) cancelBtn.onclick = null;
+    backdrop.onclick = null;
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") closeSheet();
+  };
+
+  async function assignToList(listName) {
+    items.forEach((it) => {
+      if (!Array.isArray(it.lists)) it.lists = [];
+      if (!it.lists.includes(listName)) it.lists.push(listName);
+      it.updatedAt = Date.now();
+    });
+    closeSheet();
+    setSelectMode(false);
+    renderCustomListNav();
+    renderAll();
+    await persistCustomLists();
+    await persistEntries();
+    showToast(`Added ${items.length} title${items.length === 1 ? "" : "s"} to “${listName}”`);
+  }
+
+  const listNames = Array.isArray(customLists) ? customLists.filter(Boolean) : [];
+  if (listNames.length) {
+    listNames.forEach((name) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "relation-add-option";
+      btn.textContent = name;
+      btn.onclick = () => assignToList(name);
+      optionsWrap.appendChild(btn);
+    });
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "bulk-list-empty";
+    empty.textContent = "No custom lists yet. Create one above to add your selected titles.";
+    optionsWrap.appendChild(empty);
+  }
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const clean = cleanListName(input.value);
+    if (!clean) {
+      input.focus();
+      return;
+    }
+    const existing = customLists.find((x) => x.toLowerCase() === clean.toLowerCase());
+    const targetName = existing || clean;
+    if (!existing) {
+      customLists.push(clean);
+    }
+    await assignToList(targetName);
+  };
+
+  if (cancelBtn) cancelBtn.onclick = closeSheet;
+  backdrop.onclick = (e) => {
+    if (e.target === backdrop) closeSheet();
+  };
+  document.addEventListener("keydown", onKey);
+
+  backdrop.classList.remove("hidden");
+  backdrop.setAttribute("aria-hidden", "false");
+  setTimeout(() => input.focus(), 60);
 }
 
 function wireBulkModeControls() {
@@ -4779,10 +4906,18 @@ function wireBulkModeControls() {
   selectAllBtn.addEventListener("click", () => {
     const visibleIds = getVisibleLibraryIds();
     const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedEntryIds.has(id));
-    if (allSelected) visibleIds.forEach((id) => selectedEntryIds.delete(id));
-    else visibleIds.forEach((id) => selectedEntryIds.add(id));
+    if (allSelected) {
+      visibleIds.forEach((id) => {
+        selectedEntryIds.delete(id);
+        patchCardSelectionDOM(id, false);
+      });
+    } else {
+      visibleIds.forEach((id) => {
+        selectedEntryIds.add(id);
+        patchCardSelectionDOM(id, true);
+      });
+    }
     syncBulkUI();
-    requestAnimationFrame(() => renderLibraryGrid());
   });
 
   deleteBtn.addEventListener("click", async () => {
@@ -4818,32 +4953,10 @@ function wireBulkModeControls() {
     showToast(`Updated ${items.length} title${items.length === 1 ? "" : "s"} to ${choice}`);
   });
 
-  addListBtn.addEventListener("click", async () => {
+  addListBtn.addEventListener("click", () => {
     const items = entries.filter((e) => selectedEntryIds.has(e.id));
     if (!items.length) return;
-    const listNames = Array.isArray(customLists) ? customLists.filter(Boolean) : [];
-    if (!listNames.length) {
-      showToast("Create a custom list in the Lists tab first.");
-      return;
-    }
-    const chosen = await showDarkDialog({
-      title: `Add ${items.length} to List`,
-      message: "Choose a custom list:",
-      buttons: [
-        ...listNames.slice(0, 6).map((name) => ({ label: name, value: name, variant: "btn-secondary" })),
-        { label: "Cancel", value: null, variant: "btn-secondary" }
-      ]
-    });
-    if (!chosen) return;
-    items.forEach((it) => {
-      if (!Array.isArray(it.lists)) it.lists = [];
-      if (!it.lists.includes(chosen)) it.lists.push(chosen);
-      it.updatedAt = Date.now();
-    });
-    setSelectMode(false);
-    renderAll();
-    await persistEntries();
-    showToast(`Added ${items.length} title${items.length === 1 ? "" : "s"} to “${chosen}”`);
+    openBulkAddListSheet(items);
   });
 }
 
@@ -5540,6 +5653,7 @@ function renderLibraryGrid() {
 
     const card = document.createElement("article");
     card.className = "grid-card";
+    card.dataset.entryId = item.id;
     if (selectModeActive) {
       card.classList.add("is-select-mode");
       card.classList.toggle("is-selected", selectedEntryIds.has(item.id));
@@ -5596,7 +5710,7 @@ function renderLibraryGrid() {
     statusBadge.textContent = normalizedStat;
     posterWrap.appendChild(statusBadge);
 
-    if (normalizedStat !== "Completed" && item.category !== "Movie") {
+    if (!selectModeActive && normalizedStat !== "Completed" && item.category !== "Movie") {
       const plusBtn = document.createElement("button");
       plusBtn.type = "button";
       plusBtn.className = "grid-plus-btn";

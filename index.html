@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.45" />
+  <link rel="stylesheet" href="style.css?v=4.0.46" />
 </head>
 <body>
   <div class="app-shell">
@@ -881,11 +881,21 @@
     </div>
   </div>
 
-  <!-- Related Seasons & Sequels: "Add [title] as" Bottom Sheet -->
+  <!-- Related Seasons & Sequels: Poster Add Bottom Sheet -->
   <div id="relationAddBackdrop" class="relation-sheet-backdrop hidden" aria-hidden="true">
     <div id="relationAddSheet" class="relation-add-sheet" role="dialog" aria-modal="true" aria-labelledby="relationAddTitle">
       <div class="delete-sheet-handle" aria-hidden="true"></div>
-      <h3 id="relationAddTitle" class="relation-add-title">Add as</h3>
+      <div class="relation-add-header">
+        <div id="relationAddPosterWrap" class="relation-add-poster-wrap">
+          <img id="relationAddPosterImg" class="relation-add-poster-img hidden" alt="" referrerpolicy="no-referrer" />
+          <div id="relationAddPosterFallback" class="relation-add-poster-fallback" aria-hidden="true">?</div>
+        </div>
+        <div class="relation-add-meta">
+          <span class="relation-add-eyebrow">Add to library</span>
+          <h3 id="relationAddTitle" class="relation-add-title">Title</h3>
+          <p id="relationAddSub" class="relation-add-sub">Anime</p>
+        </div>
+      </div>
       <div class="relation-add-options">
         <button type="button" class="relation-add-option" data-rel-status="Watching">Watching</button>
         <button type="button" class="relation-add-option" data-rel-status="Plan to Watch">Plan to Watch</button>
@@ -895,12 +905,29 @@
     </div>
   </div>
 
+  <!-- Bulk Add to List Bottom Sheet (existing lists + create new inline) -->
+  <div id="bulkListBackdrop" class="relation-sheet-backdrop hidden" aria-hidden="true">
+    <div id="bulkListSheet" class="relation-add-sheet" role="dialog" aria-modal="true" aria-labelledby="bulkListSheetTitle">
+      <div class="delete-sheet-handle" aria-hidden="true"></div>
+      <div class="bulk-list-header">
+        <h3 id="bulkListSheetTitle" class="bulk-list-title">Add to list</h3>
+        <span id="bulkListCountPill" class="delete-sheet-count-pill">0 selected</span>
+      </div>
+      <form id="bulkNewListForm" class="bulk-new-list-form" autocomplete="off">
+        <input id="bulkNewListInput" type="text" maxlength="32" placeholder="Create a new list…" aria-label="New list name" />
+        <button type="submit" class="btn btn-primary btn-sm">Create &amp; Add</button>
+      </form>
+      <div id="bulkListOptions" class="bulk-list-options"></div>
+      <button type="button" id="bulkListCancelBtn" class="btn btn-secondary btn-full">Cancel</button>
+    </div>
+  </div>
+
   <!-- Toast Banner -->
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.45"></script>
+  <script src="appearance.js?v=4.0.46"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.45"></script>
+  <script type="module" src="script.js?v=4.0.46"></script>
 </body>
 </html>
