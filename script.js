@@ -9559,16 +9559,44 @@ async function shareTierListCardImage() {
   canvas.height = 1350;
   const ctx = canvas.getContext("2d");
 
+  const drawRoundedRect = (x, y, w, h, r) => {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  };
+
+  const loadImg = (url) =>
+    new Promise((resolve) => {
+      if (!url) return resolve(null);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      const timer = setTimeout(() => resolve(null), 4000);
+      img.onload = () => {
+        clearTimeout(timer);
+        resolve(img);
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
+      img.src = url;
+    });
+
   ctx.fillStyle = "#0d0f14";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.fillStyle = "#f5b942";
-  ctx.font = "700 28px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("MEDIA TRACKER · RANKINGS", 64, 86);
+  ctx.font = "700 26px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("MEDIA TRACKER · RANKINGS", 56, 82);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "800 64px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("My Tier List", 64, 158);
+  ctx.font = "800 60px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("My Tier List", 56, 150);
 
   const tiers = [
     { key: "S", color: "#ff7f7f", items: [] },
@@ -9587,43 +9615,102 @@ async function shareTierListCardImage() {
     else tiers[4].items.push(e);
   });
 
+  const maxPosters = 7;
+  const posterW = 98;
+  const posterH = 146;
+  const posterGap = 14;
+
+  // Preload poster images in parallel
+  const loadedMap = new Map();
+  const toLoad = [];
+  tiers.forEach((t) => {
+    t.items.slice(0, maxPosters).forEach((item) => {
+      const url = item.poster || item.image || item.cover || "";
+      if (url && !loadedMap.has(url)) {
+        loadedMap.set(url, null);
+        toLoad.push(loadImg(url).then((img) => loadedMap.set(url, img)));
+      }
+    });
+  });
+  await Promise.all(toLoad);
+
   tiers.forEach((t, idx) => {
-    const y = 210 + idx * 204;
+    const y = 198 + idx * 206;
+    const rowX = 56;
+    const rowW = 968;
+    const rowH = 182;
+
     // Row background
+    drawRoundedRect(rowX, y, rowW, rowH, 16);
     ctx.fillStyle = "#151924";
-    ctx.fillRect(64, y, 952, 180);
+    ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.09)";
     ctx.lineWidth = 2;
-    ctx.strokeRect(64, y, 952, 180);
-    // Tier badge
-    ctx.fillStyle = t.color;
-    ctx.fillRect(64, y, 130, 180);
-    ctx.fillStyle = "#0c0d12";
-    ctx.font = "800 64px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillText(t.key, 108, y + 112);
+    ctx.stroke();
 
-    // Titles preview
-    ctx.fillStyle = "#eef1f6";
-    ctx.font = "600 26px -apple-system, BlinkMacSystemFont, sans-serif";
-    const names = t.items.slice(0, 3).map((x) => `${String(x.title || "").slice(0, 26)} (${x.rating})`);
-    if (names.length === 0) {
+    // Tier badge
+    drawRoundedRect(rowX, y, 122, rowH, 16);
+    ctx.fillStyle = t.color;
+    ctx.fill();
+    // Square off right edge of badge
+    ctx.fillRect(rowX + 100, y, 22, rowH);
+
+    ctx.fillStyle = "#0c0d12";
+    ctx.font = "800 58px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(t.key, rowX + 61, y + 112);
+    ctx.textAlign = "left";
+
+    if (t.items.length === 0) {
       ctx.fillStyle = "#6c7585";
-      ctx.fillText("—", 224, y + 100);
-    } else {
-      names.forEach((line, li) => {
-        ctx.fillText(line, 224, y + 58 + li * 42);
-      });
-      if (t.items.length > 3) {
-        ctx.fillStyle = "#f5b942";
-        ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
-        ctx.fillText(`+${t.items.length - 3} more`, 840, y + 160);
+      ctx.font = "600 26px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("—", rowX + 152, y + 100);
+      return;
+    }
+
+    t.items.slice(0, maxPosters).forEach((item, pi) => {
+      const px = rowX + 142 + pi * (posterW + posterGap);
+      const py = y + 18;
+      const url = item.poster || item.image || item.cover || "";
+      const img = loadedMap.get(url);
+
+      ctx.save();
+      drawRoundedRect(px, py, posterW, posterH, 10);
+      ctx.clip();
+
+      if (img) {
+        // Cover-fit poster image
+        const scale = Math.max(posterW / img.width, posterH / img.height);
+        const dw = img.width * scale;
+        const dh = img.height * scale;
+        ctx.drawImage(img, px + (posterW - dw) / 2, py + (posterH - dh) / 2, dw, dh);
+      } else {
+        ctx.fillStyle = "#202534";
+        ctx.fillRect(px, py, posterW, posterH);
+        ctx.fillStyle = "#d7dce6";
+        ctx.font = "700 13px -apple-system, BlinkMacSystemFont, sans-serif";
+        const shortTitle = String(item.title || "").slice(0, 14);
+        ctx.fillText(shortTitle, px + 8, py + posterH / 2 + 4);
       }
+      ctx.restore();
+
+      // Subtle poster border
+      drawRoundedRect(px, py, posterW, posterH, 10);
+      ctx.strokeStyle = "rgba(255,255,255,0.14)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+
+    if (t.items.length > maxPosters) {
+      ctx.fillStyle = "#f5b942";
+      ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(`+${t.items.length - maxPosters}`, rowX + rowW - 44, y + 100);
     }
   });
 
   ctx.fillStyle = "#7b8494";
   ctx.font = "600 24px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText(`Generated ${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`, 64, 1280);
+  ctx.fillText(`Generated ${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`, 56, 1285);
 
   canvas.toBlob(async (blob) => {
     if (!blob) return;
@@ -9698,3 +9785,48 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
+// ==========================================================
+// v4.1.9 — Centralized Scroll Lock for Full-Page Modals & Sheets
+// ==========================================================
+(function initGlobalScrollLock() {
+  let savedScrollY = 0;
+  let isLocked = false;
+
+  const isAnyOverlayOpen = () => {
+    const selectors = [
+      ".wh-page:not(.hidden)",
+      ".recap-page:not(.hidden)",
+      ".modal-backdrop:not(.hidden)",
+      ".dark-sheet-backdrop:not(.hidden)",
+      ".sheet-backdrop:not(.hidden)",
+      ".picker-backdrop:not(.hidden)"
+    ];
+    return selectors.some((sel) => !!document.querySelector(sel));
+  };
+
+  const syncScrollLock = () => {
+    const shouldLock = isAnyOverlayOpen();
+    if (shouldLock && !isLocked) {
+      savedScrollY = window.scrollY || window.pageYOffset || 0;
+      document.body.style.top = `-${savedScrollY}px`;
+      document.body.classList.add("modal-open");
+      isLocked = true;
+    } else if (!shouldLock && isLocked) {
+      document.body.classList.remove("modal-open");
+      document.body.style.top = "";
+      window.scrollTo(0, savedScrollY);
+      isLocked = false;
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    syncScrollLock();
+    const obs = new MutationObserver(syncScrollLock);
+    obs.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class"]
+    });
+  });
+})();

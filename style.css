@@ -4608,3 +4608,88 @@ body.select-mode .grid-card .grid-select-check.is-checked {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* ==========================================================
+   v4.1.7 — Crisp Inset Golden Poster Frame (Unclipped)
+   ========================================================== */
+.grid-card.is-selected .grid-poster-wrap,
+.grid-card.is-select-mode.is-selected .grid-poster-wrap {
+  border-color: var(--primary, #f5b942) !important;
+  box-shadow: inset 0 0 0 1.5px var(--primary, #f5b942) !important;
+}
+.grid-card.is-selected .grid-poster-wrap::after,
+.grid-card.is-select-mode.is-selected .grid-poster-wrap::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  border: 2.5px solid var(--primary, #f5b942) !important;
+  border-radius: inherit !important;
+  pointer-events: none !important;
+  z-index: 5 !important;
+}
+
+/* ==========================================================
+   v4.1.8 — Fix Bulk Bar Row 1 Overflow (width: 100% override)
+   ========================================================== */
+.bulk-action-bar-info {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  gap: 8px !important;
+}
+.bulk-selected-count {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+.bulk-info-actions {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  width: auto !important;
+  flex: 0 1 auto !important;
+  margin-left: auto !important;
+  gap: 10px !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+.bulk-link-btn {
+  width: auto !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  padding: 0 2px !important;
+  margin: 0 !important;
+}
+
+/* ==========================================================
+   v4.1.9 — Prevent Background Scroll Bleed on Modals & Pages
+   ========================================================== */
+.wh-page,
+.recap-page,
+.modal-backdrop,
+.dark-sheet-backdrop,
+.sheet-backdrop {
+  overscroll-behavior: contain !important;
+}
+.wh-body,
+.recap-body,
+.tier-list-body,
+.calendar-body,
+.delete-sheet-list-wrap,
+.modal-card,
+.bottom-sheet,
+.picker-sheet {
+  overscroll-behavior: contain !important;
+  -webkit-overflow-scrolling: touch;
+}
+.details-cast-strip,
+.details-relations-strip,
+.stats-top-strip {
+  overscroll-behavior-x: contain !important;
+}
