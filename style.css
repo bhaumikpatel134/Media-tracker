@@ -3317,5 +3317,40 @@ body.has-bulk-bar {
   position: fixed !important;
   right: auto !important;
   bottom: auto !important;
-  z-index: 260 !important;
+  z-index: 2147483647 !important;
+  isolation: isolate;
+  pointer-events: auto !important;
+}
+
+/* Fix: match actual .grid-card / .grid-poster-wrap class names */
+.grid-card.is-select-mode.is-selected .grid-poster-wrap {
+  box-shadow: 0 0 0 2px #f5c451;
+}
+.grid-poster-wrap {
+  position: relative;
+}
+
+/* v4.0.48: Prevent #countSummary (e.g. 21/31) from clipping beside 3 action pills on mobile */
+@media (max-width: 520px) {
+  .library-title-row {
+    flex-wrap: wrap !important;
+    row-gap: 8px !important;
+    align-items: center !important;
+  }
+
+  .library-heading-copy {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  #countSummary {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  .library-title-actions {
+    flex: 0 0 auto !important;
+    margin-left: auto !important;
+    gap: 5px !important;
+  }
 }

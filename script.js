@@ -3790,7 +3790,12 @@ function openRelationQuickAddPopover(relCard, anchorBtn, rel, onDone) {
     pop.appendChild(chip);
   });
 
-  document.body.appendChild(pop);
+  const popHost =
+    document.querySelector("dialog[open]") ||
+    document.querySelector(".modal.open, .modal.is-open, .modal.active, .sheet.open, .details-sheet.open") ||
+    document.body;
+  popHost.appendChild(pop);
+  pop.style.zIndex = "2147483647";
   // Position fixed relative to anchor button so overflow-x: auto never clips it
   const rect = anchorBtn.getBoundingClientRect();
   const popRect = pop.getBoundingClientRect();
@@ -5573,10 +5578,34 @@ function renderLibraryGrid() {
 
     const card = document.createElement("article");
     card.className = "grid-card";
-    card.onclick = () => openDetailsSheet(item);
+    if (selectModeActive) {
+      card.classList.add("is-select-mode");
+      card.classList.toggle("is-selected", selectedEntryIds.has(item.id));
+    }
+    card.onclick = () => {
+      if (selectModeActive) {
+        toggleEntrySelection(item.id);
+        return;
+      }
+      openDetailsSheet(item);
+    };
 
     const posterWrap = document.createElement("div");
     posterWrap.className = "grid-poster-wrap";
+
+    if (selectModeActive) {
+      const isSelected = selectedEntryIds.has(item.id);
+      const checkEl = document.createElement("button");
+      checkEl.type = "button";
+      checkEl.className = `grid-select-check${isSelected ? " is-checked" : ""}`;
+      checkEl.setAttribute("aria-label", `${isSelected ? "Deselect" : "Select"} ${item.title}`);
+      checkEl.textContent = isSelected ? "✓" : "";
+      checkEl.onclick = (e) => {
+        e.stopPropagation();
+        toggleEntrySelection(item.id);
+      };
+      posterWrap.appendChild(checkEl);
+    }
 
     if (safePoster) {
       const img = document.createElement("img");
