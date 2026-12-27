@@ -3411,3 +3411,33 @@ body.has-bulk-bar {
   text-align: center;
   padding: 10px 6px;
 }
+
+/* ==========================================================
+   v4.0.49 — Separate Select all / Clear / Cancel in Bulk Bar
+   ========================================================== */
+.bulk-info-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.bulk-link-btn {
+  padding: 2px 0;
+  white-space: nowrap;
+}
+
+.bulk-link-btn:disabled,
+.bulk-link-btn[disabled] {
+  opacity: 0.36;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.bulk-link-muted {
+  color: var(--text-muted);
+}
+
+.bulk-link-cancel {
+  color: var(--text);
+}

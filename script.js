@@ -4441,6 +4441,8 @@ function getBulkEls() {
     bar: document.getElementById("bulkActionBar"),
     countEl: document.getElementById("bulkSelectedCount"),
     selectAllBtn: document.getElementById("bulkSelectAllBtn"),
+    clearBtn: document.getElementById("bulkClearBtn"),
+    cancelBtn: document.getElementById("bulkCancelBtn"),
     addListBtn: document.getElementById("bulkAddListBtn"),
     statusBtn: document.getElementById("bulkStatusBtn"),
     deleteBtn: document.getElementById("bulkDeleteBtn")
@@ -4463,7 +4465,7 @@ function getVisibleLibraryIds() {
 }
 
 function syncBulkUI() {
-  const { toggleBtn, bar, countEl, selectAllBtn, addListBtn, statusBtn, deleteBtn } = getBulkEls();
+  const { toggleBtn, bar, countEl, selectAllBtn, clearBtn, cancelBtn, addListBtn, statusBtn, deleteBtn } = getBulkEls();
   if (!toggleBtn || !bar) return;
   toggleBtn.textContent = selectModeActive ? "Cancel" : "Select";
   toggleBtn.setAttribute("aria-pressed", String(selectModeActive));
@@ -4482,10 +4484,15 @@ function syncBulkUI() {
   addListBtn.disabled = disabled;
   statusBtn.disabled = disabled;
   deleteBtn.disabled = disabled;
+  if (clearBtn) clearBtn.disabled = disabled;
 
   const visibleIds = getVisibleLibraryIds();
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedEntryIds.has(id));
-  selectAllBtn.textContent = allVisibleSelected ? "Clear" : "Select all";
+  if (selectAllBtn) {
+    selectAllBtn.textContent = "Select all";
+    selectAllBtn.disabled = visibleIds.length === 0 || allVisibleSelected;
+  }
+  if (cancelBtn) cancelBtn.disabled = false;
 }
 
 function setSelectMode(active) {
@@ -4898,27 +4905,35 @@ function openBulkAddListSheet(items) {
 }
 
 function wireBulkModeControls() {
-  const { toggleBtn, selectAllBtn, addListBtn, statusBtn, deleteBtn } = getBulkEls();
+  const { toggleBtn, selectAllBtn, clearBtn, cancelBtn, addListBtn, statusBtn, deleteBtn } = getBulkEls();
   if (!toggleBtn) return;
 
   toggleBtn.addEventListener("click", () => setSelectMode(!selectModeActive));
 
-  selectAllBtn.addEventListener("click", () => {
-    const visibleIds = getVisibleLibraryIds();
-    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedEntryIds.has(id));
-    if (allSelected) {
-      visibleIds.forEach((id) => {
-        selectedEntryIds.delete(id);
-        patchCardSelectionDOM(id, false);
-      });
-    } else {
+  if (selectAllBtn) {
+    selectAllBtn.addEventListener("click", () => {
+      const visibleIds = getVisibleLibraryIds();
       visibleIds.forEach((id) => {
         selectedEntryIds.add(id);
         patchCardSelectionDOM(id, true);
       });
-    }
-    syncBulkUI();
-  });
+      syncBulkUI();
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      if (selectedEntryIds.size === 0) return;
+      const toClear = Array.from(selectedEntryIds);
+      selectedEntryIds.clear();
+      toClear.forEach((id) => patchCardSelectionDOM(id, false));
+      syncBulkUI();
+    });
+  }
+
+  if (cancelBtn) {
+    cancelBtn.addEventListener("click", () => setSelectMode(false));
+  }
 
   deleteBtn.addEventListener("click", async () => {
     const items = entries.filter((e) => selectedEntryIds.has(e.id));
@@ -5761,6 +5776,7 @@ function renderLibraryGrid() {
     }
     mediaList.appendChild(card);
   });
+  if (selectModeActive) syncBulkUI();
 }
 
 
@@ -5802,6 +5818,7 @@ categoryFilterPills.addEventListener("click", (e) => {
     b.classList.toggle("active", b === btn);
   });
   syncFilterStatusOptions();
+  syncBulkUI();
   renderLibraryGrid();
 });
 
