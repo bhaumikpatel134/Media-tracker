@@ -4791,6 +4791,17 @@ async function confirmAndDeleteEntries(itemsToDelete) {
     if (editEntryId.value === it.id) closeEntrySheet();
   });
 
+  if (typeof appendWatchHistoryEvent === "function") {
+    snapshots.forEach(({ item }) => {
+      appendWatchHistoryEvent(item, {
+        delta: 0,
+        episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
+        statusAfter: item.status,
+        kind: "deleted",
+        note: `Deleted · ${item.status || "Unknown"}`
+      });
+    });
+  }
   entries = entries.filter((x) => !idsToRemove.has(x.id));
   idsToRemove.forEach((id) => selectedEntryIds.delete(id));
   if (selectModeActive && selectedEntryIds.size === 0) selectModeActive = false;
@@ -4805,6 +4816,15 @@ async function confirmAndDeleteEntries(itemsToDelete) {
       snapshots.forEach(({ index, item }) => {
         if (!entries.some((x) => x.id === item.id)) {
           entries.splice(Math.min(index, entries.length), 0, item);
+          if (typeof appendWatchHistoryEvent === "function") {
+            appendWatchHistoryEvent(item, {
+              delta: 0,
+              episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
+              statusAfter: item.status,
+              kind: "restored",
+              note: `Restored · ${item.status || "Unknown"}`
+            });
+          }
         }
       });
       syncBulkUI();
@@ -4895,6 +4915,15 @@ function openRelationAddSheet(rel, anchorBtn) {
         updatedAt: Date.now()
       };
       entries.unshift(newEntry);
+      if (typeof appendWatchHistoryEvent === "function") {
+        appendWatchHistoryEvent(newEntry, {
+          delta: 0,
+          episodeAfter: newEntry.category === "Movie" ? 1 : (parseInt(newEntry.episode, 10) || 1),
+          statusAfter: newEntry.status,
+          kind: "added",
+          note: `Added · ${newEntry.status}`
+        });
+      }
       if (anchorBtn) {
         anchorBtn.classList.add("in-lib");
         anchorBtn.textContent = "✓";
@@ -7025,6 +7054,15 @@ async function quickAddDiscoverItem(item, btnEl) {
     createdAt: now,
   };
   entries.unshift(newEntry);
+  if (typeof appendWatchHistoryEvent === "function") {
+    appendWatchHistoryEvent(newEntry, {
+      delta: 0,
+      episodeAfter: newEntry.category === "Movie" ? 1 : (parseInt(newEntry.episode, 10) || 1),
+      statusAfter: planStatus,
+      kind: "added",
+      note: `Added · ${planStatus}`
+    });
+  }
   renderAll();
   await persistEntries();
   if (btnEl) {
