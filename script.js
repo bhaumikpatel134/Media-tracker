@@ -9570,8 +9570,27 @@ async function shareTierListCardImage() {
     ctx.closePath();
   };
 
-  const loadImg = (url) =>
+  const findLoadedDomImg = (url, title) => {
+    if (!url && !title) return null;
+    const imgs = Array.from(document.querySelectorAll("img"));
+    if (url) {
+      const exact = imgs.find((im) => im.complete && im.naturalWidth > 0 && im.currentSrc === url);
+      if (exact) return exact;
+      const bySrc = imgs.find((im) => im.complete && im.naturalWidth > 0 && (im.src === url || im.getAttribute("src") === url));
+      if (bySrc) return bySrc;
+    }
+    if (title) {
+      const norm = String(title).trim().toLowerCase();
+      const byAlt = imgs.find((im) => im.complete && im.naturalWidth > 0 && String(im.alt || "").trim().toLowerCase() === norm);
+      if (byAlt) return byAlt;
+    }
+    return null;
+  };
+
+  const loadImg = (url, title) =>
     new Promise((resolve) => {
+      const cached = findLoadedDomImg(url, title);
+      if (cached) return resolve(cached);
       if (!url) return resolve(null);
       const img = new Image();
       img.crossOrigin = "anonymous";
@@ -9586,6 +9605,30 @@ async function shareTierListCardImage() {
       };
       img.src = url;
     });
+
+  const drawWrappedTitle = (text, x, y, maxW, maxLines) => {
+    const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return;
+    const lines = [];
+    let current = "";
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width <= maxW) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        current = w;
+        if (lines.length >= maxLines) break;
+      }
+    }
+    if (current && lines.length < maxLines) lines.push(current);
+    const lineH = 17;
+    const startY = y - ((lines.length - 1) * lineH) / 2;
+    lines.forEach((line, i) => {
+      const clipped = line.length > 16 ? `${line.slice(0, 15)}…` : line;
+      ctx.fillText(clipped, x, startY + i * lineH);
+    });
+  };
 
   ctx.fillStyle = "#0d0f14";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -9620,15 +9663,15 @@ async function shareTierListCardImage() {
   const posterH = 146;
   const posterGap = 14;
 
-  // Preload poster images in parallel
   const loadedMap = new Map();
   const toLoad = [];
   tiers.forEach((t) => {
-    t.items.slice(0, maxPosters).forEach((item) => {
+    t.items.slice(0, maxPosters).forEach((item, idx) => {
       const url = item.poster || item.image || item.cover || "";
-      if (url && !loadedMap.has(url)) {
-        loadedMap.set(url, null);
-        toLoad.push(loadImg(url).then((img) => loadedMap.set(url, img)));
+      const key = `${url}::${item.title || idx}`;
+      if (!loadedMap.has(key)) {
+        loadedMap.set(key, null);
+        toLoad.push(loadImg(url, item.title).then((img) => loadedMap.set(key, img)));
       }
     });
   });
@@ -9640,7 +9683,6 @@ async function shareTierListCardImage() {
     const rowW = 968;
     const rowH = 182;
 
-    // Row background
     drawRoundedRect(rowX, y, rowW, rowH, 16);
     ctx.fillStyle = "#151924";
     ctx.fill();
@@ -9648,11 +9690,9 @@ async function shareTierListCardImage() {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Tier badge
     drawRoundedRect(rowX, y, 122, rowH, 16);
     ctx.fillStyle = t.color;
     ctx.fill();
-    // Square off right edge of badge
     ctx.fillRect(rowX + 100, y, 22, rowH);
 
     ctx.fillStyle = "#0c0d12";
@@ -9672,29 +9712,52 @@ async function shareTierListCardImage() {
       const px = rowX + 142 + pi * (posterW + posterGap);
       const py = y + 18;
       const url = item.poster || item.image || item.cover || "";
-      const img = loadedMap.get(url);
+      const key = `${url}::${item.title || pi}`;
+      const img = loadedMap.get(key);
 
       ctx.save();
       drawRoundedRect(px, py, posterW, posterH, 10);
       ctx.clip();
 
+      let drewImg = false;
       if (img) {
-        // Cover-fit poster image
-        const scale = Math.max(posterW / img.width, posterH / img.height);
-        const dw = img.width * scale;
-        const dh = img.height * scale;
-        ctx.drawImage(img, px + (posterW - dw) / 2, py + (posterH - dh) / 2, dw, dh);
-      } else {
-        ctx.fillStyle = "#202534";
+        try {
+          const scale = Math.max(posterW / img.width, posterH / img.height);
+          const dw = img.width * scale;
+          const dh = img.height * scale;
+          ctx.drawImage(img, px + (posterW - dw) / 2, py + (posterH - dh) / 2, dw, dh);
+          drewImg = true;
+        } catch {
+          drewImg = false;
+        }
+      }
+
+      if (!drewImg) {
+        const grad = ctx.createLinearGradient(px, py, px, py + posterH);
+        grad.addColorStop(0, "#1d2230");
+        grad.addColorStop(1, "#12151f");
+        ctx.fillStyle = grad;
         ctx.fillRect(px, py, posterW, posterH);
-        ctx.fillStyle = "#d7dce6";
+
+        ctx.fillStyle = "#e6ebf5";
         ctx.font = "700 13px -apple-system, BlinkMacSystemFont, sans-serif";
-        const shortTitle = String(item.title || "").slice(0, 14);
-        ctx.fillText(shortTitle, px + 8, py + posterH / 2 + 4);
+        ctx.textAlign = "center";
+        drawWrappedTitle(item.title || "Untitled", px + posterW / 2, py + posterH / 2 - 6, posterW - 14, 4);
+        ctx.textAlign = "left";
+
+        if (Number(item.rating) > 0) {
+          drawRoundedRect(px + 8, py + posterH - 28, posterW - 16, 20, 6);
+          ctx.fillStyle = "rgba(245, 185, 66, 0.18)";
+          ctx.fill();
+          ctx.fillStyle = "#f5b942";
+          ctx.font = "700 11px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`★ ${item.rating}`, px + posterW / 2, py + posterH - 14);
+          ctx.textAlign = "left";
+        }
       }
       ctx.restore();
 
-      // Subtle poster border
       drawRoundedRect(px, py, posterW, posterH, 10);
       ctx.strokeStyle = "rgba(255,255,255,0.14)";
       ctx.lineWidth = 1.5;
@@ -9712,18 +9775,16 @@ async function shareTierListCardImage() {
   ctx.font = "600 24px -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.fillText(`Generated ${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`, 56, 1285);
 
-  canvas.toBlob(async (blob) => {
+  const exportBlob = (blob) => {
     if (!blob) return;
     const file = new File([blob], "media-tracker-tier-list.png", { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: "My Tier List" });
-        return;
-      } catch (err) {
+      navigator.share({ files: [file], title: "My Tier List" }).catch((err) => {
         if (err && (err.name === "AbortError" || /cancel|abort/i.test(String(err.message || "")))) {
           return;
         }
-      }
+      });
+      return;
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -9732,7 +9793,13 @@ async function shareTierListCardImage() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     showToast("Tier List card saved");
-  }, "image/png");
+  };
+
+  try {
+    canvas.toBlob(exportBlob, "image/png");
+  } catch {
+    showToast("Unable to export image");
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -9786,47 +9853,3 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
-// ==========================================================
-// v4.1.9 — Centralized Scroll Lock for Full-Page Modals & Sheets
-// ==========================================================
-(function initGlobalScrollLock() {
-  let savedScrollY = 0;
-  let isLocked = false;
-
-  const isAnyOverlayOpen = () => {
-    const selectors = [
-      ".wh-page:not(.hidden)",
-      ".recap-page:not(.hidden)",
-      ".modal-backdrop:not(.hidden)",
-      ".dark-sheet-backdrop:not(.hidden)",
-      ".sheet-backdrop:not(.hidden)",
-      ".picker-backdrop:not(.hidden)"
-    ];
-    return selectors.some((sel) => !!document.querySelector(sel));
-  };
-
-  const syncScrollLock = () => {
-    const shouldLock = isAnyOverlayOpen();
-    if (shouldLock && !isLocked) {
-      savedScrollY = window.scrollY || window.pageYOffset || 0;
-      document.body.style.top = `-${savedScrollY}px`;
-      document.body.classList.add("modal-open");
-      isLocked = true;
-    } else if (!shouldLock && isLocked) {
-      document.body.classList.remove("modal-open");
-      document.body.style.top = "";
-      window.scrollTo(0, savedScrollY);
-      isLocked = false;
-    }
-  };
-
-  document.addEventListener("DOMContentLoaded", () => {
-    syncScrollLock();
-    const obs = new MutationObserver(syncScrollLock);
-    obs.observe(document.body, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["class"]
-    });
-  });
-})();
