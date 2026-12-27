@@ -1326,6 +1326,7 @@ window.addEventListener("offline", () => {
 });
 
 async function persistEntries() {
+  try { if (typeof _whDiffAndLog === 'function') _whDiffAndLog(); } catch {}
   if (currentUser && firebaseReady && db) {
     const uid = currentUser.uid;
     saveCloudCache(uid, entries);
@@ -9138,3 +9139,91 @@ function truncateToastTitle(title, maxLen = 28) {
   if (s.length <= maxLen) return s;
   return s.slice(0, maxLen - 1).trimEnd() + "…";
 }
+
+// ==========================================================
+// v4.0.59 — Central State-Diff Watch History Logger
+// ==========================================================
+let _whPrevSnapshotMap = null;
+let _whSuppressDiff = false;
+
+function _whBuildSnapshotMap() {
+  const m = new Map();
+  if (!Array.isArray(entries)) return m;
+  entries.forEach((e) => {
+    if (!e || e.id == null) return;
+    m.set(String(e.id), {
+      title: String(e.title || "Untitled"),
+      category: String(e.category || "Anime"),
+      status: String(e.status || ""),
+      episode: Number(e.episode) || 0,
+      season: Number(e.season) || 1,
+      rating: e.rating == null ? "" : String(e.rating),
+      timestamp: String(e.timestamp || "").trim()
+    });
+  });
+  return m;
+}
+
+function _whDiffAndLog() {
+  if (_whSuppressDiff || typeof appendWatchHistoryEvent !== "function") {
+    _whPrevSnapshotMap = _whBuildSnapshotMap();
+    return;
+  }
+  if (!_whPrevSnapshotMap) {
+    _whPrevSnapshotMap = _whBuildSnapshotMap();
+    return;
+  }
+  const now = Date.now();
+  const recentList = typeof loadWatchHistory === "function" ? loadWatchHistory().slice(0, 12) : [];
+  const isDuplicateRecent = (entryId, note) =>
+    recentList.some((x) => String(x.entryId) === String(entryId) && x.note === note && now - (x.at || 0) < 2500);
+
+  entries.forEach((item) => {
+    if (!item || item.id == null) return;
+    const id = String(item.id);
+    const prev = _whPrevSnapshotMap.get(id);
+    const curEp = item.category === "Movie" ? 1 : (Number(item.episode) || 0);
+    const curRating = item.rating == null ? "" : String(item.rating);
+    const curTs = String(item.timestamp || "").trim();
+
+    if (!prev) {
+      const note = `Added · ${item.status || "Plan to Watch"}`;
+      if (!isDuplicateRecent(id, note)) {
+        appendWatchHistoryEvent(item, { delta: 0, episodeAfter: curEp, statusAfter: item.status, kind: "added", note });
+      }
+      return;
+    }
+
+    const notes = [];
+    if (String(item.status || "") !== prev.status) {
+      notes.push(`${prev.status || "None"} → ${item.status || "None"}`);
+    }
+    if (curEp !== prev.episode) {
+      const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
+      notes.push(`${unit} ${prev.episode} → ${curEp}`);
+    }
+    if (curRating !== prev.rating && curRating !== "") {
+      notes.push(`Rated ★ ${curRating}`);
+    }
+    if (curTs !== prev.timestamp && curTs !== "") {
+      notes.push(`Timestamp · ${curTs}`);
+    }
+
+    if (notes.length) {
+      const note = notes.join(" · ");
+      if (!isDuplicateRecent(id, note)) {
+        appendWatchHistoryEvent(item, {
+          delta: Math.max(0, curEp - prev.episode),
+          episodeAfter: curEp,
+          statusAfter: item.status,
+          kind: item.status === "Completed" && prev.status !== "Completed" ? "completed" : "edited",
+          note
+        });
+      }
+    }
+  });
+
+  _whPrevSnapshotMap = _whBuildSnapshotMap();
+}
+
+setTimeout(() => { try { _whPrevSnapshotMap = _whBuildSnapshotMap(); } catch {} }, 600);
