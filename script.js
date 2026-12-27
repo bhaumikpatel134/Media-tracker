@@ -5620,8 +5620,8 @@ function renderLibraryGrid() {
 
   countSummary.textContent =
     sorted.length === entries.length
-      ? `${entries.length} titles`
-      : `${sorted.length}/${entries.length}`;
+      ? `${entries.length} ${entries.length === 1 ? "title" : "titles"}`
+      : `${sorted.length}/${entries.length} titles`;
   mediaList.innerHTML = "";
 
   if (!sorted.length) {

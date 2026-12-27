@@ -3391,6 +3391,12 @@ body.has-bulk-bar {
   font-size: 16px;
 }
 
+.bulk-new-list-form button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 42px;
+}
+
 .bulk-list-options {
   display: flex;
   flex-direction: column;
