@@ -8762,9 +8762,21 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
       wrap.remove();
       const item = entries.find((e) => e.id === id);
       if (!n || !item) return;
+      const prevRating = item.rating;
+      const prevUpdatedAt = item.updatedAt;
       item.rating = n;
       item.updatedAt = Date.now();
       renderAll();
+      if (typeof showUndoToast === "function") {
+        showUndoToast(`Rated ${item.title} ★ ${n}`, async () => {
+          const target = entries.find((e) => e.id === id);
+          if (!target) return;
+          target.rating = prevRating;
+          target.updatedAt = prevUpdatedAt || Date.now();
+          renderAll();
+          await persistEntries();
+        });
+      }
       await persistEntries();
     });
     document.body.appendChild(wrap);
@@ -8801,8 +8813,9 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     return "";
   };
   const decorate = () => {
+    const entryMap = new Map(entries.map((e) => [String(e.id), e]));
     document.querySelectorAll(".grid-card[data-entry-id]").forEach((card) => {
-      const item = entries.find((e) => String(e.id) === card.dataset.entryId);
+      const item = entryMap.get(card.dataset.entryId);
       const text = item ? badgeFor(item) : "";
       let el = card.querySelector(".mt-badge");
       if (!text) { el?.remove(); return; }
