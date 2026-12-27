@@ -2963,3 +2963,327 @@ textarea {
 .new-list-form input.input-shake {
   animation: mediaTrackerInputShake 0.22s ease;
 }
+
+/* ==========================================================
+   v4.0.45 — Clean Library Header, Select Mode & Sheets
+   ========================================================== */
+.library-secondary-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.library-sub-btn {
+  width: 100%;
+  min-height: 36px !important;
+  border-radius: 10px !important;
+  font-size: 0.78rem !important;
+  justify-content: center !important;
+}
+
+.select-mode-toggle-btn.is-active {
+  border-color: var(--primary) !important;
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface)) !important;
+  color: var(--primary) !important;
+}
+
+.grid-card.is-select-mode.is-selected .grid-poster-wrap {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.grid-select-check {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 6;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  background: rgba(12, 13, 18, 0.76);
+  color: #0c0d12;
+  font-size: 0.78rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.grid-select-check.is-checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+body.has-bulk-bar {
+  padding-bottom: 148px;
+}
+
+.bulk-action-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  z-index: 92;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.bulk-action-bar-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bulk-selected-count {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.bulk-link-btn {
+  background: none;
+  border: 0;
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bulk-action-bar-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+/* Delete Bottom Sheet */
+.delete-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 410;
+  background: rgba(4, 6, 10, 0.76);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.delete-confirm-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 84dvh;
+  background: var(--surface);
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  border: 1px solid var(--border-strong);
+  border-bottom: 0;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.delete-sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  margin: 0 auto 2px;
+}
+
+.delete-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.delete-sheet-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.delete-sheet-warn-icon {
+  color: var(--primary);
+  font-size: 1.1rem;
+}
+
+.delete-sheet-title {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.delete-sheet-count-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.delete-sheet-subtitle {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.delete-sheet-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.delete-summary-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.delete-sheet-list-wrap {
+  max-height: 36dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.delete-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.delete-preview-poster {
+  width: 38px;
+  height: 54px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.delete-preview-placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  font-weight: 700;
+}
+
+.delete-preview-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.delete-preview-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.delete-preview-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.delete-sheet-expand-btn {
+  align-self: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.delete-sheet-footnote {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.delete-sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* Related Seasons & Sequels: "Add [title] as" Bottom Sheet */
+.relation-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 415;
+  background: rgba(4, 6, 10, 0.74);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.relation-add-sheet {
+  width: 100%;
+  max-width: 520px;
+  background: var(--surface);
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  border: 1px solid var(--border-strong);
+  border-bottom: 0;
+  padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.relation-add-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text);
+  text-align: center;
+  padding-bottom: 4px;
+}
+
+.relation-add-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.relation-add-option {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.relation-add-option:active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface-2));
+}
+
+.relation-add-cancel {
+  margin-top: 2px;
+}
