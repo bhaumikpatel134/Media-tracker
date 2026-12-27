@@ -4118,6 +4118,7 @@ async function handleSaveEntry(addAnother = false) {
 
   const isEditing = Boolean(editEntryId.value);
   const existingItem = isEditing ? entries.find((x) => x.id === editEntryId.value) : null;
+  const _whPrev = existingItem ? { status: existingItem.status, episode: existingItem.episode, rating: existingItem.rating } : null;
   const normalizedStatus = normalizeStatusForCategory(statusSelectValueInput ? statusSelectValueInput.value : "", activeCategory);
 
   const resolvedTotalEp =
@@ -4203,7 +4204,37 @@ async function handleSaveEntry(addAnother = false) {
           };
         }
         renderAll();
-        await persistEntries();
+        if (typeof appendWatchHistoryEvent === "function") {
+    const _whTarget = isEditing ? entries.find((x) => x.id === editEntryId.value) : entries[0];
+    if (_whTarget) {
+      const _curEp = _whTarget.category === "Movie" ? 1 : (parseInt(_whTarget.episode, 10) || 1);
+      if (!_whPrev) {
+        appendWatchHistoryEvent(_whTarget, {
+          delta: 0,
+          episodeAfter: _curEp,
+          statusAfter: _whTarget.status,
+          kind: "added",
+          note: `Added · ${_whTarget.status}`
+        });
+      } else {
+        const _prevEp = _whPrev.category === "Movie" ? 1 : (parseInt(_whPrev.episode, 10) || 1);
+        const _notes = [];
+        if (_whTarget.status !== _whPrev.status) _notes.push(`${_whPrev.status} → ${_whTarget.status}`);
+        if (_curEp !== _prevEp) _notes.push(isReadingCategory(_whTarget.category) ? `Ch ${_prevEp} → ${_curEp}` : `Ep ${_prevEp} → ${_curEp}`);
+        if (String(_whTarget.rating || "") !== String(_whPrev.rating || "") && _whTarget.rating) _notes.push(`Rated ★ ${_whTarget.rating}`);
+        if (_notes.length) {
+          appendWatchHistoryEvent(_whTarget, {
+            delta: Math.max(0, _curEp - _prevEp),
+            episodeAfter: _curEp,
+            statusAfter: _whTarget.status,
+            kind: _whTarget.status === "Completed" && _whPrev.status !== "Completed" ? "completed" : "edited",
+            note: _notes.join(" · ")
+          });
+        }
+      }
+    }
+  }
+  await persistEntries();
         if (addAnother && !isEditing) {
           batchSavedBanner.textContent = `✓ Updated "${dup.match.title}"`;
           batchSavedBanner.classList.remove("hidden");
@@ -8795,6 +8826,16 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
       const prevUpdatedAt = item.updatedAt;
       item.rating = n;
       item.updatedAt = Date.now();
+      if (typeof appendWatchHistoryEvent === "function") {
+        appendWatchHistoryEvent(item, {
+          delta: 0,
+          episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
+          statusAfter: item.status,
+          kind: "rated",
+          note: `Rated ★ ${n}`,
+          prevSnapshot: { rating: prevRating, updatedAt: prevUpdatedAt }
+        });
+      }
       renderAll();
       if (typeof showUndoToast === "function") {
         showUndoToast(`Rated ${typeof truncateToastTitle === "function" ? truncateToastTitle(item.title, 26) : item.title} ★ ${n}`, async () => {
@@ -8939,7 +8980,8 @@ function appendWatchHistoryEvent(item, meta = {}) {
     delta: Number(meta.delta) || 1,
     episodeAfter: Number(meta.episodeAfter) || 1,
     statusAfter: String(meta.statusAfter || item.status || ""),
-    kind: meta.kind === "rewatch" ? "rewatch" : "progress",
+    kind: String(meta.kind || "progress"),
+    note: String(meta.note || ""),
     at: Date.now(),
     prevSnapshot: meta.prevSnapshot || null
   };
@@ -9019,7 +9061,9 @@ function renderWatchHistoryModal() {
       row.className = "wh-row";
       const timeStr = new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const isMovie = ev.category === "Movie";
-      const unitLabel = isMovie ? "Completed" : (isReadingCategory(ev.category) ? `Ch ${ev.episodeAfter}` : `Ep ${ev.episodeAfter}`);
+      const unitLabel = ev.note
+        ? ev.note
+        : (isMovie ? "Completed" : (isReadingCategory(ev.category) ? `Ch ${ev.episodeAfter}` : `Ep ${ev.episodeAfter}`));
       const badge = ev.kind === "rewatch" ? " · Rewatch" : "";
 
       const meta = document.createElement("div");
