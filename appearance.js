@@ -36,9 +36,6 @@
 
   function renderDomState(prefs) {
     const root = document.documentElement;
-    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
-    const themeColors = { dark: "#0c0d12", soft: "#12151c", light: "#f4f5f8" };
-    if (themeColorMeta && themeColors[prefs.theme]) themeColorMeta.setAttribute("content", themeColors[prefs.theme]);
     root.dataset.theme = prefs.theme;
     root.dataset.accent = prefs.accent;
     root.dataset.background = prefs.background;

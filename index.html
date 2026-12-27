@@ -27,10 +27,8 @@
   <meta name="twitter:image" content="https://bhaumikpatel134.github.io/Media-tracker/logo.png" />
 
   <link rel="apple-touch-icon" href="logo.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="logo-192.png" />
-  <link rel="icon" type="image/png" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.1.13" />
+  <link rel="stylesheet" href="style.css?v=4.1.12" />
 </head>
 <body>
   <div class="app-shell">
@@ -228,7 +226,7 @@
 
       <div class="sheet-header">
         <div class="sheet-header-main">
-          <img id="sheetCoverPreview" class="sheet-cover hidden" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />
+          <img id="sheetCoverPreview" class="sheet-cover hidden" alt="" />
           <div class="sheet-title-wrap">
             <span id="sheetModeBadge" class="sheet-mode-badge">Library</span>
             <h2 id="sheetTitle">Add Media</h2>
@@ -807,7 +805,7 @@
         <h3 id="weeklyGoalTitle">Set Weekly Target</h3>
       </div>
       <p class="dark-sheet-sub">Number of episodes or activities to log per week (1–200).</p>
-      <input type="number" id="weeklyGoalInput" class="dark-sheet-input" min="1" max="200" inputmode="numeric" aria-label="Weekly goal in titles per week" />
+      <input type="number" id="weeklyGoalInput" class="dark-sheet-input" min="1" max="200" inputmode="numeric" />
       <div class="dark-sheet-actions">
         <button type="button" id="weeklyGoalCancelBtn" class="btn btn-secondary">Cancel</button>
         <button type="button" id="weeklyGoalSaveBtn" class="btn btn-primary">Save Goal</button>
@@ -958,7 +956,7 @@
       <p id="deleteSheetSubtitle" class="delete-sheet-subtitle">Are you sure you want to remove this title from your library?</p>
       <div id="deleteSheetSummaryStrip" class="delete-sheet-summary-strip hidden"></div>
       <div id="deleteSheetListWrap" class="delete-sheet-list-wrap"></div>
-      <button type="button" id="deleteSheetExpandBtn" class="delete-sheet-expand-btn hidden" aria-expanded="false"></button>
+      <button type="button" id="deleteSheetExpandBtn" class="delete-sheet-expand-btn hidden"></button>
       <p id="deleteSheetFootnote" class="delete-sheet-footnote">This will remove all progress, list associations, and tier ranking.</p>
       <div class="delete-sheet-actions">
         <button type="button" id="deleteSheetCancelBtn" class="btn btn-secondary">Cancel</button>
@@ -973,7 +971,7 @@
       <div class="delete-sheet-handle" aria-hidden="true"></div>
       <div class="relation-add-header">
         <div id="relationAddPosterWrap" class="relation-add-poster-wrap">
-          <img id="relationAddPosterImg" class="relation-add-poster-img hidden" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" referrerpolicy="no-referrer" />
+          <img id="relationAddPosterImg" class="relation-add-poster-img hidden" alt="" referrerpolicy="no-referrer" />
           <div id="relationAddPosterFallback" class="relation-add-poster-fallback" aria-hidden="true">?</div>
         </div>
         <div class="relation-add-meta">
@@ -1012,8 +1010,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.1.13"></script>
+  <script src="appearance.js?v=4.1.12"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.1.13"></script>
+  <script type="module" src="script.js?v=4.1.12"></script>
 </body>
 </html>
