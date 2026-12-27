@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.55" />
+  <link rel="stylesheet" href="style.css?v=4.0.56" />
 </head>
 <body>
   <div class="app-shell">
@@ -47,6 +47,7 @@
           <summary class="tools-menu-trigger" aria-label="More tools"><span class="more-glyph" aria-hidden="true">•••</span><span class="more-word">More</span></summary>
           <div class="tools-popover">
             <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters & episode counts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg> <span>Refresh metadata</span></button>
+            <button type="button" id="openWatchHistoryBtn" class="tool-menu-item" title="View watch history"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg> <span>Watch history</span></button>
             <button type="button" id="openStatsBtn" class="tool-menu-item" title="View library stats"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> <span>Library stats</span></button>
             <button type="button" id="openTierListBtn" class="tool-menu-item" title="View rated Tier List"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg> <span>Tier list</span></button>
             <button type="button" id="openCalendarBtn" class="tool-menu-item" title="Upcoming airing schedule"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> <span>Airing calendar</span></button>
@@ -553,6 +554,7 @@
         <div class="account-section-label">Quick Shortcuts</div>
         <div class="account-actions-grid">
           <button type="button" id="acctOpenStatsBtn" class="btn btn-secondary btn-sm">Stats</button>
+          <button type="button" id="acctOpenHistoryBtn" class="btn btn-secondary btn-sm">History</button>
           <button type="button" id="acctOpenTierBtn" class="btn btn-secondary btn-sm">Tier List</button>
           <button type="button" id="acctOpenCalendarBtn" class="btn btn-secondary btn-sm">Calendar</button>
           <button type="button" id="acctOpenListsBtn" class="btn btn-secondary btn-sm">Your Lists</button>
@@ -768,6 +770,28 @@
     </section>
   </div>
 
+  <!-- Watch History Modal (v4.0.56) -->
+  <div id="watchHistoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="watchHistoryModalTitle">
+    <section class="modal-card stats-card wh-card">
+      <div class="modal-header">
+        <div class="settings-header-left">
+          <button type="button" id="watchHistoryBackBtn" class="btn btn-secondary btn-sm settings-back-btn" aria-label="Back">← Back</button>
+          <div>
+            <span class="appearance-eyebrow">ACTIVITY TIMELINE</span>
+            <h2 id="watchHistoryModalTitle">Watch History</h2>
+          </div>
+        </div>
+        <button type="button" id="closeWatchHistoryBtn" class="icon-close" aria-label="Close watch history">&times;</button>
+      </div>
+      <div id="watchHistoryFilters" class="wh-filters" role="tablist" aria-label="Filter watch history"></div>
+      <div id="watchHistoryBody" class="stats-body wh-body"></div>
+      <div class="appearance-footer wh-footer">
+        <button type="button" id="clearWatchHistoryBtn" class="btn btn-secondary btn-sm">Clear log</button>
+        <button type="button" id="doneWatchHistoryBtn" class="btn btn-primary btn-sm">Done</button>
+      </div>
+    </section>
+  </div>
+
   <!-- Library Stats Modal (v3.2.7) -->
   <div id="statsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
     <section class="modal-card stats-card">
@@ -930,8 +954,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.55"></script>
+  <script src="appearance.js?v=4.0.56"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.55"></script>
+  <script type="module" src="script.js?v=4.0.56"></script>
 </body>
 </html>

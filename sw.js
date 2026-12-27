@@ -1,4 +1,4 @@
-const CACHE_NAME = "media-tracker-v4.0.55";
+const CACHE_NAME = "media-tracker-v4.0.56";
 const IMAGE_CACHE_NAME = "media-tracker-images-v1";
 const FIREBASE_SDK = ["app", "auth", "firestore"].map(
   (name) => `https://www.gstatic.com/firebasejs/10.12.2/firebase-${name}.js`
@@ -6,9 +6,9 @@ const FIREBASE_SDK = ["app", "auth", "firestore"].map(
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=4.0.55",
-  "./script.js?v=4.0.55",
-  "./appearance.js?v=4.0.55",
+  "./style.css?v=4.0.56",
+  "./script.js?v=4.0.56",
+  "./appearance.js?v=4.0.56",
   "./manifest.json",
   "./logo.png"
 ];

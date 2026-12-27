@@ -4388,12 +4388,29 @@ async function quickIncrementCard(id) {
     }
   }
 
+  const isRewatch = prevSnapshot.status === "Completed" || Number(item.rewatchCount || 0) > 0;
+  const deltaEp = item.category === "Movie"
+    ? 1
+    : Math.max(0, (parseInt(item.episode, 10) || 0) - (parseInt(prevSnapshot.episode, 10) || 0)) || 1;
+  const logEntry = typeof appendWatchHistoryEvent === "function"
+    ? appendWatchHistoryEvent(item, {
+        delta: deltaEp,
+        episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
+        statusAfter: item.status,
+        kind: isRewatch ? "rewatch" : "progress",
+        prevSnapshot
+      })
+    : null;
+
   renderAll();
   await persistEntries();
 
   if (toastMsg) {
     showUndoToast(toastMsg, async () => {
       Object.assign(item, prevSnapshot);
+      if (logEntry && typeof removeWatchHistoryEvent === "function") {
+        removeWatchHistoryEvent(logEntry.id);
+      }
       renderAll();
       if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
         syncDetailsProgressCard(item);
@@ -5862,7 +5879,7 @@ searchFilterInput.addEventListener("input", renderLibraryGrid);
 exportBtn.addEventListener("click", async () => {
   closeToolsMenu();
   const fileName = `media-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  const jsonStr = JSON.stringify(entries, null, 2);
+  const jsonStr = JSON.stringify({ version: "4.0.56", exportedAt: new Date().toISOString(), entries, watchHistory: (typeof loadWatchHistory === "function" ? loadWatchHistory() : []) }, null, 2);
   const blob = new Blob([jsonStr], { type: "application/json" });
 
   if (navigator.canShare && navigator.share) {
@@ -8875,4 +8892,187 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
   if (grid) new MutationObserver(decorate).observe(grid, { childList: true });
   decorate();
   setTimeout(() => { refreshNext(); remind(); }, 4000);
+})();
+
+// ==========================================================
+// v4.0.56 — Watch History Foundation (localStorage timeline)
+// ==========================================================
+const WATCH_HISTORY_KEY = "media_tracker_watch_history_v1";
+const WATCH_HISTORY_MAX = 1000;
+let activeWatchHistoryFilter = "All";
+
+function loadWatchHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WATCH_HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveWatchHistory(list) {
+  try {
+    localStorage.setItem(WATCH_HISTORY_KEY, JSON.stringify(list.slice(0, WATCH_HISTORY_MAX)));
+  } catch {}
+}
+
+function appendWatchHistoryEvent(item, meta = {}) {
+  if (!item) return null;
+  const list = loadWatchHistory();
+  const entry = {
+    id: `wh_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    entryId: String(item.id),
+    title: String(item.title || "Untitled"),
+    category: String(item.category || "Anime"),
+    delta: Number(meta.delta) || 1,
+    episodeAfter: Number(meta.episodeAfter) || 1,
+    statusAfter: String(meta.statusAfter || item.status || ""),
+    kind: meta.kind === "rewatch" ? "rewatch" : "progress",
+    at: Date.now(),
+    prevSnapshot: meta.prevSnapshot || null
+  };
+  list.unshift(entry);
+  saveWatchHistory(list);
+  return entry;
+}
+
+function removeWatchHistoryEvent(eventId) {
+  const list = loadWatchHistory();
+  const next = list.filter((e) => e.id !== eventId);
+  saveWatchHistory(next);
+  return next;
+}
+
+function formatHistoryDay(ms) {
+  const d = new Date(ms);
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const yest = new Date(now.getTime() - 864e5);
+  const yestKey = `${yest.getFullYear()}-${yest.getMonth()}-${yest.getDate()}`;
+  const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  if (key === todayKey) return "Today";
+  if (key === yestKey) return "Yesterday";
+  return d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+}
+
+function renderWatchHistoryModal() {
+  const modal = document.getElementById("watchHistoryModal");
+  const filtersEl = document.getElementById("watchHistoryFilters");
+  const bodyEl = document.getElementById("watchHistoryBody");
+  if (!modal || !filtersEl || !bodyEl) return;
+
+  const list = loadWatchHistory();
+  const cats = ["All", ...Array.from(new Set(list.map((x) => x.category).filter(Boolean)))];
+  if (!cats.includes(activeWatchHistoryFilter)) activeWatchHistoryFilter = "All";
+
+  filtersEl.innerHTML = cats.map((c) => {
+    const active = c === activeWatchHistoryFilter;
+    return `<button type="button" class="wh-chip ${active ? "is-active" : ""}" data-wh-cat="${c.replace(/"/g, "&quot;")}">${c}</button>`;
+  }).join("");
+
+  filtersEl.querySelectorAll("[data-wh-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeWatchHistoryFilter = btn.dataset.whCat || "All";
+      renderWatchHistoryModal();
+    });
+  });
+
+  const filtered = activeWatchHistoryFilter === "All"
+    ? list
+    : list.filter((x) => x.category === activeWatchHistoryFilter);
+
+  if (!filtered.length) {
+    bodyEl.innerHTML = `<div class="wh-empty">No watch activity logged yet. Tap <strong>+1</strong> on any card to start your timeline.</div>`;
+    return;
+  }
+
+  const groups = new Map();
+  filtered.forEach((ev) => {
+    const dayLabel = formatHistoryDay(ev.at);
+    if (!groups.has(dayLabel)) groups.set(dayLabel, []);
+    groups.get(dayLabel).push(ev);
+  });
+
+  bodyEl.innerHTML = "";
+  groups.forEach((items, dayLabel) => {
+    const section = document.createElement("div");
+    section.className = "wh-day-group";
+    const heading = document.createElement("div");
+    heading.className = "wh-day-label";
+    heading.textContent = dayLabel;
+    section.appendChild(heading);
+
+    items.forEach((ev) => {
+      const row = document.createElement("div");
+      row.className = "wh-row";
+      const timeStr = new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const isMovie = ev.category === "Movie";
+      const unitLabel = isMovie ? "Completed" : (isReadingCategory(ev.category) ? `Ch ${ev.episodeAfter}` : `Ep ${ev.episodeAfter}`);
+      const badge = ev.kind === "rewatch" ? " · Rewatch" : "";
+
+      const meta = document.createElement("div");
+      meta.className = "wh-row-main";
+      meta.innerHTML = `
+        <div class="wh-row-title">${String(ev.title).replace(/</g, "&lt;")}</div>
+        <div class="wh-row-sub">${ev.category} · ${unitLabel}${badge} · ${timeStr}</div>
+      `;
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-secondary btn-sm wh-del-btn";
+      delBtn.textContent = "Remove";
+      delBtn.addEventListener("click", async () => {
+        const targetItem = entries.find((e) => String(e.id) === String(ev.entryId));
+        const isLatestForItem = list.find((x) => String(x.entryId) === String(ev.entryId))?.id === ev.id;
+        removeWatchHistoryEvent(ev.id);
+        if (targetItem && isLatestForItem && ev.prevSnapshot) {
+          Object.assign(targetItem, ev.prevSnapshot);
+          renderAll();
+          await persistEntries();
+        }
+        renderWatchHistoryModal();
+        showToast("Removed from watch history");
+      });
+
+      row.append(meta, delBtn);
+      section.appendChild(row);
+    });
+
+    bodyEl.appendChild(section);
+  });
+}
+
+function openWatchHistoryModal() {
+  if (typeof closeToolsMenu === "function") closeToolsMenu();
+  const modal = document.getElementById("watchHistoryModal");
+  if (!modal) return;
+  renderWatchHistoryModal();
+  modal.classList.remove("hidden");
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
+}
+
+function closeWatchHistoryModal() {
+  const modal = document.getElementById("watchHistoryModal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
+}
+
+(() => {
+  document.getElementById("openWatchHistoryBtn")?.addEventListener("click", openWatchHistoryModal);
+  document.getElementById("acctOpenHistoryBtn")?.addEventListener("click", () => {
+    document.getElementById("authModal")?.classList.add("hidden");
+    openWatchHistoryModal();
+  });
+  ["closeWatchHistoryBtn", "doneWatchHistoryBtn", "watchHistoryBackBtn"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("click", closeWatchHistoryModal);
+  });
+  document.getElementById("watchHistoryModal")?.addEventListener("click", (ev) => {
+    if (ev.target.id === "watchHistoryModal") closeWatchHistoryModal();
+  });
+  document.getElementById("clearWatchHistoryBtn")?.addEventListener("click", () => {
+    saveWatchHistory([]);
+    renderWatchHistoryModal();
+    showToast("Watch history cleared");
+  });
 })();
