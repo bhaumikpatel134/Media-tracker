@@ -9431,8 +9431,8 @@ async function shareRecapCardImage() {
   ctx.fillText("My Watch Stats", 120, 318);
 
   const cards = [
-    ["CURRENT STREAK", `${s.currentStreak} days`],
-    ["ACTIVE DAYS (30D)", `${s.active30} days`],
+    ["CURRENT STREAK", `${s.currentStreak} ${s.currentStreak === 1 ? "day" : "days"}`],
+    ["ACTIVE DAYS (30D)", `${s.active30} ${s.active30 === 1 ? "day" : "days"}`],
     ["COMPLETED TITLES", `${s.completedCount}`],
     ["TOP CATEGORY", s.topCategory],
     ["WEEKLY PROGRESS", `${s.weekEpisodes} / ${s.weeklyGoal}`],
@@ -9570,27 +9570,8 @@ async function shareTierListCardImage() {
     ctx.closePath();
   };
 
-  const findLoadedDomImg = (url, title) => {
-    if (!url && !title) return null;
-    const imgs = Array.from(document.querySelectorAll("img"));
-    if (url) {
-      const exact = imgs.find((im) => im.complete && im.naturalWidth > 0 && im.currentSrc === url);
-      if (exact) return exact;
-      const bySrc = imgs.find((im) => im.complete && im.naturalWidth > 0 && (im.src === url || im.getAttribute("src") === url));
-      if (bySrc) return bySrc;
-    }
-    if (title) {
-      const norm = String(title).trim().toLowerCase();
-      const byAlt = imgs.find((im) => im.complete && im.naturalWidth > 0 && String(im.alt || "").trim().toLowerCase() === norm);
-      if (byAlt) return byAlt;
-    }
-    return null;
-  };
-
-  const loadImg = (url, title) =>
+  const loadImg = (url) =>
     new Promise((resolve) => {
-      const cached = findLoadedDomImg(url, title);
-      if (cached) return resolve(cached);
       if (!url) return resolve(null);
       const img = new Image();
       img.crossOrigin = "anonymous";
@@ -9666,12 +9647,11 @@ async function shareTierListCardImage() {
   const loadedMap = new Map();
   const toLoad = [];
   tiers.forEach((t) => {
-    t.items.slice(0, maxPosters).forEach((item, idx) => {
+    t.items.slice(0, maxPosters).forEach((item) => {
       const url = item.poster || item.image || item.cover || "";
-      const key = `${url}::${item.title || idx}`;
-      if (!loadedMap.has(key)) {
-        loadedMap.set(key, null);
-        toLoad.push(loadImg(url, item.title).then((img) => loadedMap.set(key, img)));
+      if (url && !loadedMap.has(url)) {
+        loadedMap.set(url, null);
+        toLoad.push(loadImg(url).then((img) => loadedMap.set(url, img)));
       }
     });
   });
@@ -9712,8 +9692,7 @@ async function shareTierListCardImage() {
       const px = rowX + 142 + pi * (posterW + posterGap);
       const py = y + 18;
       const url = item.poster || item.image || item.cover || "";
-      const key = `${url}::${item.title || pi}`;
-      const img = loadedMap.get(key);
+      const img = url ? loadedMap.get(url) : null;
 
       ctx.save();
       drawRoundedRect(px, py, posterW, posterH, 10);
@@ -9776,7 +9755,10 @@ async function shareTierListCardImage() {
   ctx.fillText(`Generated ${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`, 56, 1285);
 
   const exportBlob = (blob) => {
-    if (!blob) return;
+    if (!blob) {
+      showToast("Unable to export image");
+      return;
+    }
     const file = new File([blob], "media-tracker-tier-list.png", { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       navigator.share({ files: [file], title: "My Tier List" }).catch((err) => {
