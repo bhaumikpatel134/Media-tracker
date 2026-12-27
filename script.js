@@ -9155,7 +9155,7 @@ function _whBuildSnapshotMap() {
       title: String(e.title || "Untitled"),
       category: String(e.category || "Anime"),
       status: String(e.status || ""),
-      episode: Number(e.episode) || 0,
+      episode: e.category === "Movie" ? 1 : (Number(e.episode) || 0),
       season: Number(e.season) || 1,
       rating: e.rating == null ? "" : String(e.rating),
       timestamp: String(e.timestamp || "").trim()
@@ -9198,7 +9198,7 @@ function _whDiffAndLog() {
     if (String(item.status || "") !== prev.status) {
       notes.push(`${prev.status || "None"} → ${item.status || "None"}`);
     }
-    if (curEp !== prev.episode) {
+    if (item.category !== "Movie" && curEp !== prev.episode) {
       const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
       notes.push(`${unit} ${prev.episode} → ${curEp}`);
     }

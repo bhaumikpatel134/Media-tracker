@@ -3986,3 +3986,66 @@ body > .grid-select-check {
   border-color: rgba(220, 53, 69, 0.5) !important;
   color: #ff6b7a !important;
 }
+
+/* ==========================================================
+   v4.0.60 — Pixel-Aligned 2-Row Multi-Select Bar
+   ========================================================== */
+.bulk-action-bar {
+  padding: 12px 14px 12px !important;
+}
+.bulk-action-bar-info {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  min-height: 30px !important;
+  padding-bottom: 10px !important;
+  margin-bottom: 10px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+}
+.bulk-selected-count {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 26px !important;
+  line-height: 1 !important;
+  padding: 0 10px 0 6px !important;
+  font-size: 0.76rem !important;
+}
+.bulk-selected-count::before {
+  width: 14px !important;
+  height: 14px !important;
+  font-size: 9px !important;
+  line-height: 1 !important;
+  flex-shrink: 0;
+}
+.bulk-info-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  line-height: 1 !important;
+}
+.bulk-link-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 26px !important;
+  line-height: 1 !important;
+  padding: 0 5px !important;
+  font-size: 0.76rem !important;
+}
+.bulk-action-bar-buttons {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.bulk-action-bar-buttons .btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 38px !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+}
