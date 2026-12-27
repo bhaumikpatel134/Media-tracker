@@ -429,8 +429,14 @@ function renderManagedLists() {
       renderCustomListNav();
       if (libraryHeading) libraryHeading.textContent = name;
       renderLibraryGrid();
+      if (typeof returnToAccountFromShortcut !== "undefined") returnToAccountFromShortcut = false;
+      if (typeof returnToAccountFromCalendar !== "undefined") returnToAccountFromCalendar = false;
+      if (typeof setDiscoverActive === "function") setDiscoverActive(false);
       closeListsManager();
-      document.getElementById("mediaList")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      requestAnimationFrame(() => {
+        const target = document.querySelector(".library-header") || document.getElementById("mediaList");
+        target?.scrollIntoView({ behavior: "auto", block: "start" });
+      });
     };
     label.addEventListener("click", filterToList);
 
@@ -490,8 +496,29 @@ function renderEntryListChoices(selected = []) {
   });
 }
 function selectedEntryLists() { return entryListChoices ? [...entryListChoices.querySelectorAll("input:checked")].map((x) => x.value) : []; }
-function openListsManager() { renderManagedLists(); listsModal?.classList.remove("hidden"); syncModalScrollState(); }
-function closeListsManager() { listsModal?.classList.add("hidden"); syncModalScrollState(); }
+const newListErrorEl = document.getElementById("newListError");
+function clearNewListError() {
+  if (newListErrorEl) {
+    newListErrorEl.textContent = "";
+    newListErrorEl.classList.add("hidden");
+  }
+  newListInput?.classList.remove("input-error", "input-shake");
+}
+function showNewListError(message) {
+  if (newListErrorEl) {
+    newListErrorEl.textContent = message;
+    newListErrorEl.classList.remove("hidden");
+  }
+  if (newListInput) {
+    newListInput.classList.remove("input-shake");
+    newListInput.classList.add("input-error");
+    void newListInput.offsetWidth;
+    newListInput.classList.add("input-shake");
+    newListInput.focus();
+  }
+}
+function openListsManager() { clearNewListError(); renderManagedLists(); listsModal?.classList.remove("hidden"); syncModalScrollState(); }
+function closeListsManager() { clearNewListError(); listsModal?.classList.add("hidden"); syncModalScrollState(); }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && listsModal && !listsModal.classList.contains("hidden")) {
     e.preventDefault();
@@ -502,10 +529,12 @@ if (openListsBtn) openListsBtn.addEventListener("click", openListsManager);
 if (closeListsBtn) closeListsBtn.addEventListener("click", closeListsManager);
 if (doneListsBtn) doneListsBtn.addEventListener("click", closeListsManager);
 if (listsModal) listsModal.addEventListener("click", (e) => { if (e.target === listsModal) closeListsManager(); });
+if (newListInput) newListInput.addEventListener("input", () => clearNewListError());
 if (newListForm) newListForm.addEventListener("submit", async (e) => {
   e.preventDefault(); const name = cleanListName(newListInput.value);
-  if (!name) { showToast("Enter a list name first"); newListInput.focus(); return; }
-  if (customLists.some((x) => x.toLowerCase() === name.toLowerCase())) { showToast("A list with that name already exists"); return; }
+  if (!name) { showNewListError("Enter a list name first"); return; }
+  if (customLists.some((x) => x.toLowerCase() === name.toLowerCase())) { showNewListError("A list with that name already exists"); return; }
+  clearNewListError();
   customLists.push(name); newListInput.value = ""; renderCustomListNav(); renderManagedLists(); renderEntryListChoices(); await persistCustomLists(); showToast(`Created “${name}”`);
 });
 if (customListNav) customListNav.addEventListener("click", (e) => {

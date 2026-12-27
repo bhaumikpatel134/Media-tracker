@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.44-b" />
+  <link rel="stylesheet" href="style.css?v=4.0.44-c" />
 </head>
 <body>
   <div class="app-shell">
@@ -581,6 +581,7 @@
       <div class="modal-header"><div class="settings-header-left"><button type="button" id="listsBackBtn" class="btn btn-secondary btn-sm settings-back-btn" aria-label="Back to library">← Back</button><div><span class="appearance-eyebrow">ORGANIZE YOUR LIBRARY</span><h2 id="listsModalTitle">Your Lists</h2></div></div><button type="button" id="closeListsBtn" class="icon-close" aria-label="Close lists">&times;</button></div>
       <p class="modal-subtext">Create collections such as Favorites, Watch Next, or Weekend picks. A title can be in multiple lists.</p>
       <form id="newListForm" class="new-list-form" novalidate><input id="newListInput" type="text" maxlength="32" placeholder="Name a list…" aria-label="New list name" required /><button class="btn btn-primary btn-sm" type="submit">Create list</button></form>
+      <p id="newListError" class="inline-form-error hidden" role="alert" aria-live="polite"></p>
       <div id="managedLists" class="managed-lists"></div>
       <div class="appearance-footer"><span class="modal-subtext">List names sync with your account.</span><button type="button" id="doneListsBtn" class="btn btn-primary btn-sm">Done</button></div>
     </section>
@@ -842,8 +843,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.44-b"></script>
+  <script src="appearance.js?v=4.0.44-c"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.44-b"></script>
+  <script type="module" src="script.js?v=4.0.44-c"></script>
 </body>
 </html>
