@@ -7341,9 +7341,10 @@ function openStatsModal() {
         t.className = "stats-top-title";
         t.textContent = item.title;
         const cat = document.createElement("div");
-        cat.className = "stats-top-cat";
-        cat.textContent = item.category;
-        card.append(pWrap, t, cat);
+        const catSlug = String(item.category || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        cat.className = `stats-top-cat stats-top-cat-${catSlug}`;
+        cat.textContent = item.category || "";
+        card.append(cat, pWrap, t);
         card.addEventListener("click", () => {
           rememberModalReturn("statsModal", openStatsModal);
           closeStatsModal();

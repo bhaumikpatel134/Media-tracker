@@ -3468,3 +3468,30 @@ body.has-bulk-bar {
   color: var(--text);
   background: var(--surface-3);
 }
+
+/* ==========================================================
+   v4.0.52 — Rated Titles: Category on Top + Subtle Tints
+   ========================================================== */
+.stats-top-cat {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 5px !important;
+  padding-top: 0 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stats-top-cat-anime { color: #f5b942; }
+.stats-top-cat-movie { color: #6fb3f2; }
+.stats-top-cat-series { color: #b79cff; }
+.stats-top-cat-k-drama { color: #f08cb8; }
+.stats-top-cat-comic,
+.stats-top-cat-manga { color: #5ed4b3; }
+
+.stats-top-title {
+  min-height: 0 !important;
+  margin-top: 6px !important;
+}
