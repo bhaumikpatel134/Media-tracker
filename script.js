@@ -3694,14 +3694,17 @@ function renderRichDetailsPayload(rich, item) {
       } else {
         btn.className = "relation-action-btn relation-action-round";
         btn.textContent = "+";
-        const label = `Quick add ${rel.title}`;
+        const label = `Add ${rel.title}`;
         btn.title = label;
         btn.setAttribute("aria-label", label);
         btn.onclick = (e) => {
           e.stopPropagation();
-          openRelationQuickAddPopover(relCard, btn, rel, () => {
-            const item = activeDetailsItemId ? entries.find((x) => x.id === activeDetailsItemId) : null;
-            if (item) openDetailsSheet(item);
+          openAddSheetWithPrefill({
+            category: rel.category,
+            title: rel.title,
+            poster: rel.poster,
+            externalId: rel.externalId,
+            totalEpisodes: rel.totalEpisodes
           });
         };
       }
@@ -3716,97 +3719,6 @@ function renderRichDetailsPayload(rich, item) {
   } else {
     detailsRelationsSection.classList.add("hidden");
   }
-}
-
-
-function closeRelationQuickAddPopover() {
-  document.querySelectorAll(".relation-quick-popover").forEach((el) => el.remove());
-}
-
-document.addEventListener("pointerdown", (e) => {
-  if (!e.target.closest(".relation-quick-popover") && !e.target.closest(".relation-action-round")) {
-    closeRelationQuickAddPopover();
-  }
-});
-
-function openRelationQuickAddPopover(relCard, anchorBtn, rel, onDone) {
-  closeRelationQuickAddPopover();
-  const pop = document.createElement("div");
-  pop.className = "relation-quick-popover";
-  pop.setAttribute("role", "menu");
-  pop.addEventListener("pointerdown", (e) => e.stopPropagation());
-  pop.addEventListener("click", (e) => e.stopPropagation());
-
-  const statuses = ["Watching", "Plan to Watch", "Completed"];
-  statuses.forEach((status) => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "relation-quick-chip";
-    chip.textContent = status;
-    chip.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      closeRelationQuickAddPopover();
-      const newId =
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `rel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const totalEps = Number(rel.totalEpisodes) || 0;
-      const newEntry = {
-        id: newId,
-        category: rel.category || "Anime",
-        title: rel.title || "Untitled",
-        poster: upgradePosterUrl(rel.poster || ""),
-        externalId: rel.externalId || "",
-        status,
-        progress: status === "Completed" && totalEps > 0 ? totalEps : 0,
-        totalEpisodes: totalEps,
-        apiTotalEpisodes: totalEps,
-        lists: [],
-        updatedAt: Date.now()
-      };
-      entries.unshift(newEntry);
-      anchorBtn.classList.add("in-lib");
-      anchorBtn.textContent = "✓";
-      anchorBtn.setAttribute("aria-label", `In Library (${status}) — ${newEntry.title}`);
-      anchorBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        openDetailsSheet(newEntry);
-      };
-      requestAnimationFrame(() => renderAll());
-      await persistEntries();
-
-      showUndoToast(
-        `Added “${newEntry.title}” (${status})`,
-        async () => {
-          entries = entries.filter((x) => x.id !== newId);
-          requestAnimationFrame(() => renderAll());
-          await persistEntries();
-          if (typeof onDone === "function") onDone();
-          showToast(`Removed “${newEntry.title}”`);
-        },
-        4500
-      );
-    });
-    pop.appendChild(chip);
-  });
-
-  const popHost =
-    document.querySelector("dialog[open]") ||
-    document.querySelector(".modal.open, .modal.is-open, .modal.active, .sheet.open, .details-sheet.open") ||
-    document.body;
-  popHost.appendChild(pop);
-  pop.style.zIndex = "2147483647";
-  // Position fixed relative to anchor button so overflow-x: auto never clips it
-  const rect = anchorBtn.getBoundingClientRect();
-  const popRect = pop.getBoundingClientRect();
-  const vw = window.innerWidth;
-  let left = rect.right - popRect.width;
-  if (left < 12) left = 12;
-  if (left + popRect.width > vw - 12) left = Math.max(12, vw - popRect.width - 12);
-  let top = rect.top - popRect.height - 8;
-  if (top < 12) top = Math.min(window.innerHeight - popRect.height - 12, rect.bottom + 8);
-  pop.style.left = `${left}px`;
-  pop.style.top = `${top}px`;
 }
 
 const bottomSheetEl = entrySheetBackdrop ? entrySheetBackdrop.querySelector(".bottom-sheet") : null;
@@ -4520,354 +4432,24 @@ async function markEntryCompleted(id) {
   });
 }
 
-
-
-// ---- Option B: Multi-Select Mode & Adaptive Delete Bottom Sheet ----
-let selectModeActive = false;
-const selectedEntryIds = new Set();
-
-function getBulkEls() {
-  return {
-    toggleBtn: document.getElementById("toggleSelectModeBtn"),
-    bar: document.getElementById("bulkActionBar"),
-    countEl: document.getElementById("bulkSelectedCount"),
-    selectAllBtn: document.getElementById("bulkSelectAllBtn"),
-    addListBtn: document.getElementById("bulkAddListBtn"),
-    statusBtn: document.getElementById("bulkStatusBtn"),
-    deleteBtn: document.getElementById("bulkDeleteBtn")
-  };
-}
-
-function getVisibleLibraryIds() {
-  const query = searchFilterInput.value.trim().toLowerCase();
-  const effectiveStatuses = getEffectiveSelectedStatuses();
-  const hasExplicitFilter = effectiveStatuses.size > 0;
-  return entries
-    .filter((item) => {
-      if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
-      if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
-      if (hasExplicitFilter && !effectiveStatuses.has(item.status)) return false;
-      if (query && !item.title.toLowerCase().includes(query)) return false;
-      return true;
-    })
-    .map((item) => item.id);
-}
-
-function syncBulkUI() {
-  const { toggleBtn, bar, countEl, selectAllBtn, addListBtn, statusBtn, deleteBtn } = getBulkEls();
-  if (!toggleBtn || !bar) return;
-  toggleBtn.textContent = selectModeActive ? "Cancel" : "Select";
-  toggleBtn.setAttribute("aria-pressed", String(selectModeActive));
-  toggleBtn.classList.toggle("is-active", selectModeActive);
-  bar.classList.toggle("hidden", !selectModeActive);
-  document.body.classList.toggle("has-bulk-bar", selectModeActive);
-
-  // Prune stale IDs
-  const validIds = new Set(entries.map((e) => e.id));
-  for (const id of Array.from(selectedEntryIds)) {
-    if (!validIds.has(id)) selectedEntryIds.delete(id);
-  }
-
-  const count = selectedEntryIds.size;
-  countEl.textContent = `${count} selected`;
-  const disabled = count === 0;
-  addListBtn.disabled = disabled;
-  statusBtn.disabled = disabled;
-  deleteBtn.disabled = disabled;
-
-  const visibleIds = getVisibleLibraryIds();
-  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedEntryIds.has(id));
-  selectAllBtn.textContent = allVisibleSelected ? "Clear" : "Select all";
-}
-
-function setSelectMode(active) {
-  selectModeActive = Boolean(active);
-  if (!selectModeActive) selectedEntryIds.clear();
-  syncBulkUI();
-  requestAnimationFrame(() => renderLibraryGrid());
-}
-
-function toggleEntrySelection(id) {
-  if (!id) return;
-  if (selectedEntryIds.has(id)) selectedEntryIds.delete(id);
-  else selectedEntryIds.add(id);
-  syncBulkUI();
-  requestAnimationFrame(() => renderLibraryGrid());
-}
-
-function formatDeleteRowMeta(item) {
-  const parts = [item.category || "Media"];
-  if (item.category !== "Movie") {
-    const total = Number(item.totalEpisodes) || Number(item.apiTotalEpisodes) || 0;
-    const prog = Number(item.progress) || 0;
-    parts.push(`Ep ${prog} / ${total > 0 ? total : "?"}`);
-  }
-  if (item.status) parts.push(item.status);
-  return parts.join(" · ");
-}
-
-function openDeleteConfirmSheet(itemsToDelete) {
-  const list = (itemsToDelete || []).filter(Boolean);
-  if (!list.length) return Promise.resolve(false);
-
-  const backdrop = document.getElementById("deleteConfirmBackdrop");
-  const titleEl = document.getElementById("deleteSheetTitle");
-  const countPill = document.getElementById("deleteSheetCountPill");
-  const subtitleEl = document.getElementById("deleteSheetSubtitle");
-  const summaryStrip = document.getElementById("deleteSheetSummaryStrip");
-  const listWrap = document.getElementById("deleteSheetListWrap");
-  const expandBtn = document.getElementById("deleteSheetExpandBtn");
-  const footnoteEl = document.getElementById("deleteSheetFootnote");
-  const cancelBtn = document.getElementById("deleteSheetCancelBtn");
-  const confirmBtn = document.getElementById("deleteSheetConfirmBtn");
-
-  const n = list.length;
-  const PREVIEW_CAP = 6;
-  let expanded = false;
-
-  titleEl.textContent = n === 1 ? "Delete Title?" : `Delete ${n} Titles?`;
-  countPill.textContent = `${n} selected`;
-  subtitleEl.textContent =
-    n === 1
-      ? "Are you sure you want to remove this title from your library?"
-      : `Are you sure you want to permanently remove these ${n} titles from your library?`;
-  footnoteEl.textContent =
-    n === 1
-      ? "This will remove all progress, list associations, and tier ranking."
-      : `This will remove all progress, list associations, and tier ranking for all ${n} titles.`;
-  confirmBtn.textContent = n === 1 ? "Delete" : `Delete (${n})`;
-
-  // Category breakdown pills for 2+ items
-  summaryStrip.innerHTML = "";
-  if (n >= 2) {
-    const counts = {};
-    list.forEach((it) => {
-      const cat = it.category || "Other";
-      counts[cat] = (counts[cat] || 0) + 1;
-    });
-    Object.entries(counts)
-      .sort((a, b) => b[1] - a[1])
-      .forEach(([cat, c], i) => {
-        const pill = document.createElement("span");
-        pill.className = `delete-summary-pill${i === 0 ? " is-primary" : ""}`;
-        pill.textContent = `${c} ${cat}${c > 1 && cat === "Movie" ? "s" : ""}`;
-        summaryStrip.appendChild(pill);
-      });
-    summaryStrip.classList.remove("hidden");
-  } else {
-    summaryStrip.classList.add("hidden");
-  }
-
-  function renderRows() {
-    listWrap.innerHTML = "";
-    const slice = expanded || n <= PREVIEW_CAP ? list : list.slice(0, PREVIEW_CAP);
-    slice.forEach((it) => {
-      const row = document.createElement("div");
-      row.className = "delete-preview-row";
-      const safePoster = upgradePosterUrl(it.poster || "");
-      if (safePoster) {
-        const img = document.createElement("img");
-        img.className = "delete-preview-poster";
-        img.src = safePoster;
-        img.alt = "";
-        img.referrerPolicy = "no-referrer";
-        row.appendChild(img);
-      } else {
-        const ph = document.createElement("div");
-        ph.className = "delete-preview-poster delete-preview-placeholder";
-        ph.textContent = (it.title || "?").charAt(0).toUpperCase();
-        row.appendChild(ph);
-      }
-      const meta = document.createElement("div");
-      meta.className = "delete-preview-meta";
-      const t = document.createElement("div");
-      t.className = "delete-preview-title";
-      t.textContent = it.title || "Untitled";
-      const sub = document.createElement("div");
-      sub.className = "delete-preview-sub";
-      sub.textContent = formatDeleteRowMeta(it);
-      meta.appendChild(t);
-      meta.appendChild(sub);
-      row.appendChild(meta);
-      listWrap.appendChild(row);
-    });
-
-    if (n > PREVIEW_CAP) {
-      const remaining = n - PREVIEW_CAP;
-      expandBtn.textContent = expanded ? "Show less ▲" : `+ ${remaining} more title${remaining === 1 ? "" : "s"} ⌄`;
-      expandBtn.classList.remove("hidden");
-    } else {
-      expandBtn.classList.add("hidden");
-    }
-  }
-
-  renderRows();
-  expandBtn.onclick = () => {
-    expanded = !expanded;
-    renderRows();
-  };
-
-  backdrop.classList.remove("hidden");
-  backdrop.setAttribute("aria-hidden", "false");
-
-  return new Promise((resolve) => {
-    const cleanup = (result) => {
-      backdrop.classList.add("hidden");
-      backdrop.setAttribute("aria-hidden", "true");
-      cancelBtn.onclick = null;
-      confirmBtn.onclick = null;
-      backdrop.onclick = null;
-      document.removeEventListener("keydown", onKey);
-      resolve(result);
-    };
-    const onKey = (e) => {
-      if (e.key === "Escape") cleanup(false);
-    };
-    cancelBtn.onclick = () => cleanup(false);
-    confirmBtn.onclick = () => cleanup(true);
-    backdrop.onclick = (e) => {
-      if (e.target === backdrop) cleanup(false);
-    };
-    document.addEventListener("keydown", onKey);
-  });
-}
-
-async function confirmAndDeleteEntries(itemsToDelete) {
-  const list = (itemsToDelete || []).filter(Boolean);
-  if (!list.length) return;
-  const confirmed = await openDeleteConfirmSheet(list);
-  if (!confirmed) return;
-
-  const idsToRemove = new Set(list.map((it) => it.id));
-  const snapshots = list
-    .map((it) => {
-      const index = entries.findIndex((x) => x.id === it.id);
-      return index === -1 ? null : { index, item: JSON.parse(JSON.stringify(entries[index])) };
-    })
-    .filter(Boolean)
-    .sort((a, b) => a.index - b.index);
-
-  list.forEach((it) => {
-    detailsCache.delete(getDetailsCacheKey(it));
-    if (editEntryId.value === it.id) closeEntrySheet();
-  });
-
-  entries = entries.filter((x) => !idsToRemove.has(x.id));
-  idsToRemove.forEach((id) => selectedEntryIds.delete(id));
-  if (selectModeActive && selectedEntryIds.size === 0) selectModeActive = false;
-  syncBulkUI();
-  requestAnimationFrame(() => renderAll());
-  await persistEntries();
-
-  const label = snapshots.length === 1 ? `Deleted “${snapshots[0].item.title}”` : `Deleted ${snapshots.length} titles`;
-  showUndoToast(
-    label,
-    async () => {
-      snapshots.forEach(({ index, item }) => {
-        if (!entries.some((x) => x.id === item.id)) {
-          entries.splice(Math.min(index, entries.length), 0, item);
-        }
-      });
-      syncBulkUI();
-      requestAnimationFrame(() => renderAll());
-      await persistEntries();
-      showToast(snapshots.length === 1 ? `Restored “${snapshots[0].item.title}”` : `Restored ${snapshots.length} titles`);
-    },
-    5500
-  );
-}
-
 async function deleteEntry(item) {
-  await confirmAndDeleteEntries(item ? [item] : []);
+  const confirmed = await showDarkDialog({
+    title: "Delete Entry",
+    message: `Remove "${item.title}" from your ${item.category} list?`,
+    buttons: [
+      { label: "Cancel", value: false, variant: "btn-secondary" },
+      { label: "Delete", value: true, variant: "btn-danger" }
+    ]
+  });
+
+  if (!confirmed) return;
+  detailsCache.delete(getDetailsCacheKey(item));
+  entries = entries.filter((x) => x.id !== item.id);
+  if (editEntryId.value === item.id) closeEntrySheet();
+  renderAll();
+  await persistEntries();
+  showToast(`Deleted "${item.title}"`);
 }
-
-function wireBulkModeControls() {
-  const { toggleBtn, selectAllBtn, addListBtn, statusBtn, deleteBtn } = getBulkEls();
-  if (!toggleBtn) return;
-
-  toggleBtn.addEventListener("click", () => setSelectMode(!selectModeActive));
-
-  selectAllBtn.addEventListener("click", () => {
-    const visibleIds = getVisibleLibraryIds();
-    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedEntryIds.has(id));
-    if (allSelected) {
-      visibleIds.forEach((id) => selectedEntryIds.delete(id));
-    } else {
-      visibleIds.forEach((id) => selectedEntryIds.add(id));
-    }
-    syncBulkUI();
-    requestAnimationFrame(() => renderLibraryGrid());
-  });
-
-  deleteBtn.addEventListener("click", async () => {
-    const items = entries.filter((e) => selectedEntryIds.has(e.id));
-    await confirmAndDeleteEntries(items);
-  });
-
-  statusBtn.addEventListener("click", async () => {
-    const items = entries.filter((e) => selectedEntryIds.has(e.id));
-    if (!items.length) return;
-    const choice = await showDarkDialog({
-      title: `Change Status (${items.length})`,
-      message: "Apply a new status to all selected titles:",
-      buttons: [
-        { label: "Watching", value: "Watching", variant: "btn-secondary" },
-        { label: "Plan to Watch", value: "Plan to Watch", variant: "btn-secondary" },
-        { label: "Completed", value: "Completed", variant: "btn-primary" },
-        { label: "Cancel", value: null, variant: "btn-secondary" }
-      ]
-    });
-    if (!choice) return;
-    items.forEach((it) => {
-      it.status = normalizeStatusForCategory(choice, it.category);
-      if (choice === "Completed") {
-        const cap = Number(it.totalEpisodes) || Number(it.apiTotalEpisodes) || 0;
-        if (cap > 0 && it.category !== "Movie") it.progress = cap;
-      }
-      it.updatedAt = Date.now();
-    });
-    setSelectMode(false);
-    requestAnimationFrame(() => renderAll());
-    await persistEntries();
-    showToast(`Updated ${items.length} title${items.length === 1 ? "" : "s"} to ${choice}`);
-  });
-
-  addListBtn.addEventListener("click", async () => {
-    const items = entries.filter((e) => selectedEntryIds.has(e.id));
-    if (!items.length) return;
-    const listNames = Array.isArray(customLists) ? customLists.map((l) => (typeof l === "string" ? l : l?.name)).filter(Boolean) : [];
-    if (!listNames.length) {
-      showToast("Create a custom list in the Lists tab first.");
-      return;
-    }
-    const chosen = await showDarkDialog({
-      title: `Add ${items.length} to List`,
-      message: "Choose a custom list:",
-      buttons: [
-        ...listNames.slice(0, 6).map((name) => ({ label: name, value: name, variant: "btn-secondary" })),
-        { label: "Cancel", value: null, variant: "btn-secondary" }
-      ]
-    });
-    if (!chosen) return;
-    items.forEach((it) => {
-      if (!Array.isArray(it.lists)) it.lists = [];
-      if (!it.lists.includes(chosen)) it.lists.push(chosen);
-      it.updatedAt = Date.now();
-    });
-    setSelectMode(false);
-    requestAnimationFrame(() => renderAll());
-    await persistEntries();
-    showToast(`Added ${items.length} title${items.length === 1 ? "" : "s"} to “${chosen}”`);
-  });
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", wireBulkModeControls);
-} else {
-  wireBulkModeControls();
-}
-
-
 
 // ==========================================
 // 10. RENDER: IN ROTATION CAROUSEL + 2-COL GRID
@@ -4996,29 +4578,7 @@ function renderInRotation() {
 
     const card = document.createElement("article");
     card.className = "hero-card";
-        if (selectModeActive) {
-      card.classList.add("is-select-mode");
-      const isSelected = selectedEntryIds.has(item.id);
-      card.classList.toggle("is-selected", isSelected);
-      const checkEl = document.createElement("button");
-      checkEl.type = "button";
-      checkEl.className = `grid-select-check${isSelected ? " is-checked" : ""}`;
-      checkEl.setAttribute("aria-label", `${isSelected ? "Deselect" : "Select"} ${item.title}`);
-      checkEl.textContent = isSelected ? "✓" : "";
-      checkEl.onclick = (e) => {
-        e.stopPropagation();
-        toggleEntrySelection(item.id);
-      };
-      posterWrap.appendChild(checkEl);
-    }
-
-    card.onclick = () => {
-      if (selectModeActive) {
-        toggleEntrySelection(item.id);
-        return;
-      }
-      openDetailsSheet(item);
-    };
+    card.onclick = () => openDetailsSheet(item);
 
     if (safePoster) {
       const bg = document.createElement("div");
@@ -5578,34 +5138,10 @@ function renderLibraryGrid() {
 
     const card = document.createElement("article");
     card.className = "grid-card";
-    if (selectModeActive) {
-      card.classList.add("is-select-mode");
-      card.classList.toggle("is-selected", selectedEntryIds.has(item.id));
-    }
-    card.onclick = () => {
-      if (selectModeActive) {
-        toggleEntrySelection(item.id);
-        return;
-      }
-      openDetailsSheet(item);
-    };
+    card.onclick = () => openDetailsSheet(item);
 
     const posterWrap = document.createElement("div");
     posterWrap.className = "grid-poster-wrap";
-
-    if (selectModeActive) {
-      const isSelected = selectedEntryIds.has(item.id);
-      const checkEl = document.createElement("button");
-      checkEl.type = "button";
-      checkEl.className = `grid-select-check${isSelected ? " is-checked" : ""}`;
-      checkEl.setAttribute("aria-label", `${isSelected ? "Deselect" : "Select"} ${item.title}`);
-      checkEl.textContent = isSelected ? "✓" : "";
-      checkEl.onclick = (e) => {
-        e.stopPropagation();
-        toggleEntrySelection(item.id);
-      };
-      posterWrap.appendChild(checkEl);
-    }
 
     if (safePoster) {
       const img = document.createElement("img");
@@ -5649,7 +5185,6 @@ function renderLibraryGrid() {
       };
       posterWrap.appendChild(plusBtn);
     }
-
 
     if (pct !== null) {
       const progTrack = document.createElement("div");
