@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.0.56" />
+  <link rel="stylesheet" href="style.css?v=4.0.57" />
 </head>
 <body>
   <div class="app-shell">
@@ -770,26 +770,18 @@
     </section>
   </div>
 
-  <!-- Watch History Modal (v4.0.56) -->
-  <div id="watchHistoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="watchHistoryModalTitle">
-    <section class="modal-card stats-card wh-card">
-      <div class="modal-header">
-        <div class="settings-header-left">
-          <button type="button" id="watchHistoryBackBtn" class="btn btn-secondary btn-sm settings-back-btn" aria-label="Back">← Back</button>
-          <div>
-            <span class="appearance-eyebrow">ACTIVITY TIMELINE</span>
-            <h2 id="watchHistoryModalTitle">Watch History</h2>
-          </div>
-        </div>
-        <button type="button" id="closeWatchHistoryBtn" class="icon-close" aria-label="Close watch history">&times;</button>
+  <!-- Watch History Full-Page View (v4.0.57) -->
+  <div id="watchHistoryModal" class="wh-page hidden" role="dialog" aria-modal="true" aria-labelledby="watchHistoryModalTitle">
+    <div class="wh-page-header">
+      <button type="button" id="watchHistoryBackBtn" class="wh-page-back" aria-label="Back">← Back</button>
+      <div class="wh-page-title-wrap">
+        <span class="appearance-eyebrow">ACTIVITY TIMELINE</span>
+        <h2 id="watchHistoryModalTitle">Watch History</h2>
       </div>
-      <div id="watchHistoryFilters" class="wh-filters" role="tablist" aria-label="Filter watch history"></div>
-      <div id="watchHistoryBody" class="stats-body wh-body"></div>
-      <div class="appearance-footer wh-footer">
-        <button type="button" id="clearWatchHistoryBtn" class="btn btn-secondary btn-sm">Clear log</button>
-        <button type="button" id="doneWatchHistoryBtn" class="btn btn-primary btn-sm">Done</button>
-      </div>
-    </section>
+      <button type="button" id="clearWatchHistoryBtn" class="wh-page-clear">Clear</button>
+    </div>
+    <div id="watchHistoryFilters" class="wh-filters" role="tablist" aria-label="Filter watch history"></div>
+    <div id="watchHistoryBody" class="wh-body"></div>
   </div>
 
   <!-- Library Stats Modal (v3.2.7) -->
@@ -954,8 +946,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.0.56"></script>
+  <script src="appearance.js?v=4.0.57"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.0.56"></script>
+  <script type="module" src="script.js?v=4.0.57"></script>
 </body>
 </html>

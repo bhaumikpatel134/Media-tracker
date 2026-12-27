@@ -4382,7 +4382,7 @@ async function quickIncrementCard(id) {
         toastMsg = `Completed "${item.title}"!`;
       } else {
         const unit = isReadingCategory(item.category) ? `Ch ${nextEp}` : `Ep ${nextEp}`;
-        toastMsg = `${item.title} → ${unit}`;
+        const shortT = typeof truncateToastTitle === "function" ? truncateToastTitle(item.title, 26) : item.title; toastMsg = `${shortT} → ${unit}`;
       }
       if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
     }
@@ -4435,10 +4435,22 @@ async function markEntryCompleted(id) {
   item.status = "Completed";
   if (!isReadingCategory(item.category)) item.timestamp = "";
   item.updatedAt = Date.now();
+  const logEntry = typeof appendWatchHistoryEvent === "function"
+    ? appendWatchHistoryEvent(item, {
+        delta: 1,
+        episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
+        statusAfter: "Completed",
+        kind: prevSnapshot.status === "Completed" ? "rewatch" : "progress",
+        prevSnapshot
+      })
+    : null;
   renderAll();
   await persistEntries();
-  showUndoToast(`Completed "${item.title}"`, async () => {
+  showUndoToast(`Completed "${typeof truncateToastTitle === "function" ? truncateToastTitle(item.title) : item.title}"`, async () => {
     Object.assign(item, prevSnapshot);
+    if (logEntry && typeof removeWatchHistoryEvent === "function") {
+      removeWatchHistoryEvent(logEntry.id);
+    }
     renderAll();
     if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
       syncDetailsProgressCard(item);
@@ -8785,7 +8797,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
       item.updatedAt = Date.now();
       renderAll();
       if (typeof showUndoToast === "function") {
-        showUndoToast(`Rated ${item.title} ★ ${n}`, async () => {
+        showUndoToast(`Rated ${typeof truncateToastTitle === "function" ? truncateToastTitle(item.title, 26) : item.title} ★ ${n}`, async () => {
           const target = entries.find((e) => e.id === id);
           if (!target) return;
           target.rating = prevRating;
@@ -9076,3 +9088,9 @@ function closeWatchHistoryModal() {
     showToast("Watch history cleared");
   });
 })();
+
+function truncateToastTitle(title, maxLen = 28) {
+  const s = String(title || "").trim();
+  if (s.length <= maxLen) return s;
+  return s.slice(0, maxLen - 1).trimEnd() + "…";
+}
