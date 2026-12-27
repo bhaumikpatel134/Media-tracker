@@ -4447,7 +4447,10 @@ async function quickIncrementCard(id) {
       if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
         syncDetailsProgressCard(item);
       }
+      _whSuppressDiff = true;
+      try { if (typeof loadWatchHistory === "function" && typeof saveWatchHistory === "function") { const _h = loadWatchHistory(); if (_h.length > 0) { _h.shift(); saveWatchHistory(_h); } } } catch {}
       await persistEntries();
+      _whSuppressDiff = false;
       showToast("Undid progress update");
     });
   }
@@ -4487,8 +4490,11 @@ async function markEntryCompleted(id) {
     if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
       syncDetailsProgressCard(item);
     }
-    await persistEntries();
-    showToast("Undid completion");
+    _whSuppressDiff = true;
+      try { if (typeof loadWatchHistory === "function" && typeof saveWatchHistory === "function") { const _h = loadWatchHistory(); if (_h.length > 0) { _h.shift(); saveWatchHistory(_h); } } } catch {}
+      await persistEntries();
+      _whSuppressDiff = false;
+      showToast("Undid completion");
   });
 }
 
@@ -9382,12 +9388,12 @@ function renderRecapModal() {
   `;
 
   document.getElementById("editWeeklyGoalBtn")?.addEventListener("click", () => {
-    const val = window.prompt("Set weekly episode/activity goal (1-200):", String(s.weeklyGoal));
-    if (val != null) {
-      setWeeklyGoal(val);
-      renderRecapModal();
-      showToast("Weekly goal updated");
-    }
+    const modal = document.getElementById("weeklyGoalModal");
+    const input = document.getElementById("weeklyGoalInput");
+    if (!modal || !input) return;
+    input.value = String(s.weeklyGoal);
+    modal.classList.remove("hidden");
+    setTimeout(() => input.focus(), 60);
   });
   document.getElementById("recapDownloadCardBtn")?.addEventListener("click", shareRecapCardImage);
 }
@@ -9477,26 +9483,32 @@ async function shareRecapCardImage() {
 function renderWhereToWatch(item) {
   const sec = document.getElementById("detailsWhereToWatch");
   const linksEl = document.getElementById("detailsWtwLinks");
-  const regionSel = document.getElementById("wtwRegionSelect");
+  const regionBtn = document.getElementById("wtwRegionBtn");
+  const regionLabel = document.getElementById("wtwRegionLabel");
   if (!sec || !linksEl || !item) return;
   const region = getWtwRegion();
-  if (regionSel) {
-    regionSel.value = region;
-    regionSel.onchange = () => {
-      setWtwRegion(regionSel.value);
-      renderWhereToWatch(item);
+  if (regionLabel) regionLabel.textContent = region;
+  if (regionBtn) {
+    regionBtn.onclick = () => {
+      const m = document.getElementById("wtwRegionModal");
+      if (!m) return;
+      m.querySelectorAll(".dark-option-btn").forEach((b) => {
+        b.classList.toggle("is-selected", b.getAttribute("data-region") === getWtwRegion());
+      });
+      m.classList.remove("hidden");
+      m.dataset.itemId = String(item.id || "");
     };
   }
   const q = encodeURIComponent(String(item.title || "").trim());
   const r = region.toLowerCase();
   const providers = [
-    { name: "JustWatch", url: `https://www.justwatch.com/${r}/search?q=${q}` },
-    ...(item.category === "Anime" ? [{ name: "Crunchyroll", url: `https://www.crunchyroll.com/search?q=${q}` }] : []),
-    { name: "Netflix", url: `https://www.netflix.com/search?q=${q}` },
-    { name: "Prime Video", url: `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${q}` }
+    { name: "JustWatch", badge: "JW", cls: "wtw-jw", url: `https://www.justwatch.com/${r}/search?q=${q}` },
+    ...(item.category === "Anime" ? [{ name: "Crunchyroll", badge: "CR", cls: "wtw-cr", url: `https://www.crunchyroll.com/search?q=${q}` }] : []),
+    { name: "Netflix", badge: "N", cls: "wtw-nf", url: `https://www.netflix.com/search?q=${q}` },
+    { name: "Prime Video", badge: "PV", cls: "wtw-pv", url: `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${q}` }
   ];
   linksEl.innerHTML = providers
-    .map((p) => `<a class="details-wtw-chip" href="${p.url}" target="_blank" rel="noopener noreferrer">${p.name} ↗</a>`)
+    .map((p) => `<a class="details-wtw-chip" href="${p.url}" target="_blank" rel="noopener noreferrer"><span class="wtw-badge ${p.cls}">${p.badge}</span><span>${p.name}</span><span class="wtw-arrow">↗</span></a>`)
     .join("");
   sec.classList.remove("hidden");
 }
@@ -9533,3 +9545,148 @@ if (typeof syncDetailsProgressCard === "function") {
     return res;
   };
 }
+
+// ==========================================================
+// v4.1.2 — Custom Dark Dialogs, Tier List Share & Account Shortcut
+// ==========================================================
+async function shareTierListCardImage() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1350;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#0d0f14";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = "#f5b942";
+  ctx.font = "700 28px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("MEDIA TRACKER · RANKINGS", 64, 86);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 64px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("My Tier List", 64, 158);
+
+  const tiers = [
+    { key: "S", color: "#ff7f7f", items: [] },
+    { key: "A", color: "#ffbf7f", items: [] },
+    { key: "B", color: "#ffdf7f", items: [] },
+    { key: "C", color: "#7fff9f", items: [] },
+    { key: "D", color: "#7fbfff", items: [] }
+  ];
+  const rated = Array.isArray(entries) ? entries.filter((e) => Number(e.rating) > 0) : [];
+  rated.forEach((e) => {
+    const r = Number(e.rating);
+    if (r >= 9.5) tiers[0].items.push(e);
+    else if (r >= 8.5) tiers[1].items.push(e);
+    else if (r >= 7) tiers[2].items.push(e);
+    else if (r >= 5) tiers[3].items.push(e);
+    else tiers[4].items.push(e);
+  });
+
+  tiers.forEach((t, idx) => {
+    const y = 210 + idx * 204;
+    // Row background
+    ctx.fillStyle = "#151924";
+    ctx.fillRect(64, y, 952, 180);
+    ctx.strokeStyle = "rgba(255,255,255,0.09)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(64, y, 952, 180);
+    // Tier badge
+    ctx.fillStyle = t.color;
+    ctx.fillRect(64, y, 130, 180);
+    ctx.fillStyle = "#0c0d12";
+    ctx.font = "800 64px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(t.key, 108, y + 112);
+
+    // Titles preview
+    ctx.fillStyle = "#eef1f6";
+    ctx.font = "600 26px -apple-system, BlinkMacSystemFont, sans-serif";
+    const names = t.items.slice(0, 3).map((x) => `${String(x.title || "").slice(0, 26)} (${x.rating})`);
+    if (names.length === 0) {
+      ctx.fillStyle = "#6c7585";
+      ctx.fillText("—", 224, y + 100);
+    } else {
+      names.forEach((line, li) => {
+        ctx.fillText(line, 224, y + 58 + li * 42);
+      });
+      if (t.items.length > 3) {
+        ctx.fillStyle = "#f5b942";
+        ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(`+${t.items.length - 3} more`, 840, y + 160);
+      }
+    }
+  });
+
+  ctx.fillStyle = "#7b8494";
+  ctx.font = "600 24px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText(`Generated ${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`, 64, 1280);
+
+  canvas.toBlob(async (blob) => {
+    if (!blob) return;
+    const file = new File([blob], "media-tracker-tier-list.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "My Tier List" });
+        return;
+      } catch {}
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "media-tracker-tier-list.png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast("Saved Tier List share card");
+  }, "image/png");
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  // Weekly Goal dark modal
+  const goalModal = document.getElementById("weeklyGoalModal");
+  const goalInput = document.getElementById("weeklyGoalInput");
+  const goalCancel = document.getElementById("weeklyGoalCancelBtn");
+  const goalSave = document.getElementById("weeklyGoalSaveBtn");
+  if (goalCancel && goalModal) {
+    goalCancel.addEventListener("click", () => goalModal.classList.add("hidden"));
+  }
+  if (goalSave && goalModal && goalInput) {
+    goalSave.addEventListener("click", () => {
+      setWeeklyGoal(goalInput.value);
+      goalModal.classList.add("hidden");
+      renderRecapModal();
+      showToast("Weekly goal updated");
+    });
+  }
+
+  // WTW Region dark picker modal
+  const regionModal = document.getElementById("wtwRegionModal");
+  const regionClose = document.getElementById("wtwRegionCloseBtn");
+  if (regionClose && regionModal) {
+    regionClose.addEventListener("click", () => regionModal.classList.add("hidden"));
+  }
+  if (regionModal) {
+    regionModal.querySelectorAll(".dark-option-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const code = btn.getAttribute("data-region") || "IN";
+        setWtwRegion(code);
+        regionModal.classList.add("hidden");
+        const id = regionModal.dataset.itemId;
+        const item = Array.isArray(entries) ? entries.find((e) => String(e.id) === String(id)) : null;
+        if (item) renderWhereToWatch(item);
+        showToast(`Region set to ${code}`);
+      });
+    });
+  }
+
+  // Tier List Share button
+  document.getElementById("shareTierListBtn")?.addEventListener("click", shareTierListCardImage);
+
+  // Account Quick Shortcut -> Recaps & Goals
+  document.getElementById("accountRecapBtn")?.addEventListener("click", () => {
+    const recapModal = document.getElementById("recapModal");
+    if (recapModal) {
+      renderRecapModal();
+      recapModal.classList.remove("hidden");
+    }
+  });
+});

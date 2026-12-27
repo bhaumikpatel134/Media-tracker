@@ -4218,3 +4218,237 @@ body > .grid-select-check {
   color: #121318;
   border-color: var(--accent, #f5b942);
 }
+
+/* ==========================================================
+   v4.1.1 — Sheet Category Pill Polish, Bulk Bar & Select Flow
+   ========================================================== */
+
+/* Add/Edit sheet category tabs: match surface cleanly, no black patches/shadows */
+.entry-sheet .category-tabs,
+.modal-sheet .category-tabs,
+#mediaForm .category-tabs,
+.category-tabs {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  gap: 6px !important;
+}
+.entry-sheet .tab-btn,
+.modal-sheet .tab-btn,
+#mediaForm .tab-btn,
+.tab-btn {
+  background: var(--surface-2, #181c26) !important;
+  color: var(--text-muted) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  border-radius: 999px !important;
+  padding: 7px 10px !important;
+  white-space: nowrap !important;
+}
+.entry-sheet .tab-btn.active,
+.modal-sheet .tab-btn.active,
+#mediaForm .tab-btn.active,
+.tab-btn.active {
+  background: var(--primary, #f5b942) !important;
+  color: #0c0d12 !important;
+  border-color: var(--primary, #f5b942) !important;
+  box-shadow: none !important;
+}
+
+/* 2-row Multi-Select Action Bar: crisp edges, flush-right Cancel, no extra trailing space */
+.bulk-action-bar {
+  left: 12px !important;
+  right: 12px !important;
+  width: auto !important;
+  max-width: none !important;
+  padding: 11px 12px !important;
+  box-sizing: border-box !important;
+}
+.bulk-action-bar-info {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  padding-bottom: 9px !important;
+  margin-bottom: 9px !important;
+}
+.bulk-info-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  margin-left: auto !important;
+  flex-shrink: 0 !important;
+}
+.bulk-link-btn {
+  min-width: 0 !important;
+  padding: 0 4px !important;
+  white-space: nowrap !important;
+}
+#bulkCancelBtn {
+  padding-right: 0 !important;
+}
+.bulk-action-bar-buttons {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+.bulk-action-bar-buttons .btn {
+  min-width: 0 !important;
+  width: 100% !important;
+  padding: 0 8px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* Select mode poster polish: hide unchecked circles, show check only on selected cards */
+body.select-mode .grid-card .grid-select-check:not(.is-checked) {
+  display: none !important;
+}
+body.select-mode .grid-card.is-selected {
+  outline: 2px solid var(--primary, #f5b942) !important;
+  outline-offset: -2px !important;
+}
+.app-header .grid-select-check,
+header .grid-select-check,
+.brand .grid-select-check {
+  display: none !important;
+}
+
+/* ==========================================================
+   v4.1.2 — Custom Dark Dialogs, WTW Branded Badges & Region Pill
+   ========================================================== */
+.dark-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 7, 11, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 12000;
+}
+.dark-sheet-backdrop.hidden {
+  display: none !important;
+}
+.dark-sheet-card {
+  width: 100%;
+  max-width: 340px;
+  background: #141720;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.dark-sheet-head h3 {
+  margin: 4px 0 6px;
+  font-size: 1.15rem;
+  color: var(--text, #fff);
+}
+.dark-sheet-sub {
+  margin: 0 0 12px;
+  font-size: 0.84rem;
+  color: var(--text-muted, #9aa3b2);
+}
+.dark-sheet-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0d1017;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 0 14px;
+  margin-bottom: 14px;
+}
+.dark-sheet-actions {
+  display: flex;
+  gap: 10px;
+}
+.dark-sheet-actions .btn {
+  flex: 1;
+  height: 40px;
+}
+.dark-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+.dark-option-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #0f121a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text, #eef1f6);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dark-option-btn .dark-option-check {
+  opacity: 0;
+  color: var(--primary, #f5b942);
+  font-weight: 800;
+}
+.dark-option-btn.is-selected {
+  border-color: rgba(245, 185, 66, 0.5);
+  background: rgba(245, 185, 66, 0.1);
+}
+.dark-option-btn.is-selected .dark-option-check {
+  opacity: 1;
+}
+
+/* Where to Watch compact custom region trigger */
+.details-wtw-region-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #1b1f2b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text, #fff);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Provider monogram badges */
+.details-wtw-chip {
+  gap: 7px !important;
+  padding: 6px 11px 6px 7px !important;
+}
+.wtw-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0c0d12;
+  flex-shrink: 0;
+}
+.wtw-jw { background: #fbc500; }
+.wtw-cr { background: #f47521; color: #fff; }
+.wtw-nf { background: #e50914; color: #fff; }
+.wtw-pv { background: #00a8e1; color: #fff; }
+.wtw-arrow {
+  opacity: 0.55;
+  font-size: 0.75rem;
+}

@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.1.0" />
+  <link rel="stylesheet" href="style.css?v=4.1.2" />
 </head>
 <body>
   <div class="app-shell">
@@ -267,12 +267,10 @@
                 <div id="detailsWhereToWatch" class="details-section details-wtw-section hidden">
           <div class="details-wtw-head">
             <span class="details-section-label">Where to Watch</span>
-            <select id="wtwRegionSelect" class="details-wtw-region" aria-label="Region">
-              <option value="IN">India (IN)</option>
-              <option value="US">United States (US)</option>
-              <option value="GB">United Kingdom (GB)</option>
-              <option value="JP">Japan (JP)</option>
-            </select>
+            <button type="button" id="wtwRegionBtn" class="details-wtw-region-btn" aria-label="Select region">
+              <span id="wtwRegionLabel">IN</span>
+              <span class="custom-select-chevron" aria-hidden="true">▾</span>
+            </button>
           </div>
           <div id="detailsWtwLinks" class="details-wtw-links"></div>
         </div>
@@ -572,6 +570,7 @@
           <button type="button" id="acctOpenTierBtn" class="btn btn-secondary btn-sm">Tier List</button>
           <button type="button" id="acctOpenCalendarBtn" class="btn btn-secondary btn-sm">Calendar</button>
           <button type="button" id="acctOpenListsBtn" class="btn btn-secondary btn-sm">Your Lists</button>
+        <button type="button" id="accountRecapBtn" class="btn btn-secondary btn-sm">Recaps &amp; Goals</button>
         </div>
 
         <div class="account-section-label">Cache &amp; Recovery</div>
@@ -797,6 +796,42 @@
     </div>
     <div id="recapBody" class="wh-body recap-body"></div>
   </div>
+
+  <!-- Custom Dark Weekly Goal Modal (replaces native window.prompt) -->
+  <div id="weeklyGoalModal" class="dark-sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="weeklyGoalTitle">
+    <div class="dark-sheet-card">
+      <div class="dark-sheet-head">
+        <span class="appearance-eyebrow">WEEKLY GOAL</span>
+        <h3 id="weeklyGoalTitle">Set Weekly Target</h3>
+      </div>
+      <p class="dark-sheet-sub">Number of episodes or activities to log per week (1–200).</p>
+      <input type="number" id="weeklyGoalInput" class="dark-sheet-input" min="1" max="200" inputmode="numeric" />
+      <div class="dark-sheet-actions">
+        <button type="button" id="weeklyGoalCancelBtn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="weeklyGoalSaveBtn" class="btn btn-primary">Save Goal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Dark Region Picker Modal (replaces native iOS select) -->
+  <div id="wtwRegionModal" class="dark-sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wtwRegionModalTitle">
+    <div class="dark-sheet-card">
+      <div class="dark-sheet-head">
+        <span class="appearance-eyebrow">WHERE TO WATCH</span>
+        <h3 id="wtwRegionModalTitle">Select Region</h3>
+      </div>
+      <div id="wtwRegionOptions" class="dark-option-list">
+        <button type="button" class="dark-option-btn" data-region="IN"><span>India (IN)</span><span class="dark-option-check">✓</span></button>
+        <button type="button" class="dark-option-btn" data-region="US"><span>United States (US)</span><span class="dark-option-check">✓</span></button>
+        <button type="button" class="dark-option-btn" data-region="GB"><span>United Kingdom (GB)</span><span class="dark-option-check">✓</span></button>
+        <button type="button" class="dark-option-btn" data-region="JP"><span>Japan (JP)</span><span class="dark-option-check">✓</span></button>
+      </div>
+      <div class="dark-sheet-actions">
+        <button type="button" id="wtwRegionCloseBtn" class="btn btn-secondary" style="width:100%">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div id="watchHistoryModal" class="wh-page hidden" role="dialog" aria-modal="true" aria-labelledby="watchHistoryModalTitle">
     <div class="wh-page-header">
       <button type="button" id="watchHistoryBackBtn" class="wh-page-back" aria-label="Back">← Back</button>
@@ -841,6 +876,7 @@
             <span class="appearance-eyebrow">FAVORITES &amp; RANKINGS</span>
             <h2 id="tierListModalTitle">Tier List</h2>
           </div>
+      <button type="button" id="shareTierListBtn" class="wh-page-back">Share</button>
         </div>
         <button type="button" id="closeTierListBtn" class="icon-close" aria-label="Close tier list">&times;</button>
       </div>
@@ -972,8 +1008,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.1.0"></script>
+  <script src="appearance.js?v=4.1.2"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.1.0"></script>
+  <script type="module" src="script.js?v=4.1.2"></script>
 </body>
 </html>
