@@ -3041,3 +3041,281 @@ textarea {
   border-color: rgba(245, 196, 81, 0.7);
   color: #ffd97d;
 }
+
+/* v4.0.45 Option B — Select Mode & Adaptive Delete Bottom Sheet */
+.select-mode-toggle-btn.is-active {
+  border-color: rgba(245, 196, 81, 0.85) !important;
+  background: rgba(245, 196, 81, 0.16) !important;
+  color: #ffd97d !important;
+}
+
+.media-card.is-select-mode {
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.media-card.is-select-mode.is-selected .poster-wrap {
+  box-shadow: 0 0 0 2px #f5c451;
+}
+
+.grid-select-check {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 6;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background: rgba(12, 14, 22, 0.72);
+  color: #11131a;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.grid-select-check.is-checked {
+  border-color: #f5c451;
+  background: #f5c451;
+}
+
+body.has-bulk-bar {
+  padding-bottom: 148px;
+}
+
+.bulk-action-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  z-index: 85;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(19, 22, 32, 0.96);
+  border: 1px solid rgba(245, 196, 81, 0.3);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+}
+
+.bulk-action-bar-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bulk-selected-count {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #f4f6fc;
+}
+
+.bulk-link-btn {
+  background: none;
+  border: none;
+  color: #f5c451;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.bulk-action-bar-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+/* Delete Confirmation Bottom Sheet */
+.delete-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  background: rgba(5, 7, 12, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.delete-confirm-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 82dvh;
+  background: #141722;
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: none;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.6);
+}
+
+.delete-sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  margin: 0 auto 2px;
+}
+
+.delete-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.delete-sheet-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.delete-sheet-warn-icon {
+  color: #f5c451;
+  font-size: 1.15rem;
+}
+
+.delete-sheet-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: #f5c451;
+}
+
+.delete-sheet-count-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(245, 196, 81, 0.14);
+  border: 1px solid rgba(245, 196, 81, 0.45);
+  color: #ffd97d;
+  white-space: nowrap;
+}
+
+.delete-sheet-subtitle {
+  margin: 0;
+  font-size: 0.88rem;
+  color: rgba(244, 246, 252, 0.78);
+  line-height: 1.4;
+}
+
+.delete-sheet-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.delete-summary-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(244, 246, 252, 0.86);
+}
+
+.delete-summary-pill.is-primary {
+  background: rgba(245, 196, 81, 0.14);
+  border-color: rgba(245, 196, 81, 0.5);
+  color: #ffd97d;
+}
+
+.delete-sheet-list-wrap {
+  max-height: 36dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.delete-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.delete-preview-poster {
+  width: 38px;
+  height: 54px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.delete-preview-placeholder {
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.09);
+  color: #f4f6fc;
+  font-weight: 700;
+}
+
+.delete-preview-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.delete-preview-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #f4f6fc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.delete-preview-sub {
+  font-size: 0.76rem;
+  color: rgba(244, 246, 252, 0.62);
+  margin-top: 2px;
+}
+
+.delete-sheet-expand-btn {
+  align-self: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f4f6fc;
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.delete-sheet-footnote {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: rgba(244, 246, 252, 0.56);
+  text-align: center;
+}
+
+.delete-sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+/* Override relation quick-add popover to fixed so overflow-x strips never clip it */
+.relation-quick-popover {
+  position: fixed !important;
+  right: auto !important;
+  bottom: auto !important;
+  z-index: 260 !important;
+}
