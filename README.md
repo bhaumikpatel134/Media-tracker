@@ -1,29 +1,51 @@
 # Media Tracker
 
-A lightweight, zero-server Progressive Web App (PWA) for tracking **Anime**, **Series**, **K-Dramas**, **Movies**, **Comics**, and **Novels** with episode/chapter progress, timestamps, rich cast/synopsis details, and optional Firebase cloud sync.
+A sleek, fast, and privacy-focused Progressive Web App (PWA) for tracking your **Anime**, **Movies**, **TV Shows**, **Books**, and **Games**—right from your phone or desktop.
 
-## Features
+> **Version:** `v4.1.13` · **Offline-Ready** · **No Account Required**
 
-- **Multi-Category Tracking:** Dedicated layouts and status flows for Anime, Series, K-Dramas, Movies, Comics (Manga / Manhwa / Manhua), and Novels.
-- **In Rotation Carousel:** Spotlight view for currently Watching / Reading titles with quick `+1 Ep`, `+1 Ch`, and `Mark Completed` actions.
-- **Details-First View:** On-demand synopsis, genres, scores, trailer links, cast/character credits, and related sequels/prequels.
-- **Discover, Tier List & Airing Calendar:** Browse trending/upcoming shelves, rank rated entries in a tier list, and check upcoming episode schedules on demand.
-- **Smart Cache TTL:** Complete metadata payloads are cached for 30 minutes; partial/fallback payloads expire after 2 minutes.
-- **Undo Toast:** A 4.5-second Undo prompt appears after quick progress increments (`+1 Ep` / `+1 Ch` / `Mark Completed`).
-- **Offline-First & Optional Cloud Sync:** Works in Guest Mode (`localStorage`) or with Firebase Auth & Firestore (using Firebase's hosted password reset flow) plus JSON Export/Import.
-- **Mobile & PWA Ready:** Designed for iOS Safari "Add to Home Screen" with service worker caching (`media-tracker-v3.3.3`).
+---
 
-## Project Structure
+## ✨ Key Features
 
-- `index.html` — App shell, modals, and asset links (`?v=3.3.3`).
-- `style.css` — Theme UI, responsive layouts, and settings styles.
-- `appearance.js` — Isolated theme, accent, background, and density controls.
-- `script.js` — Client-side state, Firebase sync, multi-source API fallbacks, Discover, Stats, Tier List, and Calendar.
-- `sw.js` — Service worker for offline shell caching and image caching (`media-tracker-v3.3.3`).
-- `manifest.json` — PWA manifest.
+- **Personal Library:** Organize everything you're watching, reading, or playing with custom statuses (*Watching*, *Completed*, *Plan to Watch*, *On Hold*, *Dropped*), ratings, episode/chapter progress, and golden poster highlights for favorites.
+- **Discover & Quick Add:** Browse titles and add them straight to your list with a single **+ Plan** tap.
+- **Watch History Timeline:** Keep a complete log of your activity—including progress updates, ratings, completions, **+ Plan** adds, related title additions, and even accidental **deletions & undo restores**.
+- **Recaps & Goals:** Track your current streak, active days, weekly progress, top category, and total library stats—plus export clean **9:16 share cards** directly to WhatsApp, Instagram, or your camera roll.
+- **Tier List Maker:** Rank your favorites across **S / A / B / C / D** tiers and export styled share cards with wrapped titles and rating badges.
+- **Where to Watch (JustWatch):** Open region-aware **JustWatch** search links directly from any title's Details page (with a quick region selector like `IN`, `US`, `GB`, etc.).
+- **Backup & Restore:** Export and import your entire library as JSON anytime—your data stays 100% in your browser's local storage.
+- **Appearance Customization:** Personalize the look and feel to match your style.
 
-## Updating / Deploying on GitHub Pages
+---
 
-1. Upload the updated `index.html`, `style.css`, `appearance.js`, `script.js`, `sw.js`, and `manifest.json` files to your repository root.
-2. Push or commit to the branch served by GitHub Pages.
-3. On iPhone Safari / installed PWA, close and reopen the app (or hard-refresh in the browser) so `media-tracker-v3.3.3` activates.
+## 📲 Install as an App (PWA)
+
+Media Tracker works right in your browser and can be installed like a native app:
+
+- **iPhone / iPad (Safari):** Open the app → tap the **Share** button → **Add to Home Screen**.
+- **Android (Chrome):** Open the app → tap the **⋮ Menu** → **Install app** (or **Add to Home screen**).
+- **Desktop (Chrome / Edge):** Click the **Install** icon in the address bar.
+
+---
+
+## 🔒 Privacy & Local Storage
+
+- **No sign-up, no tracking servers:** All your entries, ratings, preferences, and watch history are stored locally on your device (`localStorage`).
+- **Back up regularly:** Because data lives on your device, use the built-in **Export JSON** option in Settings before clearing browser data or switching devices.
+
+---
+
+## 📝 Recent Highlights (`v4.1.13`)
+
+- **Complete Watch History Coverage:** Now logs Discover **+ Plan** additions, **Relation Add** entries, and **Delete / Undo Restore** events so you always have a recovery trail.
+- **Cleaner Where to Watch:** Streamlined to a single region-aware **JustWatch** search link instead of unverified platform-specific links.
+- **Reliable Share Card Exports:** Fixed canvas export errors on **Tier List** share cards with crisp styled fallback cards, and polished singular/plural text (`1 day` vs `2 days`) on **Recap** cards.
+- **Smoother Scrolling:** Preserved your Library scroll position when opening/closing overlays and prevented background scroll-bleed.
+
+---
+
+## 📄 Notes on Share Cards & Availability
+
+- **Tier List Exports:** Some external poster image hosts restrict cross-origin canvas exports; when a poster cannot be exported directly by the browser, Media Tracker automatically generates a clean dark fallback card with the title and rating badge so exporting always succeeds.
+- **Where to Watch:** Links open **JustWatch** search results for your selected region to help you check current streaming availability.
