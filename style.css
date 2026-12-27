@@ -2963,3 +2963,81 @@ textarea {
 .new-list-form input.input-shake {
   animation: mediaTrackerInputShake 0.22s ease;
 }
+
+/* v4.0.45 Batch 1 — Quick-delete corner button on Library cards */
+.poster-wrap {
+  position: relative;
+}
+
+.grid-quick-delete-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 18, 26, 0.72);
+  color: rgba(244, 246, 252, 0.88);
+  font-size: 0.95rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.58;
+  transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+@media (hover: hover) {
+  .grid-quick-delete-btn {
+    opacity: 0;
+  }
+  .media-card:hover .grid-quick-delete-btn,
+  .grid-quick-delete-btn:focus-visible {
+    opacity: 0.92;
+  }
+}
+
+.grid-quick-delete-btn:active,
+.grid-quick-delete-btn:hover {
+  opacity: 1;
+  background: rgba(220, 76, 76, 0.88);
+  border-color: rgba(255, 148, 148, 0.85);
+  color: #fff;
+}
+
+/* v4.0.45 Batch 1 — Quick-Add status popover on Option B relation cards */
+.relation-quick-popover {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(18, 21, 30, 0.96);
+  border: 1px solid rgba(245, 196, 81, 0.35);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+}
+
+.relation-quick-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f6fc;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.relation-quick-chip:hover,
+.relation-quick-chip:active {
+  background: rgba(245, 196, 81, 0.22);
+  border-color: rgba(245, 196, 81, 0.7);
+  color: #ffd97d;
+}

@@ -3694,17 +3694,14 @@ function renderRichDetailsPayload(rich, item) {
       } else {
         btn.className = "relation-action-btn relation-action-round";
         btn.textContent = "+";
-        const label = `Add ${rel.title}`;
+        const label = `Quick add ${rel.title}`;
         btn.title = label;
         btn.setAttribute("aria-label", label);
         btn.onclick = (e) => {
           e.stopPropagation();
-          openAddSheetWithPrefill({
-            category: rel.category,
-            title: rel.title,
-            poster: rel.poster,
-            externalId: rel.externalId,
-            totalEpisodes: rel.totalEpisodes
+          openRelationQuickAddPopover(relCard, btn, rel, () => {
+            const item = activeDetailsItemId ? entries.find((x) => x.id === activeDetailsItemId) : null;
+            if (item) openDetailsSheet(item);
           });
         };
       }
@@ -3719,6 +3716,71 @@ function renderRichDetailsPayload(rich, item) {
   } else {
     detailsRelationsSection.classList.add("hidden");
   }
+}
+
+
+function closeRelationQuickAddPopover() {
+  document.querySelectorAll(".relation-quick-popover").forEach((el) => el.remove());
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".relation-quick-popover") && !e.target.closest(".relation-action-round")) {
+    closeRelationQuickAddPopover();
+  }
+});
+
+function openRelationQuickAddPopover(relCard, anchorBtn, rel, onDone) {
+  closeRelationQuickAddPopover();
+  const pop = document.createElement("div");
+  pop.className = "relation-quick-popover";
+  pop.setAttribute("role", "menu");
+  pop.addEventListener("click", (e) => e.stopPropagation());
+
+  const statuses = ["Watching", "Plan to Watch", "Completed"];
+  statuses.forEach((status) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "relation-quick-chip";
+    chip.textContent = status;
+    chip.onclick = async () => {
+      closeRelationQuickAddPopover();
+      const newId =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `rel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const totalEps = Number(rel.totalEpisodes) || 0;
+      const newEntry = {
+        id: newId,
+        category: rel.category || "Anime",
+        title: rel.title || "Untitled",
+        poster: upgradePosterUrl(rel.poster || ""),
+        externalId: rel.externalId || "",
+        status,
+        progress: status === "Completed" && totalEps > 0 ? totalEps : 0,
+        totalEpisodes: totalEps,
+        apiTotalEpisodes: totalEps,
+        lists: [],
+        updatedAt: Date.now()
+      };
+      entries.unshift(newEntry);
+      anchorBtn.classList.add("in-lib");
+      anchorBtn.textContent = "✓";
+      requestAnimationFrame(() => renderAll());
+      await persistEntries();
+
+      showUndoToast(`Added “${newEntry.title}” (${status})`, async () => {
+        entries = entries.filter((x) => x.id !== newId);
+        requestAnimationFrame(() => renderAll());
+        await persistEntries();
+        if (typeof onDone === "function") onDone();
+        showToast(`Removed “${newEntry.title}”`);
+      }, 4500);
+    };
+    pop.appendChild(chip);
+  });
+
+  relCard.style.position = "relative";
+  relCard.appendChild(pop);
 }
 
 const bottomSheetEl = entrySheetBackdrop ? entrySheetBackdrop.querySelector(".bottom-sheet") : null;
@@ -4430,6 +4492,30 @@ async function markEntryCompleted(id) {
     await persistEntries();
     showToast("Undid completion");
   });
+}
+
+
+async function quickDeleteEntry(item) {
+  if (!item || !item.id) return;
+  const idx = entries.findIndex((x) => x.id === item.id);
+  if (idx === -1) return;
+  const snapshot = JSON.parse(JSON.stringify(item));
+  const restoreIndex = idx;
+
+  detailsCache.delete(getDetailsCacheKey(item));
+  entries = entries.filter((x) => x.id !== item.id);
+  if (editEntryId.value === item.id) closeEntrySheet();
+  requestAnimationFrame(() => renderAll());
+  await persistEntries();
+
+  showUndoToast(`Deleted “${snapshot.title}”`, async () => {
+    if (entries.some((x) => x.id === snapshot.id)) return;
+    const insertAt = Math.min(Math.max(0, restoreIndex), entries.length);
+    entries.splice(insertAt, 0, snapshot);
+    requestAnimationFrame(() => renderAll());
+    await persistEntries();
+    showToast(`Restored “${snapshot.title}”`);
+  }, 5000);
 }
 
 async function deleteEntry(item) {
@@ -5185,6 +5271,18 @@ function renderLibraryGrid() {
       };
       posterWrap.appendChild(plusBtn);
     }
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "grid-quick-delete-btn";
+    delBtn.textContent = "×";
+    delBtn.title = `Delete ${item.title}`;
+    delBtn.setAttribute("aria-label", `Delete ${item.title}`);
+    delBtn.onclick = (e) => {
+      e.stopPropagation();
+      quickDeleteEntry(item);
+    };
+    posterWrap.appendChild(delBtn);
 
     if (pct !== null) {
       const progTrack = document.createElement("div");
