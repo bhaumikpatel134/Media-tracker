@@ -8688,3 +8688,173 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     showToast("NSFW turned off");
   });
 }
+
+// ===== Extras: Back gesture, quick rating, card badges, backup reminder =====
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+  };
+
+  // 1. Swipe / browser Back closes the top open screen instead of leaving the app
+  const screens = [
+    ["ratePrompt", "ratePromptSkip"], ["dialogModal", null], ["pickerBackdrop", null],
+    ["deleteConfirmBackdrop", "deleteSheetCancelBtn"], ["relationAddBackdrop", "relationAddCancelBtn"],
+    ["bulkListBackdrop", "bulkListCancelBtn"], ["renameListModal", "closeRenameListBtn"],
+    ["listTitlesModal", "closeListTitlesBtn"], ["entrySheetBackdrop", "closeEntrySheetBtn"],
+    ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
+    ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
+    ["listsModal", "closeListsBtn"], ["authModal", "closeAuthBtn"],
+    ["discoverView", "mobileLibraryNavBtn"], ["bulkCancelBtn", "bulkCancelBtn"]
+  ];
+  const isOpen = (el) => {
+    if (!el || el.classList.contains("hidden") || !el.getClientRects().length) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.opacity !== "0" && s.pointerEvents !== "none";
+  };
+  const openScreens = () => screens
+    .map(([id, close], order) => ({ el: $(id), close, order }))
+    .filter((x) => isOpen(x.el))
+    .sort((a, b) => (Number(getComputedStyle(b.el).zIndex) || 0) - (Number(getComputedStyle(a.el).zIndex) || 0) || a.order - b.order);
+  let guard = false;
+  let ignorePop = false;
+  let timer = 0;
+  const sync = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const any = openScreens().length > 0;
+      if (any && !guard) { history.pushState({ mtScreen: true }, ""); guard = true; }
+      else if (!any && guard) { guard = false; ignorePop = true; history.back(); }
+    }, 350);
+  };
+  window.addEventListener("popstate", () => {
+    if (ignorePop) { ignorePop = false; sync(); return; }
+    guard = false;
+    const top = openScreens()[0];
+    if (!top) return;
+    const btn = top.close ? $(top.close)
+      : [...top.el.querySelectorAll("button")].find((b) => /cancel|close|✕|×/i.test(`${b.textContent} ${b.id} ${b.getAttribute("aria-label") || ""}`));
+    if (btn) btn.click(); else top.el.click();
+    sync();
+  });
+
+  // 2. One-tap rating when a title is marked Completed
+  const known = new Map();
+  const seed = () => entries.forEach((e) => { if (!known.has(e.id)) known.set(e.id, e.status); });
+  const askRating = (id) => {
+    $("ratePrompt")?.remove();
+    const wrap = document.createElement("div");
+    wrap.id = "ratePrompt";
+    wrap.innerHTML = `<div class="relation-add-sheet rate-box"><div class="delete-sheet-handle" aria-hidden="true"></div><div class="relation-add-header"><div class="relation-add-poster-wrap"><img class="relation-add-poster-img hidden" alt="" referrerpolicy="no-referrer" /><div class="relation-add-poster-fallback"></div></div><div class="relation-add-meta"><span class="relation-add-eyebrow">Completed</span><h3 class="relation-add-title"></h3><p class="relation-add-sub"></p></div></div><div class="rate-grid">${[1,2,3,4,5,6,7,8,9,10].map((n) => `<button type="button" class="relation-add-option" data-n="${n}">${n}</button>`).join("")}</div><button type="button" id="ratePromptSkip" class="btn btn-secondary btn-full">Skip</button></div>`;
+    const done = entries.find((e) => e.id === id);
+    wrap.querySelector("h3").textContent = done?.title || "";
+    wrap.querySelector("p").textContent = `${done?.category || ""} · Rate it`;
+    wrap.querySelector(".relation-add-poster-fallback").textContent = (done?.title || "?").charAt(0);
+    if (done?.poster) {
+      const img = wrap.querySelector("img");
+      img.onload = () => { img.classList.remove("hidden"); wrap.querySelector(".relation-add-poster-fallback").classList.add("hidden"); };
+      img.src = done.poster;
+    }
+    wrap.addEventListener("click", async (ev) => {
+      const n = Number(ev.target.dataset?.n);
+      if (!n && ev.target !== wrap && ev.target.id !== "ratePromptSkip") return;
+      wrap.remove();
+      const item = entries.find((e) => e.id === id);
+      if (!n || !item) return;
+      item.rating = n;
+      item.updatedAt = Date.now();
+      renderAll();
+      await persistEntries();
+    });
+    document.body.appendChild(wrap);
+  };
+  const basePersist = persistEntries;
+  persistEntries = async function () {
+    const done = entries.filter((e) => e.status === "Completed" && known.has(e.id) && known.get(e.id) !== "Completed" && !Number(e.rating));
+    entries.forEach((e) => known.set(e.id, e.status));
+    if (done.length === 1) setTimeout(() => askRating(done[0].id), 500);
+    return basePersist();
+  };
+  const baseRender = renderAll;
+  renderAll = function () { seed(); return baseRender.apply(this, arguments); };
+  seed();
+
+  // 3 + 4. Next episode and movie release badges on library cards
+  const NEXT_KEY = "media_tracker_next_ep_v1";
+  const next = store.get(NEXT_KEY, {});
+  const day = (ms) => new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
+  const badgeFor = (item) => {
+    const now = Date.now();
+    if (item.status === "Watching") {
+      const n = next[item.id];
+      if (!n?.airMs || n.airMs < now) return "";
+      const when = n.airMs - now < 6 * 864e5 ? new Date(n.airMs).toLocaleDateString([], { weekday: "short" }) : day(n.airMs);
+      return `${(n.label || "Next").replace(/^S\d+ /, "").replace("Next ep", "Next")} · ${when}`;
+    }
+    if (item.category === "Movie" && item.status === "Plan to Watch") {
+      const rel = parseReleaseDateMs(item.releaseDate);
+      if (!rel) return "";
+      if (rel > now) return `Out ${day(rel)}`;
+      if (now - rel < 60 * 864e5) return "Out now";
+    }
+    return "";
+  };
+  const decorate = () => {
+    document.querySelectorAll(".grid-card[data-entry-id]").forEach((card) => {
+      const item = entries.find((e) => String(e.id) === card.dataset.entryId);
+      const text = item ? badgeFor(item) : "";
+      let el = card.querySelector(".mt-badge");
+      if (!text) { el?.remove(); return; }
+      if (!el) { el = document.createElement("div"); el.className = "mt-badge"; (card.querySelector(".grid-poster-wrap") || card).appendChild(el); }
+      if (el.textContent !== text) el.textContent = text;
+    });
+  };
+  let fetching = false;
+  const refreshNext = async () => {
+    if (fetching || !navigator.onLine) return;
+    fetching = true;
+    const due = entries.filter((e) => e.status === "Watching" && ["Anime", "Series", "K-Drama"].includes(e.category) && !(next[e.id] && Date.now() - next[e.id].at < 12 * 36e5)).slice(0, 12);
+    for (const item of due) {
+      try {
+        const r = item.category === "Anime" ? await fetchAnimeNextAiring(item) : await fetchTVMazeNextAiring(item);
+        next[item.id] = { at: Date.now(), airMs: r?.airMs || null, label: r?.label || "" };
+      } catch {}
+    }
+    store.set(NEXT_KEY, next);
+    fetching = false;
+    if (due.length) decorate();
+  };
+
+  // 5. Monthly backup reminder
+  const BACKUP_KEY = "media_tracker_backup_v1";
+  const backup = store.get(BACKUP_KEY, {});
+  if (!backup.since) { backup.since = Date.now(); store.set(BACKUP_KEY, backup); }
+  ["exportBtn", "accountExportBtn"].forEach((id) => $(id)?.addEventListener("click", () => {
+    backup.last = Date.now(); store.set(BACKUP_KEY, backup); $("backupNudge")?.remove();
+  }));
+  const remind = () => {
+    const due = Date.now() - (backup.last || backup.since) > (backup.last ? 30 : 7) * 864e5;
+    if (!due || entries.length < 5 || Date.now() < (backup.snooze || 0) || openScreens().length || $("backupNudge")) return;
+    const bar = document.createElement("div");
+    bar.id = "backupNudge";
+    bar.innerHTML = `<span>Time to back up your library</span><button type="button" data-a="export">Export</button><button type="button" data-a="later">Later</button>`;
+    bar.addEventListener("click", (ev) => {
+      const a = ev.target.dataset?.a;
+      if (!a) return;
+      if (a === "export") $("exportBtn")?.click();
+      else { backup.snooze = Date.now() + 7 * 864e5; store.set(BACKUP_KEY, backup); }
+      bar.remove();
+    });
+    document.body.appendChild(bar);
+  };
+
+  let paint = 0;
+  new MutationObserver(() => {
+    sync();
+    cancelAnimationFrame(paint);
+    paint = requestAnimationFrame(decorate);
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+  decorate();
+  setTimeout(() => { refreshNext(); remind(); }, 4000);
+})();
