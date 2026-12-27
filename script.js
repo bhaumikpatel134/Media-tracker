@@ -8849,12 +8849,17 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     document.body.appendChild(bar);
   };
 
-  let paint = 0;
-  new MutationObserver(() => {
-    sync();
-    cancelAnimationFrame(paint);
-    paint = requestAnimationFrame(decorate);
-  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+  // Watch only the screens (and what wraps them) plus the library grid
+  history.scrollRestoration = "manual";
+  const watcher = new MutationObserver(sync);
+  const watched = new Set();
+  screens.forEach(([id]) => {
+    for (let el = $(id); el && el !== document.body; el = el.parentElement) watched.add(el);
+  });
+  watched.forEach((el) => watcher.observe(el, { attributes: true, attributeFilter: ["class", "style"] }));
+  watcher.observe(document.body, { childList: true, attributes: true, attributeFilter: ["class"] });
+  const grid = document.querySelector(".grid-card")?.parentElement || document.querySelector(".poster-grid");
+  if (grid) new MutationObserver(decorate).observe(grid, { childList: true });
   decorate();
   setTimeout(() => { refreshNext(); remind(); }, 4000);
 })();
