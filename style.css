@@ -3413,18 +3413,38 @@ body.has-bulk-bar {
 }
 
 /* ==========================================================
-   v4.0.49 — Separate Select all / Clear / Cancel in Bulk Bar
+   v4.0.49 & v4.0.50 — Thumb-Friendly Select all / Clear / Cancel Pills
    ========================================================== */
+.bulk-action-bar-info {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .bulk-info-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  gap: 7px;
 }
 
 .bulk-link-btn {
-  padding: 2px 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 700;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.bulk-link-btn:active {
+  transform: scale(0.97);
 }
 
 .bulk-link-btn:disabled,
@@ -3440,4 +3460,5 @@ body.has-bulk-bar {
 
 .bulk-link-cancel {
   color: var(--text);
+  background: var(--surface-3);
 }
