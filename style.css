@@ -3455,6 +3455,12 @@ body.has-bulk-bar {
 }
 
 .bulk-link-muted {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.bulk-link-muted:disabled,
+.bulk-link-muted[disabled] {
   color: var(--text-muted);
 }
 

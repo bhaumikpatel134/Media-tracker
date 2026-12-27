@@ -4499,7 +4499,39 @@ function setSelectMode(active) {
   selectModeActive = Boolean(active);
   if (!selectModeActive) selectedEntryIds.clear();
   syncBulkUI();
-  requestAnimationFrame(() => renderLibraryGrid());
+
+  const cards = mediaList ? mediaList.querySelectorAll(".grid-card") : [];
+  if (!cards.length) {
+    renderLibraryGrid();
+    return;
+  }
+
+  cards.forEach((card) => {
+    const id = card.dataset.entryId || "";
+    const isSelected = selectModeActive && selectedEntryIds.has(id);
+    card.classList.toggle("is-select-mode", selectModeActive);
+    card.classList.toggle("is-selected", isSelected);
+
+    let chk = card.querySelector(".grid-select-check");
+    if (selectModeActive) {
+      if (!chk) {
+        chk = document.createElement("button");
+        chk.type = "button";
+        chk.className = "grid-select-check";
+        chk.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          toggleEntrySelection(id);
+        });
+        card.appendChild(chk);
+      }
+      chk.classList.toggle("is-checked", isSelected);
+      chk.textContent = isSelected ? "✓" : "";
+      const titleTxt = card.querySelector(".grid-title")?.textContent || "title";
+      chk.setAttribute("aria-label", `${isSelected ? "Deselect" : "Select"} ${titleTxt}`);
+    } else if (chk) {
+      chk.remove();
+    }
+  });
 }
 
 function patchCardSelectionDOM(id, isSelected) {
