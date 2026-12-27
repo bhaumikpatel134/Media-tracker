@@ -3922,7 +3922,7 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   if (rewatchEl) rewatchEl.value = "0";
 
   sheetCoverPreview.classList.add("hidden");
-  sheetCoverPreview.removeAttribute("src");
+  sheetCoverPreview.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   sheetRefreshBtn.classList.add("hidden");
   sheetModeBadge.textContent = "Library";
   sheetTitle.textContent = "Add Media";
@@ -4734,6 +4734,7 @@ function openDeleteConfirmSheet(itemsToDelete) {
     if (n > PREVIEW_CAP) {
       const remaining = n - PREVIEW_CAP;
       expandBtn.textContent = expanded ? "Show less ▲" : `+ ${remaining} more title${remaining === 1 ? "" : "s"} ⌄`;
+      expandBtn.setAttribute("aria-expanded", String(expanded));
       expandBtn.classList.remove("hidden");
     } else {
       expandBtn.classList.add("hidden");
@@ -9833,3 +9834,53 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
+
+/* ==========================================================
+   v4.1.13 — Unified Escape key handling.
+   Previously Escape only worked on some screens (Tier,
+   Calendar, Lists, Appearance...); Details/Add sheet, Stats,
+   Watch History, Recap, Account, Picker, Dialog, Weekly Goal
+   and WTW Region ignored it. This mirrors the existing
+   browser-Back screen stack above: close the TOPMOST open
+   screen via its own close button, so all return-stack and
+   scroll-lock logic runs exactly as if the user tapped X.
+   Registered in the capture phase so screens that already
+   had a bubble-phase Escape handler are not double-closed:
+   when we handle Escape we stop it here; the per-screen
+   handlers simply never see that keypress.
+   ========================================================== */
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const screens = [
+    ["dialogModal", null], ["pickerBackdrop", null],
+    ["deleteConfirmBackdrop", "deleteSheetCancelBtn"], ["relationAddBackdrop", "relationAddCancelBtn"],
+    ["bulkListBackdrop", "bulkListCancelBtn"], ["renameListModal", "closeRenameListBtn"],
+    ["listTitlesModal", "closeListTitlesBtn"], ["entrySheetBackdrop", "closeEntrySheetBtn"],
+    ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
+    ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
+    ["listsModal", "closeListsBtn"], ["authModal", "closeAuthBtn"],
+    ["watchHistoryModal", "watchHistoryBackBtn"], ["recapModal", "recapBackBtn"],
+    ["weeklyGoalModal", "weeklyGoalCancelBtn"], ["wtwRegionModal", "wtwRegionCloseBtn"],
+    ["ratePrompt", "ratePromptSkip"]
+  ];
+  const isOpen = (el) => {
+    if (!el || el.classList.contains("hidden") || !el.getClientRects().length) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.opacity !== "0" && s.pointerEvents !== "none";
+  };
+  const topOpenScreen = () => screens
+    .map(([id, close], order) => ({ el: $(id), close, order }))
+    .filter((x) => isOpen(x.el))
+    .sort((a, b) => (Number(getComputedStyle(b.el).zIndex) || 0) - (Number(getComputedStyle(a.el).zIndex) || 0) || a.order - b.order)[0];
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.isComposing) return;
+    const top = topOpenScreen();
+    if (!top) return;
+    const btn = top.close ? $(top.close)
+      : [...top.el.querySelectorAll("button")].find((b) => /cancel|close|✕|×/i.test(`${b.textContent} ${b.id} ${b.getAttribute("aria-label") || ""}`));
+    e.preventDefault();
+    e.stopPropagation();
+    if (btn) btn.click(); else top.el.click();
+  }, true);
+})();
