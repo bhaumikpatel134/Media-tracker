@@ -4451,7 +4451,7 @@ async function quickIncrementCard(id) {
       try { if (typeof loadWatchHistory === "function" && typeof saveWatchHistory === "function") { const _h = loadWatchHistory(); if (_h.length > 0) { _h.shift(); saveWatchHistory(_h); } } } catch {}
       await persistEntries();
       _whSuppressDiff = false;
-      showToast("Undid progress update");
+      showToast("Progress reverted");
     });
   }
 }
@@ -4494,7 +4494,7 @@ async function markEntryCompleted(id) {
       try { if (typeof loadWatchHistory === "function" && typeof saveWatchHistory === "function") { const _h = loadWatchHistory(); if (_h.length > 0) { _h.shift(); saveWatchHistory(_h); } } } catch {}
       await persistEntries();
       _whSuppressDiff = false;
-      showToast("Undid completion");
+      showToast("Completion reverted");
   });
 }
 
@@ -9094,7 +9094,7 @@ function renderWatchHistoryModal() {
           await persistEntries();
         }
         renderWatchHistoryModal();
-        showToast("Removed from watch history");
+        showToast("Removed from history");
       });
 
       row.append(meta, delBtn);
@@ -9468,7 +9468,11 @@ async function shareRecapCardImage() {
       try {
         await navigator.share({ files: [file], title: "Media Tracker Recap" });
         return;
-      } catch {}
+      } catch (err) {
+        if (err && (err.name === "AbortError" || /cancel|abort/i.test(String(err.message || "")))) {
+          return;
+        }
+      }
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -9476,7 +9480,7 @@ async function shareRecapCardImage() {
     a.download = "media-tracker-recap.png";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
-    showToast("Saved recap share card");
+    showToast("Recap card saved");
   }, "image/png");
 }
 
@@ -9628,7 +9632,11 @@ async function shareTierListCardImage() {
       try {
         await navigator.share({ files: [file], title: "My Tier List" });
         return;
-      } catch {}
+      } catch (err) {
+        if (err && (err.name === "AbortError" || /cancel|abort/i.test(String(err.message || "")))) {
+          return;
+        }
+      }
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -9636,7 +9644,7 @@ async function shareTierListCardImage() {
     a.download = "media-tracker-tier-list.png";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
-    showToast("Saved Tier List share card");
+    showToast("Tier List card saved");
   }, "image/png");
 }
 
@@ -9654,7 +9662,7 @@ document.addEventListener("DOMContentLoaded", () => {
       setWeeklyGoal(goalInput.value);
       goalModal.classList.add("hidden");
       renderRecapModal();
-      showToast("Weekly goal updated");
+      showToast("Weekly goal saved");
     });
   }
 
@@ -9673,7 +9681,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const id = regionModal.dataset.itemId;
         const item = Array.isArray(entries) ? entries.find((e) => String(e.id) === String(id)) : null;
         if (item) renderWhereToWatch(item);
-        showToast(`Region set to ${code}`);
+        showToast(`Region: ${code}`);
       });
     });
   }
