@@ -4693,3 +4693,15 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 .stats-top-strip {
   overscroll-behavior-x: contain !important;
 }
+
+/* ==========================================================
+   v4.1.12 — JustWatch-only Where to Watch caption
+   ========================================================== */
+.wtw-caption {
+  width: 100%;
+  flex-basis: 100%;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--muted, #8e96a4);
+  opacity: 0.85;
+}

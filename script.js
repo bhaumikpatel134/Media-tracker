@@ -9506,14 +9506,12 @@ function renderWhereToWatch(item) {
   const q = encodeURIComponent(String(item.title || "").trim());
   const r = region.toLowerCase();
   const providers = [
-    { name: "JustWatch", badge: "JW", cls: "wtw-jw", url: `https://www.justwatch.com/${r}/search?q=${q}` },
-    ...(item.category === "Anime" ? [{ name: "Crunchyroll", badge: "CR", cls: "wtw-cr", url: `https://www.crunchyroll.com/search?q=${q}` }] : []),
-    { name: "Netflix", badge: "N", cls: "wtw-nf", url: `https://www.netflix.com/search?q=${q}` },
-    { name: "Prime Video", badge: "PV", cls: "wtw-pv", url: `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${q}` }
+    { name: "JustWatch", badge: "JW", cls: "wtw-jw", url: `https://www.justwatch.com/${r}/search?q=${q}` }
   ];
   linksEl.innerHTML = providers
     .map((p) => `<a class="details-wtw-chip" href="${p.url}" target="_blank" rel="noopener noreferrer"><span class="wtw-badge ${p.cls}">${p.badge}</span><span>${p.name}</span><span class="wtw-arrow">↗</span></a>`)
     .join("");
+  linksEl.insertAdjacentHTML("beforeend", `<div class="wtw-caption">Search availability by region</div>`);
   sec.classList.remove("hidden");
 }
 
