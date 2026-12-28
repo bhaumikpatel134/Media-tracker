@@ -4963,3 +4963,25 @@ body.select-mode .grid-card .grid-select-check.is-checked {
   grid-template-columns: auto 1fr 1fr;
   gap: 8px;
 }
+
+/* v4.1.28: Inline timestamp preview & validation feedback */
+.quick-ts-feedback {
+  min-height: 18px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: -6px;
+}
+.quick-ts-feedback.is-valid {
+  color: var(--primary, #f5b942);
+  font-variant-numeric: tabular-nums;
+}
+.quick-ts-feedback.is-error {
+  color: #ef4444;
+  font-weight: 600;
+}
+:root[data-theme="light"] .quick-ts-feedback.is-valid {
+  color: #b45309;
+}
+:root[data-theme="light"] .quick-ts-feedback.is-error {
+  color: #b91c1c;
+}

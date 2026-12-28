@@ -10023,9 +10023,12 @@ function openQuickTimestampEditor(item) {
   const input = document.createElement("input");
   input.type = "text";
   input.className = "quick-ts-input";
-  input.value = item.timestamp && item.timestamp !== "00:00:00" ? item.timestamp : "";
+  input.value = typeof getEffectiveTimestamp === "function"
+    ? getEffectiveTimestamp(item.timestamp)
+    : (item.timestamp && item.timestamp !== "00:00:00" ? item.timestamp : "");
   input.placeholder = "00:13:00";
   input.inputMode = "numeric";
+  input.maxLength = 8;
 
   const actions = document.createElement("div");
   actions.className = "quick-ts-actions";
@@ -10054,57 +10057,18 @@ function openQuickTimestampEditor(item) {
     if (e.key === "Escape") close();
   };
 
-  const normalizeQuickTimestamp = (rawVal) => {
-    const raw = String(rawVal || "").trim();
-    if (!raw) return { ok: true, value: "" };
+  input.addEventListener("input", (e) => {
+    e.target.value = formatTimestampDigits(e.target.value);
+  });
 
-    let h = 0, m = 0, s = 0;
-    if (raw.includes(":")) {
-      const parts = raw.split(":").map((p) => p.trim());
-      if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) {
-        return { ok: false, error: "Enter valid HH:MM:SS or MM:SS" };
-      }
-      if (parts.length === 2) {
-        m = parseInt(parts[0], 10);
-        s = parseInt(parts[1], 10);
-      } else {
-        h = parseInt(parts[0], 10);
-        m = parseInt(parts[1], 10);
-        s = parseInt(parts[2], 10);
-      }
-    } else if (/^\d+$/.test(raw)) {
-      if (raw.length > 6) {
-        return { ok: false, error: "Max 6 digits (HHMMSS)" };
-      }
-      const padded = raw.padStart(6, "0");
-      h = parseInt(padded.slice(0, 2), 10);
-      m = parseInt(padded.slice(2, 4), 10);
-      s = parseInt(padded.slice(4, 6), 10);
-    } else {
-      return { ok: false, error: "Enter valid HH:MM:SS or MM:SS" };
-    }
-
-    if (m > 59 || s > 59) {
-      return { ok: false, error: "Minutes and seconds must be 00–59" };
-    }
-    const hh = String(h).padStart(2, "0");
-    const mm = String(m).padStart(2, "0");
-    const ss = String(s).padStart(2, "0");
-    return { ok: true, value: `${hh}:${mm}:${ss}` };
-  };
+  input.addEventListener("blur", (e) => {
+    e.target.value = normalizeTimestamp(e.target.value);
+  });
 
   const commit = (val) => {
     const target = entries.find((entry) => entry.id === item.id);
     if (!target) return close();
-    const parsed = normalizeQuickTimestamp(val);
-    if (!parsed.ok) {
-      if (typeof showToast === "function") {
-        showToast(parsed.error);
-      }
-      input.focus();
-      return;
-    }
-    const cleaned = parsed.value;
+    const cleaned = normalizeTimestamp(val);
     target.timestamp = cleaned;
     target.updatedAt = Date.now();
     saveLocalEntries(entries);
