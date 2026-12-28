@@ -1325,8 +1325,13 @@ window.addEventListener("offline", () => {
   if (currentUser) updateSyncBadgeState(true);
 });
 
-async function persistEntries() {
-  try { if (typeof _whDiffAndLog === 'function') _whDiffAndLog(); } catch {}
+async function persistEntries(opts = {}) {
+  let _whCreatedIds = [];
+  try {
+    if (typeof _whDiffAndLog === "function") {
+      _whCreatedIds = _whDiffAndLog(opts) || [];
+    }
+  } catch {}
   if (currentUser && firebaseReady && db) {
     const uid = currentUser.uid;
     saveCloudCache(uid, entries);
@@ -1335,6 +1340,7 @@ async function persistEntries() {
   } else {
     saveLocalEntries(entries);
   }
+  return _whCreatedIds;
 }
 
 // ==========================================
@@ -4205,36 +4211,6 @@ async function handleSaveEntry(addAnother = false) {
           };
         }
         renderAll();
-        if (typeof appendWatchHistoryEvent === "function") {
-    const _whTarget = isEditing ? entries.find((x) => x.id === editEntryId.value) : entries[0];
-    if (_whTarget) {
-      const _curEp = _whTarget.category === "Movie" ? 1 : (parseInt(_whTarget.episode, 10) || 1);
-      if (!_whPrev) {
-        appendWatchHistoryEvent(_whTarget, {
-          delta: 0,
-          episodeAfter: _curEp,
-          statusAfter: _whTarget.status,
-          kind: "added",
-          note: `Added · ${_whTarget.status}`
-        });
-      } else {
-        const _prevEp = _whPrev.category === "Movie" ? 1 : (parseInt(_whPrev.episode, 10) || 1);
-        const _notes = [];
-        if (_whTarget.status !== _whPrev.status) _notes.push(`${_whPrev.status} → ${_whTarget.status}`);
-        if (_curEp !== _prevEp) _notes.push(isReadingCategory(_whTarget.category) ? `Ch ${_prevEp} → ${_curEp}` : `Ep ${_prevEp} → ${_curEp}`);
-        if (String(_whTarget.rating || "") !== String(_whPrev.rating || "") && _whTarget.rating) _notes.push(`Rated ★ ${_whTarget.rating}`);
-        if (_notes.length) {
-          appendWatchHistoryEvent(_whTarget, {
-            delta: Math.max(0, _curEp - _prevEp),
-            episodeAfter: _curEp,
-            statusAfter: _whTarget.status,
-            kind: _whTarget.status === "Completed" && _whPrev.status !== "Completed" ? "completed" : "edited",
-            note: _notes.join(" · ")
-          });
-        }
-      }
-    }
-  }
   await persistEntries();
         if (addAnother && !isEditing) {
           batchSavedBanner.textContent = `✓ Updated "${dup.match.title}"`;
@@ -4420,37 +4396,20 @@ async function quickIncrementCard(id) {
     }
   }
 
-  const isRewatch = prevSnapshot.status === "Completed" || Number(item.rewatchCount || 0) > 0;
-  const deltaEp = item.category === "Movie"
-    ? 1
-    : Math.max(0, (parseInt(item.episode, 10) || 0) - (parseInt(prevSnapshot.episode, 10) || 0)) || 1;
-  const logEntry = typeof appendWatchHistoryEvent === "function"
-    ? appendWatchHistoryEvent(item, {
-        delta: deltaEp,
-        episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
-        statusAfter: item.status,
-        kind: isRewatch ? "rewatch" : "progress",
-        prevSnapshot
-      })
-    : null;
-
   renderAll();
-  await persistEntries();
+  const createdIds = await persistEntries();
 
   if (toastMsg) {
     showUndoToast(toastMsg, async () => {
       Object.assign(item, prevSnapshot);
-      if (logEntry && typeof removeWatchHistoryEvent === "function") {
-        removeWatchHistoryEvent(logEntry.id);
+      if (typeof removeWatchHistoryEventsByIds === "function") {
+        removeWatchHistoryEventsByIds(createdIds);
       }
       renderAll();
       if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
         syncDetailsProgressCard(item);
       }
-      _whSuppressDiff = true;
-      try { if (typeof loadWatchHistory === "function" && typeof saveWatchHistory === "function") { const _h = loadWatchHistory(); if (_h.length > 0) { _h.shift(); saveWatchHistory(_h); } } } catch {}
-      await persistEntries();
-      _whSuppressDiff = false;
+      await persistEntries({ silent: true });
       showToast("Progress reverted");
     });
   }
@@ -4470,31 +4429,19 @@ async function markEntryCompleted(id) {
   item.status = "Completed";
   if (!isReadingCategory(item.category)) item.timestamp = "";
   item.updatedAt = Date.now();
-  const logEntry = typeof appendWatchHistoryEvent === "function"
-    ? appendWatchHistoryEvent(item, {
-        delta: 1,
-        episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
-        statusAfter: "Completed",
-        kind: prevSnapshot.status === "Completed" ? "rewatch" : "progress",
-        prevSnapshot
-      })
-    : null;
   renderAll();
-  await persistEntries();
+  const createdIds = await persistEntries();
   showUndoToast(`Completed "${typeof truncateToastTitle === "function" ? truncateToastTitle(item.title) : item.title}"`, async () => {
     Object.assign(item, prevSnapshot);
-    if (logEntry && typeof removeWatchHistoryEvent === "function") {
-      removeWatchHistoryEvent(logEntry.id);
+    if (typeof removeWatchHistoryEventsByIds === "function") {
+      removeWatchHistoryEventsByIds(createdIds);
     }
     renderAll();
     if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
       syncDetailsProgressCard(item);
     }
-    _whSuppressDiff = true;
-      try { if (typeof loadWatchHistory === "function" && typeof saveWatchHistory === "function") { const _h = loadWatchHistory(); if (_h.length > 0) { _h.shift(); saveWatchHistory(_h); } } } catch {}
-      await persistEntries();
-      _whSuppressDiff = false;
-      showToast("Completion reverted");
+    await persistEntries({ silent: true });
+    showToast("Completion reverted");
   });
 }
 
@@ -4791,17 +4738,6 @@ async function confirmAndDeleteEntries(itemsToDelete) {
     if (editEntryId.value === it.id) closeEntrySheet();
   });
 
-  if (typeof appendWatchHistoryEvent === "function") {
-    snapshots.forEach(({ item }) => {
-      appendWatchHistoryEvent(item, {
-        delta: 0,
-        episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
-        statusAfter: item.status,
-        kind: "deleted",
-        note: `Deleted · ${item.status || "Unknown"}`
-      });
-    });
-  }
   entries = entries.filter((x) => !idsToRemove.has(x.id));
   idsToRemove.forEach((id) => selectedEntryIds.delete(id));
   if (selectModeActive && selectedEntryIds.size === 0) selectModeActive = false;
@@ -4816,20 +4752,12 @@ async function confirmAndDeleteEntries(itemsToDelete) {
       snapshots.forEach(({ index, item }) => {
         if (!entries.some((x) => x.id === item.id)) {
           entries.splice(Math.min(index, entries.length), 0, item);
-          if (typeof appendWatchHistoryEvent === "function") {
-            appendWatchHistoryEvent(item, {
-              delta: 0,
-              episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
-              statusAfter: item.status,
-              kind: "restored",
-              note: `Restored · ${item.status || "Unknown"}`
-            });
-          }
+          if (typeof _whRestoreIds !== "undefined") _whRestoreIds.add(String(item.id));
         }
       });
       syncBulkUI();
       requestAnimationFrame(() => renderAll());
-      await persistEntries();
+      await persistEntries({ reason: "restore" });
       showToast(snapshots.length === 1 ? `Restored “${snapshots[0].item.title}”` : `Restored ${snapshots.length} titles`);
     },
     5500
@@ -4915,15 +4843,6 @@ function openRelationAddSheet(rel, anchorBtn) {
         updatedAt: Date.now()
       };
       entries.unshift(newEntry);
-      if (typeof appendWatchHistoryEvent === "function") {
-        appendWatchHistoryEvent(newEntry, {
-          delta: 0,
-          episodeAfter: newEntry.category === "Movie" ? 1 : (parseInt(newEntry.episode, 10) || 1),
-          statusAfter: newEntry.status,
-          kind: "added",
-          note: `Added · ${newEntry.status}`
-        });
-      }
       if (anchorBtn) {
         anchorBtn.classList.add("in-lib");
         anchorBtn.textContent = "✓";
@@ -5999,13 +5918,17 @@ importFileInput.addEventListener("change", async (e) => {
   try {
     const text = await file.text();
     const parsed = JSON.parse(text);
-    if (!Array.isArray(parsed)) throw new Error("Invalid JSON array");
+    const itemsToImport = Array.isArray(parsed)
+      ? parsed
+      : (parsed && Array.isArray(parsed.entries) ? parsed.entries : null);
+    if (!itemsToImport) throw new Error("Invalid Media Tracker backup format");
+    const importedHistory = !Array.isArray(parsed) && Array.isArray(parsed.watchHistory) ? parsed.watchHistory : [];
 
     let addedCount = 0;
     let updatedCount = 0;
     let conflictPolicy = null;
 
-    for (const rawItem of parsed) {
+    for (const rawItem of itemsToImport) {
       if (!rawItem || !rawItem.title) continue;
       const category = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(rawItem.category)
         ? rawItem.category
@@ -6081,10 +6004,29 @@ importFileInput.addEventListener("change", async (e) => {
       }
     }
 
+    let restoredHistoryCount = 0;
+    if (importedHistory.length && typeof loadWatchHistory === "function" && typeof saveWatchHistory === "function") {
+      const existingHistory = loadWatchHistory();
+      const seenKeys = new Set(
+        existingHistory.map((h) => `${h.id || ""}|${h.entryId || ""}|${h.kind || ""}|${h.episodeAfter || ""}|${Math.floor((Number(h.at) || 0) / 1000)}`)
+      );
+      const merged = [...existingHistory];
+      importedHistory.forEach((h) => {
+        if (!h || !h.title) return;
+        const key = `${h.id || ""}|${h.entryId || ""}|${h.kind || ""}|${h.episodeAfter || ""}|${Math.floor((Number(h.at) || 0) / 1000)}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        merged.push(h);
+        restoredHistoryCount++;
+      });
+      merged.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+      saveWatchHistory(merged);
+    }
+
     renderCustomListNav();
     await persistCustomLists();
     renderAll();
-    await persistEntries();
+    await persistEntries({ silent: true });
     await showDarkDialog({
       title: "Import Complete",
       message: `Added ${addedCount} new title(s) and updated ${updatedCount} existing title(s).`,
@@ -6392,6 +6334,7 @@ if (firebaseReady && auth && db) {
       signedInView.classList.add("hidden");
       signedOutView.classList.remove("hidden");
       entries = loadLocalEntries();
+    if (typeof resetWhBaseline === 'function') resetWhBaseline();
       customLists = loadCustomLists("guest");
     }
     renderCustomListNav();
@@ -6399,6 +6342,7 @@ if (firebaseReady && auth && db) {
   });
 } else {
   entries = loadLocalEntries();
+    if (typeof resetWhBaseline === 'function') resetWhBaseline();
   customLists = loadCustomLists("guest");
   renderCustomListNav();
   renderAll();
@@ -7054,17 +6998,8 @@ async function quickAddDiscoverItem(item, btnEl) {
     createdAt: now,
   };
   entries.unshift(newEntry);
-  if (typeof appendWatchHistoryEvent === "function") {
-    appendWatchHistoryEvent(newEntry, {
-      delta: 0,
-      episodeAfter: newEntry.category === "Movie" ? 1 : (parseInt(newEntry.episode, 10) || 1),
-      statusAfter: planStatus,
-      kind: "added",
-      note: `Added · ${planStatus}`
-    });
-  }
   renderAll();
-  await persistEntries();
+  const createdIds = await persistEntries();
   if (btnEl) {
     btnEl.textContent = "✓ Saved";
     btnEl.classList.add("saved");
@@ -8871,28 +8806,21 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
       const prevUpdatedAt = item.updatedAt;
       item.rating = n;
       item.updatedAt = Date.now();
-      if (typeof appendWatchHistoryEvent === "function") {
-        appendWatchHistoryEvent(item, {
-          delta: 0,
-          episodeAfter: item.category === "Movie" ? 1 : (parseInt(item.episode, 10) || 1),
-          statusAfter: item.status,
-          kind: "rated",
-          note: `Rated ★ ${n}`,
-          prevSnapshot: { rating: prevRating, updatedAt: prevUpdatedAt }
-        });
-      }
       renderAll();
+      const createdIds = await persistEntries();
       if (typeof showUndoToast === "function") {
         showUndoToast(`Rated ${typeof truncateToastTitle === "function" ? truncateToastTitle(item.title, 26) : item.title} ★ ${n}`, async () => {
           const target = entries.find((e) => e.id === id);
           if (!target) return;
           target.rating = prevRating;
           target.updatedAt = prevUpdatedAt || Date.now();
+          if (typeof removeWatchHistoryEventsByIds === "function") {
+            removeWatchHistoryEventsByIds(createdIds);
+          }
           renderAll();
-          await persistEntries();
+          await persistEntries({ silent: true });
         });
       }
-      await persistEntries();
     });
     document.body.appendChild(wrap);
   };
@@ -9126,10 +9054,10 @@ function renderWatchHistoryModal() {
         const targetItem = entries.find((e) => String(e.id) === String(ev.entryId));
         const isLatestForItem = list.find((x) => String(x.entryId) === String(ev.entryId))?.id === ev.id;
         removeWatchHistoryEvent(ev.id);
-        if (targetItem && isLatestForItem && ev.prevSnapshot) {
+        if (targetItem && isLatestForItem && ev.prevSnapshot && ["progress", "completed", "rewatch", "edited", "rated"].includes(ev.kind)) {
           Object.assign(targetItem, ev.prevSnapshot);
           renderAll();
-          await persistEntries();
+          await persistEntries({ silent: true });
         }
         renderWatchHistoryModal();
         showToast("Removed from history");
@@ -9171,7 +9099,18 @@ function closeWatchHistoryModal() {
   document.getElementById("watchHistoryModal")?.addEventListener("click", (ev) => {
     if (ev.target.id === "watchHistoryModal") closeWatchHistoryModal();
   });
-  document.getElementById("clearWatchHistoryBtn")?.addEventListener("click", () => {
+  document.getElementById("clearWatchHistoryBtn")?.addEventListener("click", async () => {
+    const ok = typeof showDarkDialog === "function"
+      ? await showDarkDialog({
+          title: "Clear Watch History?",
+          message: "This will remove all Watch History entries on this device. Your library titles and progress will not be affected.",
+          buttons: [
+            { label: "Cancel", value: false, variant: "btn-secondary" },
+            { label: "Clear All", value: true, variant: "btn-danger" }
+          ]
+        })
+      : confirm("Clear all watch history?");
+    if (!ok) return;
     saveWatchHistory([]);
     renderWatchHistoryModal();
     showToast("Watch history cleared");
@@ -9185,10 +9124,12 @@ function truncateToastTitle(title, maxLen = 28) {
 }
 
 // ==========================================================
-// v4.0.59 — Central State-Diff Watch History Logger
+// v4.1.18 — Central State-Diff Watch History Logger (Single Source of Truth)
 // ==========================================================
 let _whPrevSnapshotMap = null;
 let _whSuppressDiff = false;
+let _whSkipNextDiff = false;
+let _whRestoreIds = new Set();
 
 function _whBuildSnapshotMap() {
   const m = new Map();
@@ -9202,32 +9143,43 @@ function _whBuildSnapshotMap() {
       episode: e.category === "Movie" ? 1 : (Number(e.episode) || 0),
       season: Number(e.season) || 1,
       rating: e.rating == null ? "" : String(e.rating),
-      timestamp: String(e.timestamp || "").trim()
+      timestamp: String(e.timestamp || "").trim(),
+      rewatches: Number(e.rewatches || e.rewatchCount || 0),
+      updatedAt: e.updatedAt || Date.now()
     });
   });
   return m;
 }
 
-function _whDiffAndLog() {
-  if (_whSuppressDiff || typeof appendWatchHistoryEvent !== "function") {
-    _whPrevSnapshotMap = _whBuildSnapshotMap();
-    return;
-  }
-  if (!_whPrevSnapshotMap || _whPrevSnapshotMap.size === 0) {
-    _whPrevSnapshotMap = _whBuildSnapshotMap();
-    return;
-  }
-  // Bulk-sync / import guard: if >3 brand-new entries appear at once, re-baseline silently
-  const _newCount = entries.reduce((acc, it) => (it && it.id != null && !_whPrevSnapshotMap.has(String(it.id)) ? acc + 1 : acc), 0);
-  if (_newCount > 3) {
-    _whPrevSnapshotMap = _whBuildSnapshotMap();
-    return;
-  }
-  const now = Date.now();
-  const recentList = typeof loadWatchHistory === "function" ? loadWatchHistory().slice(0, 12) : [];
-  const isDuplicateRecent = (entryId, note) =>
-    recentList.some((x) => String(x.entryId) === String(entryId) && x.note === note && now - (x.at || 0) < 2500);
+function resetWhBaseline() {
+  _whPrevSnapshotMap = _whBuildSnapshotMap();
+}
 
+function removeWatchHistoryEventsByIds(ids) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  const idSet = new Set(ids.filter(Boolean).map(String));
+  if (!idSet.size) return;
+  const list = loadWatchHistory();
+  saveWatchHistory(list.filter((e) => !idSet.has(String(e.id))));
+}
+
+function _whDiffAndLog(opts = {}) {
+  const createdIds = [];
+  if (_whSuppressDiff || _whSkipNextDiff || opts.silent || typeof appendWatchHistoryEvent !== "function") {
+    _whSkipNextDiff = false;
+    _whRestoreIds.clear();
+    _whPrevSnapshotMap = _whBuildSnapshotMap();
+    return createdIds;
+  }
+  if (_whPrevSnapshotMap === null) {
+    _whPrevSnapshotMap = _whBuildSnapshotMap();
+    return createdIds;
+  }
+
+  const currentMap = _whBuildSnapshotMap();
+  const isRestore = opts.reason === "restore";
+
+  // 1. Additions & Restores
   entries.forEach((item) => {
     if (!item || item.id == null) return;
     const id = String(item.id);
@@ -9237,43 +9189,101 @@ function _whDiffAndLog() {
     const curTs = String(item.timestamp || "").trim();
 
     if (!prev) {
-      const note = `Added · ${item.status || "Plan to Watch"}`;
-      if (!isDuplicateRecent(id, note)) {
-        appendWatchHistoryEvent(item, { delta: 0, episodeAfter: curEp, statusAfter: item.status, kind: "added", note });
-      }
+      const restored = isRestore || _whRestoreIds.has(id);
+      const kind = restored ? "restored" : "added";
+      const note = restored
+        ? `Restored · ${item.status || "Unknown"}`
+        : `Added · ${item.status || "Plan to Watch"}`;
+      const ev = appendWatchHistoryEvent(item, {
+        delta: 0,
+        episodeAfter: curEp,
+        statusAfter: item.status,
+        kind,
+        note,
+        prevSnapshot: null
+      });
+      if (ev?.id) createdIds.push(ev.id);
       return;
     }
 
     const notes = [];
-    if (String(item.status || "") !== prev.status) {
+    const statusChanged = String(item.status || "") !== prev.status;
+    const epChanged = item.category !== "Movie" && curEp !== prev.episode;
+    const ratingChanged = curRating !== prev.rating && curRating !== "";
+    const tsChanged = curTs !== prev.timestamp && curTs !== "";
+    const prevRewatch = Number(prev.rewatches || 0);
+    const curRewatch = Number(item.rewatches || item.rewatchCount || 0);
+    const isRewatch = curRewatch > prevRewatch || (prev.status === "Completed" && (epChanged || statusChanged) && item.status !== "Plan to Watch");
+
+    if (statusChanged) {
       notes.push(`${prev.status || "None"} → ${item.status || "None"}`);
     }
-    if (item.category !== "Movie" && curEp !== prev.episode) {
+    if (epChanged) {
       const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
       notes.push(`${unit} ${prev.episode} → ${curEp}`);
     }
-    if (curRating !== prev.rating && curRating !== "") {
+    if (ratingChanged) {
       notes.push(`Rated ★ ${curRating}`);
     }
-    if (curTs !== prev.timestamp && curTs !== "") {
+    if (tsChanged) {
       notes.push(`Timestamp · ${curTs}`);
     }
 
     if (notes.length) {
-      const note = notes.join(" · ");
-      if (!isDuplicateRecent(id, note)) {
-        appendWatchHistoryEvent(item, {
-          delta: Math.max(0, curEp - prev.episode),
-          episodeAfter: curEp,
-          statusAfter: item.status,
-          kind: item.status === "Completed" && prev.status !== "Completed" ? "completed" : "edited",
-          note
-        });
+      let kind = "edited";
+      let delta = 0;
+      if (item.status === "Completed" && prev.status !== "Completed") {
+        kind = "completed";
+        delta = item.category === "Movie" ? 1 : (epChanged ? Math.max(1, curEp - prev.episode) : 1);
+      } else if (isRewatch) {
+        kind = "rewatch";
+        delta = item.category === "Movie" ? 1 : Math.max(1, epChanged ? curEp - prev.episode : 1);
+      } else if (epChanged) {
+        kind = "progress";
+        delta = Math.max(0, curEp - prev.episode);
+      } else if (ratingChanged && !statusChanged && !epChanged && !tsChanged) {
+        kind = "rated";
+        delta = 0;
       }
+
+      const ev = appendWatchHistoryEvent(item, {
+        delta,
+        episodeAfter: curEp,
+        statusAfter: item.status,
+        kind,
+        note: notes.join(" · "),
+        prevSnapshot: {
+          status: prev.status,
+          season: prev.season,
+          episode: prev.episode,
+          rating: prev.rating === "" ? null : Number(prev.rating),
+          timestamp: prev.timestamp,
+          updatedAt: prev.updatedAt
+        }
+      });
+      if (ev?.id) createdIds.push(ev.id);
     }
   });
 
-  _whPrevSnapshotMap = _whBuildSnapshotMap();
+  // 2. Deletions
+  _whPrevSnapshotMap.forEach((prev, id) => {
+    if (!currentMap.has(id)) {
+      const fakeItem = { id, title: prev.title, category: prev.category, status: prev.status };
+      const ev = appendWatchHistoryEvent(fakeItem, {
+        delta: 0,
+        episodeAfter: prev.episode,
+        statusAfter: prev.status,
+        kind: "deleted",
+        note: `Deleted · ${prev.status || "Unknown"}`,
+        prevSnapshot: null
+      });
+      if (ev?.id) createdIds.push(ev.id);
+    }
+  });
+
+  _whRestoreIds.clear();
+  _whPrevSnapshotMap = currentMap;
+  return createdIds;
 }
 
 // v4.1.0: baseline seeded lazily on first non-empty persistEntries() call
@@ -9325,7 +9335,11 @@ function computeWatchStats() {
       monthEvents += 1;
     }
     if (ts >= sevenDaysAgo) {
-      weekEpisodes += Math.max(1, Number(ev.delta) || 0);
+      const kind = String(ev.kind || "progress");
+      if (["progress", "completed", "rewatch"].includes(kind)) {
+        const dVal = Number(ev.delta) || 0;
+        weekEpisodes += dVal > 0 ? dVal : (ev.category === "Movie" || kind === "completed" ? 1 : 0);
+      }
     }
     const cat = ev.category || "Anime";
     catCounts[cat] = (catCounts[cat] || 0) + 1;
