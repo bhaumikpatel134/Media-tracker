@@ -4892,8 +4892,19 @@ body.select-mode .grid-card .grid-select-check.is-checked {
   }
 }
 
-/* v4.1.25: Clickable In Rotation timestamp pill & quick-edit sheet */
+/* v4.1.26: Match .hero-ts-pill button styling to app palette & accent */
 .hero-ts-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--primary, #f5b942);
+  background: rgba(12, 13, 18, 0.78);
+  border: 1px solid rgba(245, 185, 66, 0.36);
   cursor: pointer;
   transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
 }
