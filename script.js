@@ -5298,9 +5298,18 @@ function renderInRotation() {
     metaRow.appendChild(progSpan);
 
     if (cleanTs) {
-      const tsPill = document.createElement("span");
+      const tsPill = document.createElement("button");
+      tsPill.type = "button";
       tsPill.className = "hero-ts-pill";
       tsPill.textContent = cleanTs;
+      tsPill.title = "Tap to update timestamp";
+      tsPill.setAttribute("aria-label", `Update timestamp for ${item.title}`);
+      tsPill.onclick = (e) => {
+        e.stopPropagation();
+        rotationPaused = true;
+        stopRotationAutoScroll();
+        openQuickTimestampEditor(item);
+      };
       metaRow.appendChild(tsPill);
     }
 
@@ -9989,3 +9998,92 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
+
+function openQuickTimestampEditor(item) {
+  if (!item) return;
+  document.querySelector(".quick-ts-backdrop")?.remove();
+
+  const backdrop = document.createElement("div");
+  backdrop.className = "quick-ts-backdrop";
+  backdrop.setAttribute("role", "dialog");
+  backdrop.setAttribute("aria-modal", "true");
+
+  const sheet = document.createElement("div");
+  sheet.className = "quick-ts-sheet";
+  sheet.onclick = (e) => e.stopPropagation();
+
+  const title = document.createElement("div");
+  title.className = "quick-ts-title";
+  title.textContent = "Update Timestamp";
+
+  const sub = document.createElement("div");
+  sub.className = "quick-ts-sub";
+  sub.textContent = `${item.title} • Enter HH:MM:SS or MM:SS`;
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "quick-ts-input";
+  input.value = item.timestamp && item.timestamp !== "00:00:00" ? item.timestamp : "";
+  input.placeholder = "00:13:00";
+  input.inputMode = "numeric";
+
+  const actions = document.createElement("div");
+  actions.className = "quick-ts-actions";
+
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "btn btn-secondary";
+  clearBtn.textContent = "Clear";
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "btn btn-secondary";
+  cancelBtn.textContent = "Cancel";
+
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.className = "btn btn-primary";
+  saveBtn.textContent = "Save";
+
+  const close = () => {
+    backdrop.remove();
+    document.removeEventListener("keydown", onKey);
+    if (typeof syncModalScrollState === "function") syncModalScrollState();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+  };
+
+  const commit = (val) => {
+    const target = entries.find((entry) => entry.id === item.id);
+    if (!target) return close();
+    const cleaned = String(val || "").trim();
+    target.timestamp = cleaned;
+    target.updatedAt = Date.now();
+    saveLocalEntries(entries);
+    if (typeof currentUser !== "undefined" && currentUser && typeof saveCloudCache === "function") {
+      saveCloudCache(currentUser.uid, entries);
+    }
+    if (typeof syncEntryToCloud === "function") {
+      syncEntryToCloud(target);
+    }
+    renderAll();
+    if (typeof showToast === "function") {
+      showToast(cleaned ? `Timestamp updated to ${cleaned}` : "Timestamp cleared");
+    }
+    close();
+  };
+
+  clearBtn.onclick = () => commit("");
+  cancelBtn.onclick = close;
+  saveBtn.onclick = () => commit(input.value);
+  backdrop.onclick = close;
+  document.addEventListener("keydown", onKey);
+
+  actions.append(clearBtn, cancelBtn, saveBtn);
+  sheet.append(title, sub, input, actions);
+  backdrop.appendChild(sheet);
+  document.body.appendChild(backdrop);
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
+  setTimeout(() => input.focus(), 40);
+}
