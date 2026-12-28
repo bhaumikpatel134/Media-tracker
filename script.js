@@ -7680,22 +7680,9 @@ function openTierListModal() {
   syncModalScrollState();
 }
 
-function setTierScreenshotMode(enabled) {
-  const modal = document.getElementById("tierListModal");
-  if (!modal) return;
-  const active = Boolean(enabled);
-  modal.classList.toggle("is-screenshot-view", active);
-  const toggleBtn = document.getElementById("toggleTierScreenshotBtn");
-  if (toggleBtn) {
-    toggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
-    toggleBtn.textContent = active ? "Exit View" : "Screenshot";
-  }
-}
-
 function closeTierListModal() {
   const modal = document.getElementById("tierListModal");
   if (!modal) return;
-  setTierScreenshotMode(false);
   modal.classList.add("hidden");
   syncModalScrollState();
 }
@@ -7704,12 +7691,6 @@ document.getElementById("openTierListBtn")?.addEventListener("click", () => {
   closeToolsMenu();
   openTierListModal();
 });
-document.getElementById("toggleTierScreenshotBtn")?.addEventListener("click", () => {
-  const modal = document.getElementById("tierListModal");
-  const next = !modal?.classList.contains("is-screenshot-view");
-  setTierScreenshotMode(next);
-});
-document.getElementById("exitTierScreenshotBtn")?.addEventListener("click", () => setTierScreenshotMode(false));
 document.getElementById("closeTierListBtn")?.addEventListener("click", closeTierListModal);
 document.getElementById("doneTierListBtn")?.addEventListener("click", closeTierListModal);
 document.getElementById("tierListModal")?.addEventListener("click", (e) => {
@@ -9899,7 +9880,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Tier List Share button
-  document.getElementById("shareTierListBtn")?.addEventListener("click", shareTierListCardImage);
 
   // Account Quick Shortcut -> Recaps & Goals
   document.getElementById("accountRecapBtn")?.addEventListener("click", () => {

@@ -4708,59 +4708,8 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 
 
 /* ==========================================================
-   v4.1.14 — Desktop & Laptop UI Polish + Tier Screenshot View
+   v4.1.14 / v4.1.15 — Desktop & Laptop UI Polish
    ========================================================== */
-.tier-screenshot-banner {
-  display: none;
-}
-
-#tierListModal.is-screenshot-view .modal-header,
-#tierListModal.is-screenshot-view .tier-cat-tabs,
-#tierListModal.is-screenshot-view .appearance-footer {
-  display: none !important;
-}
-
-#tierListModal.is-screenshot-view .tier-screenshot-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 18%, var(--surface-2)), var(--surface-2));
-  border: 1px solid var(--border-strong);
-}
-
-#tierListModal.is-screenshot-view .tier-screenshot-logo {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-#tierListModal.is-screenshot-view .tier-screenshot-eyebrow {
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: var(--primary);
-}
-
-#tierListModal.is-screenshot-view .tier-screenshot-title {
-  font-size: 1.08rem;
-  font-weight: 800;
-  color: var(--text);
-}
-
-#tierListModal.is-screenshot-view #exitTierScreenshotBtn {
-  margin-left: auto;
-}
-
-#tierListModal.is-screenshot-view .tier-list-body {
-  max-height: none !important;
-  overflow: visible !important;
-}
-
 @media (min-width: 768px) {
   .sheet-backdrop,
   .delete-sheet-backdrop,
