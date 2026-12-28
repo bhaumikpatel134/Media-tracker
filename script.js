@@ -1276,6 +1276,7 @@ function startCloudListener(uid) {
       Object.keys(local).forEach((k) => { if (!(k in remote)) delete local[k]; });
       return Object.assign(local, remote);
     });
+    if (typeof resetWhBaseline === "function") resetWhBaseline();
     customLists = remoteLists;
     if (activeListFilter && !customLists.includes(activeListFilter)) {
       activeListFilter = "";
@@ -6150,6 +6151,7 @@ authForm.addEventListener("submit", async (e) => {
       });
 
       entries = initialEntries;
+      if (typeof resetWhBaseline === "function") resetWhBaseline();
       currentUsername = cleanUser;
       saveCloudCache(cred.user.uid, entries);
       isSigningUp = false;
@@ -6256,6 +6258,7 @@ if (firebaseReady && auth && db) {
       if (isSigningUp) {
         if (Array.isArray(pendingSignupGuestItems)) {
           entries = [...pendingSignupGuestItems];
+          if (typeof resetWhBaseline === "function") resetWhBaseline();
           renderAll();
         }
         return;
@@ -6306,6 +6309,7 @@ if (firebaseReady && auth && db) {
       );
 
       entries = merged;
+      if (typeof resetWhBaseline === "function") resetWhBaseline();
       saveCloudCache(user.uid, entries);
       if (guestList.length) saveLocalEntries([]);
 
