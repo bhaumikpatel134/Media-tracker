@@ -4347,6 +4347,60 @@ saveAndAnotherBtn.addEventListener("click", () => {
   handleSaveEntry(true);
 });
 
+function patchCardProgressInPlace(item) {
+  if (!item || item.id == null) return false;
+  const idStr = String(item.id);
+  const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
+  const epText = item.category === "Movie"
+    ? (item.status === "Completed" ? "Watched" : "Movie")
+    : `${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}`;
+
+  let patched = false;
+
+  // 1. Library grid card
+  const card = document.querySelector(`.grid-card[data-entry-id="${CSS.escape ? CSS.escape(idStr) : idStr}"]`);
+  if (card) {
+    const subEl = card.querySelector(".grid-sub, .grid-meta, .card-sub, .entry-progress");
+    if (subEl) subEl.textContent = epText;
+    const fillEl = card.querySelector(".progress-fill, .grid-progress-fill");
+    if (fillEl && item.totalEpisodes) {
+      const pct = Math.max(0, Math.min(100, (Number(item.episode || 0) / Number(item.totalEpisodes)) * 100));
+      fillEl.style.width = `${pct}%`;
+    }
+    const incBtn = card.querySelector(".quick-inc-btn, [data-quick-inc]");
+    if (incBtn) {
+      incBtn.setAttribute("aria-label", `+1 ${unit} for ${item.title}`);
+    }
+    patched = true;
+  }
+
+  // 2. Up Next Queue row
+  const upNextRows = document.querySelectorAll("#upNextList .up-next-row");
+  upNextRows.forEach((row) => {
+    const titleEl = row.querySelector(".up-next-title");
+    if (titleEl && titleEl.textContent === item.title) {
+      const subEl = row.querySelector(".up-next-sub");
+      if (subEl) subEl.textContent = `${item.category} • ${epText}`;
+      patched = true;
+    }
+  });
+
+  // 3. In Rotation hero card (if visible and matching)
+  const rotCard = document.querySelector(".rotation-card, .hero-rotation, #rotationSection");
+  if (rotCard && rotCard.textContent && rotCard.textContent.includes(item.title)) {
+    const epNode = rotCard.querySelector(".rotation-ep, .hero-ep, .rotation-progress-text");
+    if (epNode) epNode.textContent = epText;
+    const barFill = rotCard.querySelector(".rotation-progress-fill, .progress-fill");
+    if (barFill && item.totalEpisodes) {
+      const pct = Math.max(0, Math.min(100, (Number(item.episode || 0) / Number(item.totalEpisodes)) * 100));
+      barFill.style.width = `${pct}%`;
+    }
+    patched = true;
+  }
+
+  return patched;
+}
+
 async function quickIncrementCard(id) {
   const item = entries.find((x) => x.id === id);
   if (!item) return;
@@ -4397,7 +4451,12 @@ async function quickIncrementCard(id) {
     }
   }
 
-  renderAll();
+  const statusBecameCompleted = prevSnapshot.status !== "Completed" && item.status === "Completed";
+  const needsReorder = false;
+  const didPatch = !statusBecameCompleted && !needsReorder && patchCardProgressInPlace(item);
+  if (!didPatch) {
+    renderAll();
+  }
   const createdIds = await persistEntries();
 
   if (toastMsg) {
@@ -4406,7 +4465,11 @@ async function quickIncrementCard(id) {
       if (typeof removeWatchHistoryEventsByIds === "function") {
         removeWatchHistoryEventsByIds(createdIds);
       }
-      renderAll();
+      if (typeof resetWhBaseline === "function") resetWhBaseline();
+      const undoPatched = item.status !== "Completed" && !needsReorder && patchCardProgressInPlace(item);
+      if (!undoPatched) {
+        renderAll();
+      }
       if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
         syncDetailsProgressCard(item);
       }
@@ -4437,6 +4500,7 @@ async function markEntryCompleted(id) {
     if (typeof removeWatchHistoryEventsByIds === "function") {
       removeWatchHistoryEventsByIds(createdIds);
     }
+    if (typeof resetWhBaseline === "function") resetWhBaseline();
     renderAll();
     if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
       syncDetailsProgressCard(item);
@@ -5126,17 +5190,6 @@ rotationTrack.addEventListener("scroll", () => {
   }
 }, { passive: true });
 
-// Keep already-loaded poster nodes across re-renders so they do not blink
-function collectPosterNodes(root, selector, keyOf) {
-  const pool = new Map();
-  root.querySelectorAll(selector).forEach((node) => {
-    const key = keyOf(node);
-    if (!pool.has(key)) pool.set(key, []);
-    pool.get(key).push(node);
-  });
-  return (key) => pool.get(key)?.shift();
-}
-
 function renderInRotation() {
   const activeItems = entries.filter((item) => {
     const st = normalizeStatusForCategory(item.status, item.category);
@@ -5151,8 +5204,6 @@ function renderInRotation() {
 
   rotationSection.classList.remove("hidden");
   rotationCount.textContent = `${activeItems.length} active`;
-  const reuseImg = collectPosterNodes(rotationTrack, ".hero-poster img", (n) => n.getAttribute("src"));
-  const reuseBg = collectPosterNodes(rotationTrack, ".hero-backdrop", (n) => n.dataset.poster);
   rotationTrack.innerHTML = "";
   rotationDots.innerHTML = "";
 
@@ -5172,9 +5223,8 @@ function renderInRotation() {
     card.onclick = () => openDetailsSheet(item);
 
     if (safePoster) {
-      const bg = reuseBg(safePoster) || document.createElement("div");
+      const bg = document.createElement("div");
       bg.className = "hero-backdrop";
-      bg.dataset.poster = safePoster;
       bg.style.backgroundImage = `url("${safePoster}")`;
       card.appendChild(bg);
     }
@@ -5182,8 +5232,8 @@ function renderInRotation() {
     const posterBox = document.createElement("div");
     posterBox.className = "hero-poster";
     if (safePoster) {
-      const img = reuseImg(safePoster) || document.createElement("img");
-      if (img.getAttribute("src") !== safePoster) img.src = safePoster;
+      const img = document.createElement("img");
+      img.src = safePoster;
       img.alt = `${item.title} cover`;
       img.referrerPolicy = "no-referrer";
       img.onerror = () => {
@@ -5699,7 +5749,6 @@ function renderLibraryGrid() {
     sorted.length === entries.length
       ? `${entries.length} ${entries.length === 1 ? "title" : "titles"}`
       : `${sorted.length}/${entries.length} titles`;
-  const reuseImg = collectPosterNodes(mediaList, ".grid-poster-wrap img", (n) => n.getAttribute("src"));
   mediaList.innerHTML = "";
 
   if (!sorted.length) {
@@ -5762,11 +5811,11 @@ function renderLibraryGrid() {
     }
 
     if (safePoster) {
-      const img = reuseImg(safePoster) || document.createElement("img");
+      const img = document.createElement("img");
+      img.src = safePoster;
       img.alt = `${item.title} cover`;
       img.loading = "lazy";
       img.referrerPolicy = "no-referrer";
-      if (img.getAttribute("src") !== safePoster) img.src = safePoster;
       img.onerror = () => {
         img.remove();
         const fb = document.createElement("div");
@@ -7493,7 +7542,8 @@ const upNextCount = document.getElementById("upNextCount");
 
 function renderUpNextQueue() {
   if (!upNextSection || !upNextList) return;
-  if (!upNextVisible) {
+  const discoverViewEl = document.getElementById("discoverView");
+  if (!upNextVisible || (discoverViewEl && !discoverViewEl.classList.contains("hidden"))) {
     upNextSection.classList.add("hidden");
     return;
   }
@@ -8844,11 +8894,11 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     document.body.appendChild(wrap);
   };
   const basePersist = persistEntries;
-  persistEntries = async function (...args) {
+  persistEntries = async function () {
     const done = entries.filter((e) => e.status === "Completed" && known.has(e.id) && known.get(e.id) !== "Completed" && !Number(e.rating));
     entries.forEach((e) => known.set(e.id, e.status));
     if (done.length === 1) setTimeout(() => askRating(done[0].id), 500);
-    return basePersist(...args);
+    return basePersist();
   };
   const baseRender = renderAll;
   renderAll = function () { seed(); return baseRender.apply(this, arguments); };
