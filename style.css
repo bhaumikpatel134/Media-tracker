@@ -3889,6 +3889,9 @@ body.has-bulk-bar {
 .grid-poster-wrap,
 .poster-wrap {
   position: relative !important;
+}
+.grid-poster-wrap,
+.poster-wrap {
   overflow: hidden !important;
 }
 .grid-select-check {
@@ -4610,13 +4613,19 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 }
 
 /* ==========================================================
-   v4.1.16 — Clean Outer Rounded Golden Outline on Selected Posters
+   v4.1.17 — Reference-Matched Golden Outline on Selected Cards
    ========================================================== */
+.grid-card.is-selected,
+.grid-card.is-select-mode.is-selected {
+  outline: none !important;
+}
 .grid-card.is-selected .grid-poster-wrap,
 .grid-card.is-select-mode.is-selected .grid-poster-wrap {
-  border-color: var(--primary, #f5b942) !important;
+  border: 2.5px solid var(--primary, #f5b942) !important;
   border-radius: 12px !important;
-  box-shadow: 0 0 0 2.5px var(--primary, #f5b942) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--primary, #f5b942) 35%, transparent),
+    0 0 14px color-mix(in srgb, var(--primary, #f5b942) 26%, transparent) !important;
 }
 .grid-card.is-selected .grid-poster-wrap::after,
 .grid-card.is-select-mode.is-selected .grid-poster-wrap::after {
