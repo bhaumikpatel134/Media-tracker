@@ -4610,22 +4610,18 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 }
 
 /* ==========================================================
-   v4.1.7 — Crisp Inset Golden Poster Frame (Unclipped)
+   v4.1.16 — Clean Outer Rounded Golden Outline on Selected Posters
    ========================================================== */
 .grid-card.is-selected .grid-poster-wrap,
 .grid-card.is-select-mode.is-selected .grid-poster-wrap {
   border-color: var(--primary, #f5b942) !important;
-  box-shadow: inset 0 0 0 1.5px var(--primary, #f5b942) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 0 0 2.5px var(--primary, #f5b942) !important;
 }
 .grid-card.is-selected .grid-poster-wrap::after,
 .grid-card.is-select-mode.is-selected .grid-poster-wrap::after {
-  content: "" !important;
-  position: absolute !important;
-  inset: 0 !important;
-  border: 2.5px solid var(--primary, #f5b942) !important;
-  border-radius: inherit !important;
-  pointer-events: none !important;
-  z-index: 5 !important;
+  content: none !important;
+  display: none !important;
 }
 
 /* ==========================================================
