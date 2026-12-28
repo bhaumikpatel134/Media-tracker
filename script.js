@@ -4347,6 +4347,60 @@ saveAndAnotherBtn.addEventListener("click", () => {
   handleSaveEntry(true);
 });
 
+function patchCardProgressInPlace(item) {
+  if (!item || item.id == null) return false;
+  const idStr = String(item.id);
+  const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
+  const epText = item.category === "Movie"
+    ? (item.status === "Completed" ? "Watched" : "Movie")
+    : `${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}`;
+
+  let patched = false;
+
+  // 1. Library grid card
+  const card = document.querySelector(`.grid-card[data-entry-id="${CSS.escape ? CSS.escape(idStr) : idStr}"]`);
+  if (card) {
+    const subEl = card.querySelector(".grid-sub, .grid-meta, .card-sub, .entry-progress");
+    if (subEl) subEl.textContent = epText;
+    const fillEl = card.querySelector(".progress-fill, .grid-progress-fill");
+    if (fillEl && item.totalEpisodes) {
+      const pct = Math.max(0, Math.min(100, (Number(item.episode || 0) / Number(item.totalEpisodes)) * 100));
+      fillEl.style.width = `${pct}%`;
+    }
+    const incBtn = card.querySelector(".quick-inc-btn, [data-quick-inc]");
+    if (incBtn) {
+      incBtn.setAttribute("aria-label", `+1 ${unit} for ${item.title}`);
+    }
+    patched = true;
+  }
+
+  // 2. Up Next Queue row
+  const upNextRows = document.querySelectorAll("#upNextList .up-next-row");
+  upNextRows.forEach((row) => {
+    const titleEl = row.querySelector(".up-next-title");
+    if (titleEl && titleEl.textContent === item.title) {
+      const subEl = row.querySelector(".up-next-sub");
+      if (subEl) subEl.textContent = `${item.category} • ${epText}`;
+      patched = true;
+    }
+  });
+
+  // 3. In Rotation hero card (if visible and matching)
+  const rotCard = document.querySelector(".rotation-card, .hero-rotation, #rotationSection");
+  if (rotCard && rotCard.textContent && rotCard.textContent.includes(item.title)) {
+    const epNode = rotCard.querySelector(".rotation-ep, .hero-ep, .rotation-progress-text");
+    if (epNode) epNode.textContent = epText;
+    const barFill = rotCard.querySelector(".rotation-progress-fill, .progress-fill");
+    if (barFill && item.totalEpisodes) {
+      const pct = Math.max(0, Math.min(100, (Number(item.episode || 0) / Number(item.totalEpisodes)) * 100));
+      barFill.style.width = `${pct}%`;
+    }
+    patched = true;
+  }
+
+  return patched;
+}
+
 async function quickIncrementCard(id) {
   const item = entries.find((x) => x.id === id);
   if (!item) return;
@@ -4397,7 +4451,12 @@ async function quickIncrementCard(id) {
     }
   }
 
-  renderAll();
+  const statusBecameCompleted = prevSnapshot.status !== "Completed" && item.status === "Completed";
+  const needsReorder = !preserveOrderOnInc && activeSortMode !== "recent_asc";
+  const didPatch = !statusBecameCompleted && !needsReorder && patchCardProgressInPlace(item);
+  if (!didPatch) {
+    renderAll();
+  }
   const createdIds = await persistEntries();
 
   if (toastMsg) {
@@ -4406,7 +4465,10 @@ async function quickIncrementCard(id) {
       if (typeof removeWatchHistoryEventsByIds === "function") {
         removeWatchHistoryEventsByIds(createdIds);
       }
-      renderAll();
+      const undoPatched = item.status !== "Completed" && !needsReorder && patchCardProgressInPlace(item);
+      if (!undoPatched) {
+        renderAll();
+      }
       if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
         syncDetailsProgressCard(item);
       }
