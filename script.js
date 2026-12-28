@@ -560,6 +560,7 @@ function syncModalScrollState() {
   const statsOpen = document.getElementById("statsModal") && !document.getElementById("statsModal").classList.contains("hidden");
   const calOpen = document.getElementById("calendarModal") && !document.getElementById("calendarModal").classList.contains("hidden");
   const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
+  const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
@@ -572,7 +573,8 @@ function syncModalScrollState() {
     tierOpen ||
     statsOpen ||
     calOpen ||
-    pickerOpen;
+    pickerOpen ||
+    deleteSheetOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -4459,9 +4461,6 @@ async function quickIncrementCard(id) {
   if (toastMsg) {
     showUndoToast(toastMsg, async () => {
       Object.assign(item, prevSnapshot);
-      if (typeof removeWatchHistoryEventsByIds === "function") {
-        removeWatchHistoryEventsByIds(createdIds);
-      }
       if (typeof resetWhBaseline === "function") resetWhBaseline();
       if (typeof appendWatchHistoryEvent === "function") {
         const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
@@ -4506,9 +4505,6 @@ async function markEntryCompleted(id) {
   const createdIds = await persistEntries();
   showUndoToast(`Completed "${typeof truncateToastTitle === "function" ? truncateToastTitle(item.title) : item.title}"`, async () => {
     Object.assign(item, prevSnapshot);
-    if (typeof removeWatchHistoryEventsByIds === "function") {
-      removeWatchHistoryEventsByIds(createdIds);
-    }
     if (typeof resetWhBaseline === "function") resetWhBaseline();
     if (typeof appendWatchHistoryEvent === "function") {
       const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
@@ -4766,7 +4762,7 @@ function openDeleteConfirmSheet(itemsToDelete) {
 
     if (n > PREVIEW_CAP) {
       const remaining = n - PREVIEW_CAP;
-      expandBtn.textContent = expanded ? "Show less ▲" : `+ ${remaining} more title${remaining === 1 ? "" : "s"} ⌄`;
+      expandBtn.textContent = expanded ? "Show less ▲" : `+ ${remaining} more title${remaining === 1 ? "" : "s"} ▼`;
       expandBtn.classList.remove("hidden");
     } else {
       expandBtn.classList.add("hidden");
@@ -4781,11 +4777,13 @@ function openDeleteConfirmSheet(itemsToDelete) {
 
   backdrop.classList.remove("hidden");
   backdrop.setAttribute("aria-hidden", "false");
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
 
   return new Promise((resolve) => {
     const cleanup = (result) => {
       backdrop.classList.add("hidden");
       backdrop.setAttribute("aria-hidden", "true");
+      if (typeof syncModalScrollState === "function") syncModalScrollState();
       cancelBtn.onclick = null;
       confirmBtn.onclick = null;
       backdrop.onclick = null;
@@ -8909,9 +8907,6 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
           if (!target) return;
           target.rating = prevRating;
           target.updatedAt = prevUpdatedAt || Date.now();
-          if (typeof removeWatchHistoryEventsByIds === "function") {
-            removeWatchHistoryEventsByIds(createdIds);
-          }
           renderAll();
           await persistEntries({ silent: true });
         });

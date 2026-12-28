@@ -3841,15 +3841,30 @@ body.has-bulk-bar {
 }
 
 /* Crisp elevated framing for all bottom sheets */
-.delete-confirm-sheet,
-.relation-add-sheet,
-.bulk-list-sheet,
-#ratePrompt .relation-add-sheet {
+:root:not([data-theme="light"]) .delete-confirm-sheet,
+:root:not([data-theme="light"]) .relation-add-sheet,
+:root:not([data-theme="light"]) .bulk-list-sheet,
+:root:not([data-theme="light"]) #ratePrompt .relation-add-sheet {
   background: #141720 !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   border-bottom: none !important;
   border-radius: 24px 24px 0 0 !important;
   box-shadow: 0 -14px 42px rgba(0, 0, 0, 0.65) !important;
+}
+
+:root[data-theme="light"] .delete-sheet-backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+:root[data-theme="light"] .delete-confirm-sheet,
+:root[data-theme="light"] .relation-add-sheet,
+:root[data-theme="light"] .bulk-list-sheet,
+:root[data-theme="light"] #ratePrompt .relation-add-sheet {
+  background: var(--surface, #ffffff) !important;
+  border: 1px solid var(--border-strong, rgba(15, 23, 42, 0.18)) !important;
+  border-bottom: none !important;
+  border-radius: 24px 24px 0 0 !important;
+  box-shadow: 0 -14px 42px rgba(15, 23, 42, 0.18) !important;
 }
 
 /* Rate Prompt: crisp gold-tinted star tiles */
@@ -3870,14 +3885,24 @@ body.has-bulk-bar {
 }
 
 /* Delete Sheet action buttons with clear borders */
-.delete-sheet-actions .btn-secondary {
+:root:not([data-theme="light"]) .delete-sheet-actions .btn-secondary {
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   background: rgba(255, 255, 255, 0.05) !important;
 }
-.delete-sheet-actions .btn-danger {
+:root:not([data-theme="light"]) .delete-sheet-actions .btn-danger {
   border: 1px solid rgba(220, 53, 69, 0.5) !important;
   background: rgba(220, 53, 69, 0.22) !important;
   color: #ff6b7a !important;
+}
+:root[data-theme="light"] .delete-sheet-actions .btn-secondary {
+  border: 1px solid rgba(15, 23, 42, 0.18) !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+  color: var(--text) !important;
+}
+:root[data-theme="light"] .delete-sheet-actions .btn-danger {
+  border: 1px solid rgba(185, 28, 28, 0.38) !important;
+  background: rgba(220, 38, 38, 0.12) !important;
+  color: #b91c1c !important;
 }
 
 /* ==========================================================
