@@ -5126,6 +5126,17 @@ rotationTrack.addEventListener("scroll", () => {
   }
 }, { passive: true });
 
+// Keep already-loaded poster nodes across re-renders so they do not blink
+function collectPosterNodes(root, selector, keyOf) {
+  const pool = new Map();
+  root.querySelectorAll(selector).forEach((node) => {
+    const key = keyOf(node);
+    if (!pool.has(key)) pool.set(key, []);
+    pool.get(key).push(node);
+  });
+  return (key) => pool.get(key)?.shift();
+}
+
 function renderInRotation() {
   const activeItems = entries.filter((item) => {
     const st = normalizeStatusForCategory(item.status, item.category);
@@ -5140,6 +5151,8 @@ function renderInRotation() {
 
   rotationSection.classList.remove("hidden");
   rotationCount.textContent = `${activeItems.length} active`;
+  const reuseImg = collectPosterNodes(rotationTrack, ".hero-poster img", (n) => n.getAttribute("src"));
+  const reuseBg = collectPosterNodes(rotationTrack, ".hero-backdrop", (n) => n.dataset.poster);
   rotationTrack.innerHTML = "";
   rotationDots.innerHTML = "";
 
@@ -5159,8 +5172,9 @@ function renderInRotation() {
     card.onclick = () => openDetailsSheet(item);
 
     if (safePoster) {
-      const bg = document.createElement("div");
+      const bg = reuseBg(safePoster) || document.createElement("div");
       bg.className = "hero-backdrop";
+      bg.dataset.poster = safePoster;
       bg.style.backgroundImage = `url("${safePoster}")`;
       card.appendChild(bg);
     }
@@ -5168,8 +5182,8 @@ function renderInRotation() {
     const posterBox = document.createElement("div");
     posterBox.className = "hero-poster";
     if (safePoster) {
-      const img = document.createElement("img");
-      img.src = safePoster;
+      const img = reuseImg(safePoster) || document.createElement("img");
+      if (img.getAttribute("src") !== safePoster) img.src = safePoster;
       img.alt = `${item.title} cover`;
       img.referrerPolicy = "no-referrer";
       img.onerror = () => {
@@ -5685,6 +5699,7 @@ function renderLibraryGrid() {
     sorted.length === entries.length
       ? `${entries.length} ${entries.length === 1 ? "title" : "titles"}`
       : `${sorted.length}/${entries.length} titles`;
+  const reuseImg = collectPosterNodes(mediaList, ".grid-poster-wrap img", (n) => n.getAttribute("src"));
   mediaList.innerHTML = "";
 
   if (!sorted.length) {
@@ -5747,11 +5762,11 @@ function renderLibraryGrid() {
     }
 
     if (safePoster) {
-      const img = document.createElement("img");
-      img.src = safePoster;
+      const img = reuseImg(safePoster) || document.createElement("img");
       img.alt = `${item.title} cover`;
       img.loading = "lazy";
       img.referrerPolicy = "no-referrer";
+      if (img.getAttribute("src") !== safePoster) img.src = safePoster;
       img.onerror = () => {
         img.remove();
         const fb = document.createElement("div");
@@ -8829,11 +8844,11 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     document.body.appendChild(wrap);
   };
   const basePersist = persistEntries;
-  persistEntries = async function () {
+  persistEntries = async function (...args) {
     const done = entries.filter((e) => e.status === "Completed" && known.has(e.id) && known.get(e.id) !== "Completed" && !Number(e.rating));
     entries.forEach((e) => known.set(e.id, e.status));
     if (done.length === 1) setTimeout(() => askRating(done[0].id), 500);
-    return basePersist();
+    return basePersist(...args);
   };
   const baseRender = renderAll;
   renderAll = function () { seed(); return baseRender.apply(this, arguments); };
