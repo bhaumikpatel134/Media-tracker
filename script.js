@@ -4347,6 +4347,57 @@ saveAndAnotherBtn.addEventListener("click", () => {
   handleSaveEntry(true);
 });
 
+function patchCardProgressInPlace(item) {
+  if (!item || item.id == null) return false;
+  const idStr = String(item.id);
+  const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
+  const epText = item.category === "Movie"
+    ? (item.status === "Completed" ? "Watched" : "Movie")
+    : `${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}`;
+
+  let patched = false;
+
+  const card = document.querySelector(`.grid-card[data-entry-id="${CSS.escape ? CSS.escape(idStr) : idStr}"]`);
+  if (card) {
+    const subEl = card.querySelector(".grid-sub, .grid-meta, .card-sub, .entry-progress");
+    if (subEl) subEl.textContent = epText;
+    const fillEl = card.querySelector(".progress-fill, .grid-progress-fill");
+    if (fillEl && item.totalEpisodes) {
+      const pct = Math.max(0, Math.min(100, (Number(item.episode || 0) / Number(item.totalEpisodes)) * 100));
+      fillEl.style.width = `${pct}%`;
+    }
+    const incBtn = card.querySelector(".quick-inc-btn, [data-quick-inc]");
+    if (incBtn) {
+      incBtn.setAttribute("aria-label", `+1 ${unit} for ${item.title}`);
+    }
+    patched = true;
+  }
+
+  const upNextRows = document.querySelectorAll("#upNextList .up-next-row");
+  upNextRows.forEach((row) => {
+    const titleEl = row.querySelector(".up-next-title");
+    if (titleEl && titleEl.textContent === item.title) {
+      const subEl = row.querySelector(".up-next-sub");
+      if (subEl) subEl.textContent = `${item.category} • ${epText}`;
+      patched = true;
+    }
+  });
+
+  const rotCard = document.querySelector(".rotation-card, .hero-rotation, #rotationSection");
+  if (rotCard && rotCard.textContent && rotCard.textContent.includes(item.title)) {
+    const epNode = rotCard.querySelector(".rotation-ep, .hero-ep, .rotation-progress-text");
+    if (epNode) epNode.textContent = epText;
+    const barFill = rotCard.querySelector(".rotation-progress-fill, .progress-fill");
+    if (barFill && item.totalEpisodes) {
+      const pct = Math.max(0, Math.min(100, (Number(item.episode || 0) / Number(item.totalEpisodes)) * 100));
+      barFill.style.width = `${pct}%`;
+    }
+    patched = true;
+  }
+
+  return patched;
+}
+
 async function quickIncrementCard(id) {
   const item = entries.find((x) => x.id === id);
   if (!item) return;
@@ -4397,7 +4448,12 @@ async function quickIncrementCard(id) {
     }
   }
 
-  renderAll();
+  const statusBecameCompleted = prevSnapshot.status !== "Completed" && item.status === "Completed";
+  const needsReorder = false;
+  const didPatch = !statusBecameCompleted && !needsReorder && patchCardProgressInPlace(item);
+  if (!didPatch) {
+    renderAll();
+  }
   const createdIds = await persistEntries();
 
   if (toastMsg) {
@@ -4406,7 +4462,23 @@ async function quickIncrementCard(id) {
       if (typeof removeWatchHistoryEventsByIds === "function") {
         removeWatchHistoryEventsByIds(createdIds);
       }
-      renderAll();
+      if (typeof resetWhBaseline === "function") resetWhBaseline();
+      if (typeof appendWatchHistoryEvent === "function") {
+        const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
+        const restoredEp = item.category === "Movie" ? 1 : (Number(item.episode) || 1);
+        appendWatchHistoryEvent(item, {
+          delta: 0,
+          episodeAfter: restoredEp,
+          statusAfter: item.status,
+          kind: "restored",
+          note: item.category === "Movie" ? `Restored · ${item.status || "Unknown"}` : `Restored to ${unit} ${restoredEp}`,
+          prevSnapshot: null
+        });
+      }
+      const undoPatched = item.status !== "Completed" && !needsReorder && patchCardProgressInPlace(item);
+      if (!undoPatched) {
+        renderAll();
+      }
       if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
         syncDetailsProgressCard(item);
       }
@@ -4436,6 +4508,19 @@ async function markEntryCompleted(id) {
     Object.assign(item, prevSnapshot);
     if (typeof removeWatchHistoryEventsByIds === "function") {
       removeWatchHistoryEventsByIds(createdIds);
+    }
+    if (typeof resetWhBaseline === "function") resetWhBaseline();
+    if (typeof appendWatchHistoryEvent === "function") {
+      const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
+      const restoredEp = item.category === "Movie" ? 1 : (Number(item.episode) || 1);
+      appendWatchHistoryEvent(item, {
+        delta: 0,
+        episodeAfter: restoredEp,
+        statusAfter: item.status,
+        kind: "restored",
+        note: item.category === "Movie" ? `Restored · ${item.status || "Unknown"}` : `Restored to ${unit} ${restoredEp}`,
+        prevSnapshot: null
+      });
     }
     renderAll();
     if (!entryDetailsView.classList.contains("hidden") && activeDetailsItemId === item.id) {
@@ -7160,6 +7245,11 @@ function setDiscoverActive(active) {
   document.getElementById("desktopDiscoverNavBtn")?.classList.toggle("active", active);
 
   if (active) {
+    if (typeof upNextVisible !== "undefined") upNextVisible = false;
+    if (typeof toggleUpNextBtn !== "undefined" && toggleUpNextBtn) {
+      toggleUpNextBtn.setAttribute("aria-pressed", "false");
+    }
+    if (typeof renderUpNextQueue === "function") renderUpNextQueue();
     loadAndRenderDiscover(currentDiscoverCategory || appPrefs.defaultDiscoverCategory || "Anime");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -7478,7 +7568,8 @@ const upNextCount = document.getElementById("upNextCount");
 
 function renderUpNextQueue() {
   if (!upNextSection || !upNextList) return;
-  if (!upNextVisible) {
+  const discoverViewEl = document.getElementById("discoverView");
+  if (!upNextVisible || (discoverViewEl && !discoverViewEl.classList.contains("hidden"))) {
     upNextSection.classList.add("hidden");
     return;
   }
@@ -9055,19 +9146,10 @@ function renderWatchHistoryModal() {
       delBtn.type = "button";
       delBtn.className = "btn btn-secondary btn-sm wh-del-btn";
       delBtn.textContent = "Remove";
-      delBtn.addEventListener("click", async () => {
-        const freshList = loadWatchHistory();
-        const latestRow = freshList.find((x) => String(x.entryId) === String(ev.entryId));
-        const isLatestForItem = String(latestRow?.id ?? "") === String(ev.id ?? "");
-        const targetItem = entries.find((e) => String(e.id) === String(ev.entryId));
+      delBtn.addEventListener("click", () => {
         removeWatchHistoryEvent(ev.id);
         renderWatchHistoryModal();
         showToast("Removed from history");
-        if (targetItem && isLatestForItem && ev.prevSnapshot && ["progress", "completed", "rewatch", "edited", "rated"].includes(ev.kind)) {
-          Object.assign(targetItem, ev.prevSnapshot);
-          renderAll();
-          await persistEntries({ silent: true });
-        }
       });
 
       row.append(meta, delBtn);
