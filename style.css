@@ -4705,3 +4705,176 @@ body.select-mode .grid-card .grid-select-check.is-checked {
   color: var(--muted, #8e96a4);
   opacity: 0.85;
 }
+
+
+/* ==========================================================
+   v4.1.14 — Desktop & Laptop UI Polish + Tier Screenshot View
+   ========================================================== */
+.tier-screenshot-banner {
+  display: none;
+}
+
+#tierListModal.is-screenshot-view .modal-header,
+#tierListModal.is-screenshot-view .tier-cat-tabs,
+#tierListModal.is-screenshot-view .appearance-footer {
+  display: none !important;
+}
+
+#tierListModal.is-screenshot-view .tier-screenshot-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 18%, var(--surface-2)), var(--surface-2));
+  border: 1px solid var(--border-strong);
+}
+
+#tierListModal.is-screenshot-view .tier-screenshot-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+#tierListModal.is-screenshot-view .tier-screenshot-eyebrow {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--primary);
+}
+
+#tierListModal.is-screenshot-view .tier-screenshot-title {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+#tierListModal.is-screenshot-view #exitTierScreenshotBtn {
+  margin-left: auto;
+}
+
+#tierListModal.is-screenshot-view .tier-list-body {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+@media (min-width: 768px) {
+  .sheet-backdrop,
+  .delete-sheet-backdrop,
+  .picker-backdrop {
+    align-items: center !important;
+    padding: 24px !important;
+  }
+
+  .bottom-sheet,
+  .picker-sheet {
+    border-radius: 20px !important;
+    border: 1px solid var(--border-strong) !important;
+    max-height: 86dvh !important;
+    padding-bottom: 22px !important;
+  }
+
+  #entrySheetBackdrop .bottom-sheet {
+    max-width: 680px !important;
+    height: auto !important;
+    max-height: 88dvh !important;
+    border-radius: 20px !important;
+    border: 1px solid var(--border-strong) !important;
+  }
+
+  .sheet-backdrop.calendar-details-fullpage .bottom-sheet {
+    max-width: 780px !important;
+    height: auto !important;
+    max-height: 88dvh !important;
+    border-radius: 20px !important;
+    border: 1px solid var(--border-strong) !important;
+  }
+
+  #listTitlesModal.modal-backdrop {
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 24px !important;
+    background: rgba(4, 6, 10, 0.8) !important;
+  }
+
+  #listTitlesModal .modal-card {
+    max-width: 580px !important;
+    height: auto !important;
+    max-height: 82dvh !important;
+    border-radius: 20px !important;
+    border: 1px solid var(--border-strong) !important;
+  }
+
+  #statsModal .modal-card,
+  #tierListModal .modal-card,
+  #appearanceModal .appearance-card {
+    max-width: 780px !important;
+    width: 100% !important;
+  }
+
+  .wh-card {
+    max-width: 720px !important;
+    width: 100% !important;
+  }
+
+  .bulk-action-bar {
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%);
+    width: min(680px, calc(100vw - 48px));
+    bottom: 22px !important;
+  }
+}
+
+@media (min-width: 900px) {
+  .library-controls {
+    grid-template-columns: minmax(240px, 1fr) 170px 170px !important;
+    align-items: center;
+  }
+
+  .library-controls input[type="search"] {
+    grid-column: auto !important;
+  }
+
+  .library-secondary-actions {
+    display: flex !important;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .library-sub-btn {
+    width: auto !important;
+    padding: 0 14px !important;
+  }
+
+  .grid-card:hover .grid-poster-wrap,
+  .discover-card:hover .discover-poster-wrap {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    transition: transform 0.16s ease, border-color 0.16s ease;
+  }
+}
+
+@media (min-width: 1180px) {
+  .app-shell {
+    max-width: 1320px !important;
+  }
+
+  .hero-card {
+    flex: 0 0 calc(33.333% - 8px) !important;
+  }
+
+  .poster-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 20px 16px !important;
+  }
+
+  .discover-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 18px 14px !important;
+  }
+}

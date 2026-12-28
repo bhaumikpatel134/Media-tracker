@@ -7680,9 +7680,22 @@ function openTierListModal() {
   syncModalScrollState();
 }
 
+function setTierScreenshotMode(enabled) {
+  const modal = document.getElementById("tierListModal");
+  if (!modal) return;
+  const active = Boolean(enabled);
+  modal.classList.toggle("is-screenshot-view", active);
+  const toggleBtn = document.getElementById("toggleTierScreenshotBtn");
+  if (toggleBtn) {
+    toggleBtn.setAttribute("aria-pressed", active ? "true" : "false");
+    toggleBtn.textContent = active ? "Exit View" : "Screenshot";
+  }
+}
+
 function closeTierListModal() {
   const modal = document.getElementById("tierListModal");
   if (!modal) return;
+  setTierScreenshotMode(false);
   modal.classList.add("hidden");
   syncModalScrollState();
 }
@@ -7691,6 +7704,12 @@ document.getElementById("openTierListBtn")?.addEventListener("click", () => {
   closeToolsMenu();
   openTierListModal();
 });
+document.getElementById("toggleTierScreenshotBtn")?.addEventListener("click", () => {
+  const modal = document.getElementById("tierListModal");
+  const next = !modal?.classList.contains("is-screenshot-view");
+  setTierScreenshotMode(next);
+});
+document.getElementById("exitTierScreenshotBtn")?.addEventListener("click", () => setTierScreenshotMode(false));
 document.getElementById("closeTierListBtn")?.addEventListener("click", closeTierListModal);
 document.getElementById("doneTierListBtn")?.addEventListener("click", closeTierListModal);
 document.getElementById("tierListModal")?.addEventListener("click", (e) => {
@@ -9650,13 +9669,34 @@ async function shareTierListCardImage() {
   ctx.fillStyle = "#0d0f14";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  const logoImg = await loadImg("./logo.png");
+  const headerGlow = ctx.createRadialGradient(140, 100, 10, 140, 100, 420);
+  headerGlow.addColorStop(0, "rgba(245, 185, 66, 0.22)");
+  headerGlow.addColorStop(1, "rgba(13, 15, 20, 0)");
+  ctx.fillStyle = headerGlow;
+  ctx.fillRect(0, 0, canvas.width, 280);
+
+  let textX = 56;
+  if (logoImg) {
+    ctx.save();
+    drawRoundedRect(56, 52, 92, 92, 22);
+    ctx.clip();
+    ctx.drawImage(logoImg, 56, 52, 92, 92);
+    ctx.restore();
+    ctx.strokeStyle = "rgba(245, 185, 66, 0.45)";
+    ctx.lineWidth = 2;
+    drawRoundedRect(56, 52, 92, 92, 22);
+    ctx.stroke();
+    textX = 170;
+  }
+
   ctx.fillStyle = "#f5b942";
-  ctx.font = "700 26px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("MEDIA TRACKER · RANKINGS", 56, 82);
+  ctx.font = "700 24px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("MEDIA TRACKER · RANKINGS", textX, 86);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "800 60px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("My Tier List", 56, 150);
+  ctx.font = "800 56px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.fillText("My Tier List", textX, 144);
 
   const tiers = [
     { key: "S", color: "#ff7f7f", items: [] },

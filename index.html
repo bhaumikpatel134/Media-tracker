@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.1.13" />
+  <link rel="stylesheet" href="style.css?v=4.1.14" />
 </head>
 <body>
   <div class="app-shell">
@@ -878,9 +878,18 @@
           </div>
         </div>
         <div class="tier-header-actions">
+          <button type="button" id="toggleTierScreenshotBtn" class="wh-page-back" aria-pressed="false">Screenshot</button>
           <button type="button" id="shareTierListBtn" class="wh-page-back">Share</button>
           <button type="button" id="closeTierListBtn" class="icon-close" aria-label="Close tier list">&times;</button>
         </div>
+      </div>
+      <div class="tier-screenshot-banner" aria-hidden="true">
+        <img src="./logo.png" alt="Media Tracker" class="tier-screenshot-logo" />
+        <div>
+          <div class="tier-screenshot-eyebrow">MEDIA TRACKER · RANKINGS</div>
+          <div class="tier-screenshot-title">My Tier List</div>
+        </div>
+        <button type="button" id="exitTierScreenshotBtn" class="btn btn-secondary btn-sm">Exit</button>
       </div>
       <div id="tierCatTabs" class="discover-cat-tabs tier-cat-tabs" role="tablist" aria-label="Filter tier list by category">
         <button type="button" class="pill-btn active" data-tier-cat="All">All</button>
@@ -1010,8 +1019,8 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.1.13"></script>
+  <script src="appearance.js?v=4.1.14"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.1.13"></script>
+  <script type="module" src="script.js?v=4.1.14"></script>
 </body>
 </html>
