@@ -8968,8 +8968,9 @@ function appendWatchHistoryEvent(item, meta = {}) {
 }
 
 function removeWatchHistoryEvent(eventId) {
+  const targetId = String(eventId ?? "");
   const list = loadWatchHistory();
-  const next = list.filter((e) => e.id !== eventId);
+  const next = list.filter((e) => String(e?.id ?? "") !== targetId);
   saveWatchHistory(next);
   return next;
 }
@@ -9055,16 +9056,18 @@ function renderWatchHistoryModal() {
       delBtn.className = "btn btn-secondary btn-sm wh-del-btn";
       delBtn.textContent = "Remove";
       delBtn.addEventListener("click", async () => {
+        const freshList = loadWatchHistory();
+        const latestRow = freshList.find((x) => String(x.entryId) === String(ev.entryId));
+        const isLatestForItem = String(latestRow?.id ?? "") === String(ev.id ?? "");
         const targetItem = entries.find((e) => String(e.id) === String(ev.entryId));
-        const isLatestForItem = list.find((x) => String(x.entryId) === String(ev.entryId))?.id === ev.id;
         removeWatchHistoryEvent(ev.id);
+        renderWatchHistoryModal();
+        showToast("Removed from history");
         if (targetItem && isLatestForItem && ev.prevSnapshot && ["progress", "completed", "rewatch", "edited", "rated"].includes(ev.kind)) {
           Object.assign(targetItem, ev.prevSnapshot);
           renderAll();
           await persistEntries({ silent: true });
         }
-        renderWatchHistoryModal();
-        showToast("Removed from history");
       });
 
       row.append(meta, delBtn);
