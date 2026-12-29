@@ -4985,3 +4985,22 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 :root[data-theme="light"] .quick-ts-feedback.is-error {
   color: #b91c1c;
 }
+
+/* v4.1.30: iOS Home Screen standalone top safe-area spacing & sub-view header balance */
+.app-main {
+  padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important;
+}
+.app-header {
+  padding-top: max(6px, env(safe-area-inset-top, 0px));
+}
+@media (display-mode: standalone) {
+  .app-main {
+    padding-top: calc(20px + env(safe-area-inset-top, 0px)) !important;
+  }
+  .view-header,
+  .lists-header,
+  [class*="lists"] .screen-header,
+  #listsView .view-header {
+    padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important;
+  }
+}
