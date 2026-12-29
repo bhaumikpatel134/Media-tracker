@@ -4996,8 +4996,3 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 @media (display-mode: standalone) {
   .wh-page-header { padding-top: 18px; }
 }
-
-/* v4.1.32: full-page headers match the status bar strip */
-@media (max-width: 699px) {
-  .wh-page .wh-page-header { background: var(--surface); }
-}
