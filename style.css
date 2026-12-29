@@ -4986,21 +4986,29 @@ body.select-mode .grid-card .grid-select-check.is-checked {
   color: #b91c1c;
 }
 
-/* v4.1.30: iOS Home Screen standalone top safe-area spacing & sub-view header balance */
-.app-main {
-  padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important;
+/* v4.1.31: Single consistent iOS standalone top safe-area spacing (no doubled padding) */
+.app-shell {
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
 }
 .app-header {
-  padding-top: max(6px, env(safe-area-inset-top, 0px));
+  padding-top: 0;
 }
 @media (display-mode: standalone) {
-  .app-main {
-    padding-top: calc(20px + env(safe-area-inset-top, 0px)) !important;
+  .app-shell {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
   }
-  .view-header,
-  .lists-header,
-  [class*="lists"] .screen-header,
-  #listsView .view-header {
-    padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important;
+  #listsModal .modal-card,
+  #authModal .modal-card,
+  #statsModal .modal-card,
+  #tierListModal .modal-card,
+  #calendarModal .modal-card,
+  #recapModal .modal-card,
+  #listTitlesModal .modal-card,
+  #entrySheetBackdrop .bottom-sheet {
+    padding-top: calc(16px + env(safe-area-inset-top, 0px)) !important;
+  }
+  #watchHistoryModal .wh-page,
+  .wh-page {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important;
   }
 }
