@@ -4985,32 +4985,3 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 :root[data-theme="light"] .quick-ts-feedback.is-error {
   color: #b91c1c;
 }
-
-/* v4.1.33: Unified single-source top safe-area spacing for iOS & Android Home Screen */
-:root {
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-}
-.app-shell {
-  padding-top: var(--safe-top) !important;
-}
-.app-header {
-  padding-top: 4px !important;
-}
-#listsModal .modal-card,
-#authModal .modal-card,
-#statsModal .modal-card,
-#tierListModal .modal-card,
-#calendarModal .modal-card,
-#recapModal .modal-card,
-#listTitlesModal .modal-card,
-#entrySheetBackdrop .bottom-sheet {
-  padding-top: calc(6px + var(--safe-top)) !important;
-}
-#watchHistoryModal .wh-page,
-.wh-page {
-  padding-top: var(--safe-top) !important;
-}
-.wh-page-header {
-  padding-top: 8px !important;
-}
