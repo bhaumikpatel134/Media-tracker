@@ -9164,11 +9164,8 @@ function renderWatchHistoryModal() {
   });
 }
 
-let returnToAccountFromHistory = false;
-
-function openWatchHistoryModal(fromAccount = false) {
+function openWatchHistoryModal() {
   if (typeof closeToolsMenu === "function") closeToolsMenu();
-  returnToAccountFromHistory = fromAccount === true;
   const modal = document.getElementById("watchHistoryModal");
   if (!modal) return;
   renderWatchHistoryModal();
@@ -9180,22 +9177,14 @@ function closeWatchHistoryModal() {
   const modal = document.getElementById("watchHistoryModal");
   if (!modal) return;
   modal.classList.add("hidden");
-  if (returnToAccountFromHistory) {
-    returnToAccountFromHistory = false;
-    const acctModal = document.getElementById("authModal");
-    if (acctModal) {
-      if (typeof renderAccountModal === "function") renderAccountModal();
-      acctModal.classList.remove("hidden");
-    }
-  }
   if (typeof syncModalScrollState === "function") syncModalScrollState();
 }
 
 (() => {
-  document.getElementById("openWatchHistoryBtn")?.addEventListener("click", () => openWatchHistoryModal(false));
+  document.getElementById("openWatchHistoryBtn")?.addEventListener("click", openWatchHistoryModal);
   document.getElementById("acctOpenHistoryBtn")?.addEventListener("click", () => {
     document.getElementById("authModal")?.classList.add("hidden");
-    openWatchHistoryModal(true);
+    openWatchHistoryModal();
   });
   ["closeWatchHistoryBtn", "doneWatchHistoryBtn", "watchHistoryBackBtn"].forEach((id) => {
     document.getElementById(id)?.addEventListener("click", closeWatchHistoryModal);
