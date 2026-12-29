@@ -160,3 +160,60 @@
 
   renderDomState(savedPrefs);
 })();
+
+// Status bar / browser bar colour follows the selected theme
+(() => {
+  const root = document.documentElement;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  const sync = () => {
+    const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+    if (bg) meta.setAttribute("content", bg);
+  };
+  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  sync();
+})();
+
+// "Install app" item under More
+(() => {
+  const btn = document.getElementById("installAppBtn");
+  if (!btn) return;
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone) return;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let installEvent = null;
+  if (isIOS) btn.classList.remove("hidden");
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installEvent = e;
+    btn.classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", () => btn.classList.add("hidden"));
+
+  function showIOSSteps() {
+    const box = document.createElement("div");
+    box.className = "modal-backdrop";
+    box.style.zIndex = "600";
+    box.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-label="Install app">' +
+      '<h3>Add to Home Screen</h3>' +
+      '<p style="margin:10px 0 16px;line-height:1.7">1. Tap the Share button in Safari.<br>2. Choose <b>Add to Home Screen</b>.<br>3. Tap <b>Add</b>.</p>' +
+      '<button type="button" class="btn btn-secondary" style="width:100%">Got it</button></div>';
+    box.addEventListener("click", (e) => {
+      if (e.target === box || e.target.closest("button")) box.remove();
+    });
+    document.body.appendChild(box);
+  }
+
+  btn.addEventListener("click", async () => {
+    const menu = document.getElementById("toolsMenuDetails");
+    if (menu) menu.open = false;
+    if (installEvent) {
+      installEvent.prompt();
+      await installEvent.userChoice;
+      installEvent = null;
+      btn.classList.add("hidden");
+    } else if (isIOS) {
+      showIOSSteps();
+    }
+  });
+})();

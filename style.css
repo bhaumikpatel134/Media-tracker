@@ -237,7 +237,7 @@ body.modal-open { position: fixed; left: 0; right: 0; width: 100%; overflow: hid
 }
 
 @media (min-width: 700px) {
-  .app-shell { max-width: 1180px; padding: 20px 28px 60px; }
+  .app-shell { max-width: 1180px; padding: calc(20px + env(safe-area-inset-top)) 28px 60px; }
   .rotation-section { margin: 0 0 18px; }
   .hero-card { border-radius: 20px; flex: 0 0 calc(50% - 6px); }
   .rotation-track { gap: 12px; }
@@ -4984,4 +4984,15 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 }
 :root[data-theme="light"] .quick-ts-feedback.is-error {
   color: #b91c1c;
+}
+
+/* v4.1.30: top spacing on phones */
+@media (max-width: 699px) {
+  .app-shell { padding-top: calc(4px + env(safe-area-inset-top)); }
+  @media (display-mode: standalone) {
+    .app-shell { padding-top: calc(12px + env(safe-area-inset-top)); }
+  }
+}
+@media (display-mode: standalone) {
+  .wh-page-header { padding-top: 18px; }
 }
