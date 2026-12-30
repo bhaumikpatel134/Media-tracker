@@ -6513,7 +6513,7 @@ if ("serviceWorker" in navigator) {
         btn.disabled = true;
         btn.textContent = "Updating…";
       }
-      try { sessionStorage.setItem("mt_just_updated", "0.9.6"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", "0.9.7"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }

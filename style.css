@@ -3605,7 +3605,7 @@ body.has-bulk-bar {
   position: fixed;
   inset: 0;
   z-index: 260;
-  background: var(--surface);
+  background: var(--bg);
   display: flex;
   flex-direction: column;
   padding-top: env(safe-area-inset-top);
@@ -3620,7 +3620,7 @@ body.has-bulk-bar {
   gap: 12px;
   padding: 12px 16px 10px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--bg);
 }
 .wh-page-title-wrap {
   flex: 1;
@@ -5670,4 +5670,12 @@ body.library-empty #mediaList {
 .wh-streak-banner {
   margin-left: 16px;
   margin-right: 16px;
+}
+
+
+/* ===== v0.9.7: Lock Watch History & Recaps Header to var(--bg) ===== */
+.wh-page,
+.wh-page-header,
+.recap-page .wh-page-header {
+  background: var(--bg) !important;
 }
