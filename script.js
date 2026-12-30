@@ -6480,7 +6480,7 @@ if ("serviceWorker" in navigator) {
     `;
     document.body.appendChild(toast);
     toast.querySelector("#swUpdateReloadBtn")?.addEventListener("click", () => {
-      try { sessionStorage.setItem("mt_just_updated", "0.9.0"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", "0.9.1"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
@@ -10842,6 +10842,11 @@ if (_origRenderWh) {
     const elFill = document.getElementById("actMilestoneFill");
     if (elMeta) elMeta.textContent = `${completedCount} / ${target} completed`;
     if (elFill) elFill.style.width = `${pct}%`;
+
+    // Hide "View all" when there are no logs yet
+    if (viewAllBtn) {
+      viewAllBtn.classList.toggle("hidden", !list.length);
+    }
 
     // Recent activity preview (last 3)
     const recentEl = document.getElementById("activityRecentList");

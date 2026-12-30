@@ -5478,3 +5478,22 @@ body.select-mode .grid-card .grid-select-check.is-checked {
   opacity: 0.75;
   letter-spacing: 0.02em;
 }
+
+
+/* ===== v0.9.1: Activity Hub Sub-page Layering Fix ===== */
+#activityHubModal,
+#activityHubModal.activity-hub-page {
+  z-index: 260 !important;
+}
+#watchHistoryModal,
+#watchHistoryModal.modal-backdrop,
+#recapModal,
+#recapModal.modal-backdrop,
+#statsModal,
+#statsModal.modal-backdrop {
+  z-index: 290 !important;
+}
+#whNoteModal,
+#whNoteModal.modal-backdrop {
+  z-index: 320 !important;
+}
