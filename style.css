@@ -5695,3 +5695,22 @@ body.library-empty #mediaList {
   color: #eef1f6 !important;
   text-align: center !important;
 }
+
+/* ===== v0.9.16: Fix Toast Pill Width Clipping ===== */
+.toast,
+#toastBanner {
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: max-content !important;
+  max-width: min(92vw, 360px) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  padding: 10px 18px !important;
+  border-radius: 999px !important;
+  background: rgba(20, 23, 32, 0.96) !important;
+  border: 1px solid rgba(245, 185, 66, 0.35) !important;
+  color: #eef1f6 !important;
+  text-align: center !important;
+}

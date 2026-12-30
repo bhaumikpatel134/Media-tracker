@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.15";
+const APP_DISPLAY_VERSION = "0.9.16";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
