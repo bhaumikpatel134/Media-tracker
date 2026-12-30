@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.14";
+const APP_DISPLAY_VERSION = "0.9.15";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -535,7 +535,7 @@ if (newListInput) newListInput.addEventListener("input", () => clearNewListError
 if (newListForm) newListForm.addEventListener("submit", async (e) => {
   e.preventDefault(); const name = cleanListName(newListInput.value);
   if (!name) { showNewListError("Enter a list name first"); return; }
-  if (customLists.some((x) => x.toLowerCase() === name.toLowerCase())) { showNewListError("A list with that name already exists"); return; }
+  if (customLists.some((x) => x.toLowerCase() === name.toLowerCase())) { showNewListError("List name already exists"); return; }
   clearNewListError();
   customLists.push(name); newListInput.value = ""; renderCustomListNav(); renderManagedLists(); renderEntryListChoices(); await persistCustomLists(); showToast(`Created “${name}”`);
 });
@@ -1349,7 +1349,7 @@ async function persistEntries(opts = {}) {
     const uid = currentUser.uid;
     saveCloudCache(uid, entries);
     const ok = await pushCloud(uid, entries, customLists);
-    if (!ok && !navigator.onLine) showToast("Offline—saved locally, will auto-sync");
+    if (!ok && !navigator.onLine) showToast("Saved offline — will sync");
   } else {
     saveLocalEntries(entries);
   }
@@ -2425,7 +2425,7 @@ refreshAllBtn.addEventListener("click", async () => {
 
   const candidates = entries.filter(entryNeedsMetadataRefresh);
   if (!candidates.length) {
-    showToast("All titles already have posters & counts!");
+    showToast("All posters & counts up to date");
     return;
   }
 
@@ -6374,7 +6374,7 @@ signOutBtn.addEventListener("click", async () => {
   await signOut(auth);
   authModal.classList.add("hidden");
   syncModalScrollState();
-  showToast("Signed out — switched to Guest Mode");
+  showToast("Signed out (Guest Mode)");
 });
 
 if (firebaseReady && auth && db) {
@@ -6450,7 +6450,7 @@ if (firebaseReady && auth && db) {
       if (currentUser && currentUser.uid === user.uid) startCloudListener(user.uid);
 
       if (mergedCount > 0) {
-        showToast(`Synced ${mergedCount} guest title(s) into your account`);
+        showToast(`Synced ${mergedCount} guest title(s)`);
       }
 
       signedOutView.classList.add("hidden");
@@ -6577,7 +6577,7 @@ document.getElementById("renameListForm")?.addEventListener("submit", async (e) 
   const oldName = activeRenameTarget;
   if (!next || !oldName || next === oldName) { closeRenameListModal(); return; }
   if (customLists.some((x) => x.toLowerCase() === next.toLowerCase())) {
-    showToast("A list with that name already exists");
+    showToast("List name already exists");
     return;
   }
   customLists = customLists.map((x) => (x === oldName ? next : x));
@@ -8286,7 +8286,7 @@ async function loadCalendarSchedule(force = false) {
     // One completion toast per real fetch cycle; cached renders never reach here.
     const calendarModal = document.getElementById("calendarModal");
     if (calendarModal && !calendarModal.classList.contains("hidden")) {
-      showToast(`Airing calendar updated · ${finalResults.length} title${finalResults.length === 1 ? "" : "s"} checked`);
+      showToast(`Calendar updated (${finalResults.length} checked)`);
     }
     return { status: "completed", checked: finalResults.length, total: targets.length };
   } finally {
@@ -10794,7 +10794,7 @@ setTimeout(() => {
     });
     const dupGroups = Array.from(groups.values()).filter((g) => g.length > 1);
     if (!dupGroups.length) {
-      showToast("Library is clean — 0 duplicates found");
+      showToast("No duplicates found");
       return;
     }
     const extraCount = dupGroups.reduce((acc, g) => acc + (g.length - 1), 0);
