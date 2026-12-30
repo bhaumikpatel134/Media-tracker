@@ -6513,7 +6513,7 @@ if ("serviceWorker" in navigator) {
         btn.disabled = true;
         btn.textContent = "Updating…";
       }
-      try { sessionStorage.setItem("mt_just_updated", "4.1.40"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", "0.9.12"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
@@ -7844,6 +7844,8 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 // Airing Calendar (on-demand only + 15 min session cache)
 const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0911";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
+// Keep the "No confirmed date" section expanded while progressive results rerender.
+let calendarUnscheduledExpanded = false;
 
 function formatAirCountdown(airMs) {
   const diff = airMs - Date.now();
@@ -8090,12 +8092,13 @@ function renderCalendarResults(results, updatedTs) {
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
     toggleBtn.className = "btn btn-secondary btn-sm calendar-toggle-btn";
-    toggleBtn.textContent = "Show";
+    toggleBtn.textContent = calendarUnscheduledExpanded ? "Hide" : "Show";
     const rowsWrap = document.createElement("div");
-    rowsWrap.className = "calendar-group-rows hidden";
+    rowsWrap.className = calendarUnscheduledExpanded ? "calendar-group-rows" : "calendar-group-rows hidden";
     toggleBtn.addEventListener("click", () => {
-      const hidden = rowsWrap.classList.toggle("hidden");
-      toggleBtn.textContent = hidden ? "Show" : "Hide";
+      calendarUnscheduledExpanded = !calendarUnscheduledExpanded;
+      rowsWrap.classList.toggle("hidden", !calendarUnscheduledExpanded);
+      toggleBtn.textContent = calendarUnscheduledExpanded ? "Hide" : "Show";
     });
     head.append(title, toggleBtn);
     unscheduled.forEach((r) => rowsWrap.appendChild(createCalendarRow(r)));
