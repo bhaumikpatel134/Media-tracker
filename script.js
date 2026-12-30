@@ -559,6 +559,8 @@ function syncModalScrollState() {
   const tierOpen = document.getElementById("tierListModal") && !document.getElementById("tierListModal").classList.contains("hidden");
   const statsOpen = document.getElementById("statsModal") && !document.getElementById("statsModal").classList.contains("hidden");
   const calOpen = document.getElementById("calendarModal") && !document.getElementById("calendarModal").classList.contains("hidden");
+  const historyOpen = document.getElementById("watchHistoryModal") && !document.getElementById("watchHistoryModal").classList.contains("hidden");
+  const recapOpen = document.getElementById("recapModal") && !document.getElementById("recapModal").classList.contains("hidden");
   const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
   const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
   const anyOpen =
@@ -573,6 +575,8 @@ function syncModalScrollState() {
     tierOpen ||
     statsOpen ||
     calOpen ||
+    historyOpen ||
+    recapOpen ||
     pickerOpen ||
     deleteSheetOpen;
   const wasOpen = document.body.classList.contains("modal-open");
