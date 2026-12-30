@@ -5787,20 +5787,48 @@ function renderLibraryGrid() {
       : `${sorted.length}/${entries.length} titles`;
   mediaList.innerHTML = "";
 
+  document.body.classList.toggle("library-empty", entries.length === 0);
+
   if (!sorted.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
-    const msg = document.createElement("div");
-    msg.textContent = "No titles match your filter. Tap + Add below to start tracking!";
-    empty.appendChild(msg);
 
-    if (hasExplicitFilter) {
-      const resetBtn = document.createElement("button");
-      resetBtn.type = "button";
-      resetBtn.className = "btn btn-secondary btn-sm empty-reset-btn";
-      resetBtn.textContent = "Reset Status Filter";
-      resetBtn.onclick = resetStatusFilterToAll;
-      empty.appendChild(resetBtn);
+    if (entries.length === 0 && !hasExplicitFilter) {
+      empty.classList.add("empty-welcome-card");
+      empty.innerHTML = `
+        <div class="empty-welcome-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="8" x2="17" y2="8"/><line x1="7" y1="12" x2="13" y2="12"/><line x1="7" y1="16" x2="11" y2="16"/></svg>
+        </div>
+        <h3 class="empty-welcome-title">Your library is empty</h3>
+        <p class="empty-welcome-copy">Track anime, series, K-dramas, movies, and comics in one place.</p>
+        <div class="empty-welcome-actions">
+          <button type="button" class="btn btn-primary" id="emptyExploreDiscoverBtn">Explore Discover</button>
+          <button type="button" class="btn btn-secondary" id="emptyAddTitleBtn">+ Add a title</button>
+        </div>
+        <button type="button" class="link-btn empty-welcome-import" id="emptyImportLinkBtn">Already have a list? Import MAL / CSV or backup</button>
+      `;
+      empty.querySelector("#emptyExploreDiscoverBtn")?.addEventListener("click", () => {
+        document.getElementById("mobileDiscoverNavBtn")?.click();
+      });
+      empty.querySelector("#emptyAddTitleBtn")?.addEventListener("click", () => {
+        document.getElementById("openAddSheetBtn")?.click();
+      });
+      empty.querySelector("#emptyImportLinkBtn")?.addEventListener("click", () => {
+        document.getElementById("openAppearanceBtn")?.click();
+      });
+    } else {
+      const msg = document.createElement("div");
+      msg.textContent = "No titles match your filter.";
+      empty.appendChild(msg);
+
+      if (hasExplicitFilter) {
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "btn btn-secondary btn-sm empty-reset-btn";
+        resetBtn.textContent = "Reset Status Filter";
+        resetBtn.onclick = resetStatusFilterToAll;
+        empty.appendChild(resetBtn);
+      }
     }
 
     mediaList.appendChild(empty);
@@ -6479,12 +6507,17 @@ if ("serviceWorker" in navigator) {
       <button type="button" class="sw-update-dismiss" id="swUpdateDismissBtn" aria-label="Dismiss">&times;</button>
     `;
     document.body.appendChild(toast);
-    toast.querySelector("#swUpdateReloadBtn")?.addEventListener("click", () => {
-      try { sessionStorage.setItem("mt_just_updated", "0.9.1"); } catch {}
+    toast.querySelector("#swUpdateReloadBtn")?.addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Updating…";
+      }
+      try { sessionStorage.setItem("mt_just_updated", "0.9.3"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
-      setTimeout(() => window.location.reload(), 150);
+      setTimeout(() => window.location.reload(), 50);
     });
     toast.querySelector("#swUpdateDismissBtn")?.addEventListener("click", () => {
       toast.remove();
@@ -8910,7 +8943,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     ["listTitlesModal", "closeListTitlesBtn"], ["entrySheetBackdrop", "closeEntrySheetBtn"],
     ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
     ["whNoteModal", "closeWhNoteBtn"], ["watchHistoryModal", "closeWatchHistoryBtn"],
-    ["recapModal", "closeRecapBtn"], ["activityHubModal", "closeActivityHubBtn"],
+    ["recapModal", "closeRecapBtn"], ["activityHubModal", "activityHubBackBtn"],
     ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
     ["listsModal", "closeListsBtn"], ["authModal", "closeAuthBtn"],
     ["discoverView", "mobileLibraryNavBtn"], ["bulkCancelBtn", "bulkCancelBtn"]
