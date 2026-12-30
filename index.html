@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.1.34" />
+  <link rel="stylesheet" href="style.css?v=4.1.36" />
 </head>
 <body>
   <div class="app-shell">
@@ -46,18 +46,13 @@
         <details id="toolsMenuDetails" class="tools-menu">
           <summary class="tools-menu-trigger" aria-label="More tools"><span class="more-glyph" aria-hidden="true">•••</span><span class="more-word">More</span></summary>
           <div class="tools-popover">
-            <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters & episode counts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg> <span>Refresh metadata</span></button>
-            <button type="button" id="openWatchHistoryBtn" class="tool-menu-item" title="View watch history"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg> <span>Watch history</span></button>
-            <button type="button" id="openRecapBtn" class="tool-menu-item" title="View streaks, goals &amp; recaps"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg><span>Recaps &amp; Goals</span></button>
-            <button type="button" id="openStatsBtn" class="tool-menu-item" title="View library stats"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> <span>Library stats</span></button>
-            <button type="button" id="openTierListBtn" class="tool-menu-item" title="View rated Tier List"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg> <span>Tier list</span></button>
+            <button type="button" id="openActivityHubBtn" class="tool-menu-item" title="Watch history, recaps &amp; stats"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg> <span>Activity</span></button>
             <button type="button" id="openCalendarBtn" class="tool-menu-item" title="Upcoming airing schedule"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> <span>Airing calendar</span></button>
-            <button type="button" id="exportBtn" class="tool-menu-item" title="Export JSON backup"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg> <span>Export backup</span></button>
-            <button type="button" id="cleanDupesBtn" class="tool-menu-item" title="Find and merge duplicate titles"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> <span>Clean duplicates</span></button>
-            <button type="button" id="importExternalBtn" class="tool-menu-item" title="Import MAL XML / CSV / JSON"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg> <span>Import MAL / CSV</span></button>
-            <button type="button" id="importBtn" class="tool-menu-item" title="Import JSON backup"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><polyline points="19 12 12 19 5 12"/></svg> <span>Import backup</span></button>
+            <button type="button" id="openTierListBtn" class="tool-menu-item" title="View rated Tier List"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg> <span>Tier list</span></button>
+            <div class="tools-menu-divider" role="separator"></div>
+            <button type="button" id="refreshAllBtn" class="tool-menu-item" title="Refresh HD posters &amp; episode counts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg> <span>Refresh metadata</span></button>
+            <button type="button" id="openAppearanceBtn" class="tool-menu-item appearance-trigger" title="Settings &amp; data tools"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> <span>Settings</span></button>
             <button type="button" id="installAppBtn" class="tool-menu-item hidden" title="Install app"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg> <span>Install app</span></button>
-            <button type="button" id="openAppearanceBtn" class="tool-menu-item appearance-trigger" title="Settings &amp; appearance"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> <span>Settings</span></button>
             <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
           </div>
         </details>
@@ -771,7 +766,31 @@
           <button type="button" class="appearance-choice" data-density-choice="compact">Compact</button>
         </div>
       </div>
-      <div class="settings-section-label">Data &amp; Cache</div>
+      <div class="settings-section-label">Data &amp; Maintenance</div>
+      <div class="appearance-setting">
+        <div><h3>Export backup</h3><p>Download your library as a JSON file.</p></div>
+        <div class="appearance-choice-row">
+          <button type="button" id="exportBtn" class="btn btn-secondary btn-sm">Export</button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Import backup</h3><p>Restore from a Media Tracker JSON backup.</p></div>
+        <div class="appearance-choice-row">
+          <button type="button" id="importBtn" class="btn btn-secondary btn-sm">Import</button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Import MAL / CSV</h3><p>Bring in MyAnimeList XML, CSV, or JSON lists.</p></div>
+        <div class="appearance-choice-row">
+          <button type="button" id="importExternalBtn" class="btn btn-secondary btn-sm">Import</button>
+        </div>
+      </div>
+      <div class="appearance-setting">
+        <div><h3>Clean duplicates</h3><p>Merge duplicate entries, keeping highest progress.</p></div>
+        <div class="appearance-choice-row">
+          <button type="button" id="cleanDupesBtn" class="btn btn-secondary btn-sm">Scan</button>
+        </div>
+      </div>
       <div class="appearance-setting">
         <div><h3>Reset local cache</h3><p>Clears cached posters &amp; app shell (keeps your cloud library).</p></div>
         <div class="appearance-choice-row">
@@ -1012,9 +1031,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.1.34"></script>
+  <script src="appearance.js?v=4.1.36"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.1.34"></script>
+  <script type="module" src="script.js?v=4.1.36"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">
@@ -1039,5 +1058,44 @@
     </div>
   </div>
 
+
+  <!-- Activity Hub Sheet (v4.1.35) -->
+  <div id="activityHubModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="activityHubTitle">
+    <section class="modal-card activity-hub-card">
+      <div class="modal-header">
+        <div>
+          <span class="appearance-eyebrow">REVIEW &amp; PROGRESS</span>
+          <h2 id="activityHubTitle">Activity</h2>
+        </div>
+        <button type="button" id="closeActivityHubBtn" class="icon-close" aria-label="Close activity">&times;</button>
+      </div>
+      <div class="activity-hub-list">
+        <button type="button" id="openWatchHistoryBtn" class="activity-hub-row">
+          <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span>
+          <span class="activity-hub-copy">
+            <strong>Watch history</strong>
+            <small>Episode timeline, notes &amp; streak</small>
+          </span>
+          <span class="activity-hub-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" id="openRecapBtn" class="activity-hub-row">
+          <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>
+          <span class="activity-hub-copy">
+            <strong>Recaps &amp; Goals</strong>
+            <small>Weekly pace &amp; targets</small>
+          </span>
+          <span class="activity-hub-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" id="openStatsBtn" class="activity-hub-row">
+          <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
+          <span class="activity-hub-copy">
+            <strong>Library stats</strong>
+            <small>Breakdown, ratings &amp; totals</small>
+          </span>
+          <span class="activity-hub-chevron" aria-hidden="true">›</span>
+        </button>
+      </div>
+    </section>
+  </div>
 </body>
 </html>

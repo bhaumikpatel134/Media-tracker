@@ -5235,3 +5235,70 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 .wh-streak-dot {
   opacity: 0.5;
 }
+
+
+/* ===== v4.1.35: Compact More Menu Divider & Activity Hub Sheet ===== */
+.tools-menu-divider {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--border, rgba(255,255,255,0.1));
+}
+#activityHubModal {
+  z-index: 260;
+}
+.activity-hub-card {
+  max-width: 420px;
+}
+.activity-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.activity-hub-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(255,255,255,0.1));
+  background: var(--surface-2, #1b202d);
+  color: var(--text, #f3f4f6);
+  text-align: left;
+  cursor: pointer;
+}
+.activity-hub-row:active {
+  transform: scale(0.985);
+}
+.activity-hub-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(245, 185, 66, 0.14);
+  color: var(--primary, #f5b942);
+  flex-shrink: 0;
+}
+.activity-hub-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.activity-hub-copy strong {
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+.activity-hub-copy small {
+  font-size: 0.78rem;
+  color: var(--text-muted, #94a3b8);
+}
+.activity-hub-chevron {
+  font-size: 1.25rem;
+  color: var(--text-muted, #94a3b8);
+  line-height: 1;
+}

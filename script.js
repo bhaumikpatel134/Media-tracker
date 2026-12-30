@@ -562,6 +562,7 @@ function syncModalScrollState() {
   const historyOpen = document.getElementById("watchHistoryModal") && !document.getElementById("watchHistoryModal").classList.contains("hidden");
   const recapOpen = document.getElementById("recapModal") && !document.getElementById("recapModal").classList.contains("hidden");
   const whNoteOpen = document.getElementById("whNoteModal") && !document.getElementById("whNoteModal").classList.contains("hidden");
+  const activityHubOpen = document.getElementById("activityHubModal") && !document.getElementById("activityHubModal").classList.contains("hidden");
   const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
   const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
   const anyOpen =
@@ -579,6 +580,7 @@ function syncModalScrollState() {
     historyOpen ||
     recapOpen ||
     whNoteOpen ||
+    activityHubOpen ||
     pickerOpen ||
     deleteSheetOpen;
   const wasOpen = document.body.classList.contains("modal-open");
@@ -8906,6 +8908,8 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     ["bulkListBackdrop", "bulkListCancelBtn"], ["renameListModal", "closeRenameListBtn"],
     ["listTitlesModal", "closeListTitlesBtn"], ["entrySheetBackdrop", "closeEntrySheetBtn"],
     ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
+    ["whNoteModal", "closeWhNoteBtn"], ["watchHistoryModal", "closeWatchHistoryBtn"],
+    ["recapModal", "closeRecapBtn"], ["activityHubModal", "closeActivityHubBtn"],
     ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
     ["listsModal", "closeListsBtn"], ["authModal", "closeAuthBtn"],
     ["discoverView", "mobileLibraryNavBtn"], ["bulkCancelBtn", "bulkCancelBtn"]
@@ -9342,7 +9346,7 @@ function closeWatchHistoryModal() {
             { label: "Clear All", value: true, variant: "btn-danger" }
           ]
         })
-      : confirm("Clear all watch history?");
+      : false;
     if (!ok) return;
     saveWatchHistory([]);
     renderWatchHistoryModal();
@@ -10363,7 +10367,16 @@ function openQuickTimestampEditor(item) {
         const existingKeys = new Set(entries.map((e) => `${String(e.title).toLowerCase()}__${String(e.category).toLowerCase()}`));
         const fresh = parsed.filter((p) => !existingKeys.has(`${String(p.title).toLowerCase()}__${String(p.category).toLowerCase()}`));
         const dupes = parsed.length - fresh.length;
-        const ok = window.confirm(`Found ${parsed.length} title(s): ${fresh.length} new, ${dupes} duplicate(s) skipped. Import now?`);
+        const ok = typeof openDialog === "function"
+          ? await openDialog({
+              title: "Import Titles?",
+              message: `Found ${parsed.length} title(s): ${fresh.length} new, ${dupes} duplicate(s) skipped. Import now?`,
+              buttons: [
+                { label: "Cancel", value: false, variant: "btn-secondary" },
+                { label: "Import", value: true, variant: "btn-primary" }
+              ]
+            })
+          : true;
         if (!ok || !fresh.length) return;
         const now = Date.now();
         fresh.forEach((p, idx) => {
@@ -10627,7 +10640,7 @@ setTimeout(() => {
 (() => {
   const btn = document.getElementById("cleanDupesBtn");
   if (!btn) return;
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", async () => {
     if (typeof closeToolsMenu === "function") closeToolsMenu();
     if (!Array.isArray(entries) || entries.length < 2) {
       showToast("No duplicates found");
@@ -10645,7 +10658,16 @@ setTimeout(() => {
       return;
     }
     const extraCount = dupGroups.reduce((acc, g) => acc + (g.length - 1), 0);
-    const ok = window.confirm(`Found ${dupGroups.length} duplicate title(s) (${extraCount} extra copy/copies). Merge and keep the highest progress & rating?`);
+    const ok = typeof openDialog === "function"
+      ? await openDialog({
+          title: "Merge Duplicates?",
+          message: `Found ${dupGroups.length} duplicate title(s) (${extraCount} extra copy/copies). Merge and keep the highest progress & rating?`,
+          buttons: [
+            { label: "Cancel", value: false, variant: "btn-secondary" },
+            { label: "Merge", value: true, variant: "btn-primary" }
+          ]
+        })
+      : false;
     if (!ok) return;
 
     const preSnapshot = JSON.stringify(entries);
@@ -10742,3 +10764,34 @@ if (_origRenderWh) {
     try { renderWatchHistoryStreakBanner(); } catch {}
   };
 }
+
+
+/* ===== v4.1.35: Activity Hub Sheet ===== */
+(() => {
+  const openBtn = document.getElementById("openActivityHubBtn");
+  const modal = document.getElementById("activityHubModal");
+  const closeBtn = document.getElementById("closeActivityHubBtn");
+  if (!openBtn || !modal) return;
+
+  const closeActivityHub = () => {
+    modal.classList.add("hidden");
+    if (typeof syncBodyScroll === "function") syncBodyScroll();
+  };
+
+  openBtn.addEventListener("click", () => {
+    if (typeof closeToolsMenu === "function") closeToolsMenu();
+    modal.classList.remove("hidden");
+    if (typeof syncBodyScroll === "function") syncBodyScroll();
+  });
+
+  closeBtn?.addEventListener("click", closeActivityHub);
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) closeActivityHub();
+  });
+
+  // Auto-close Activity Hub when launching any of its 3 sub-views
+  ["openWatchHistoryBtn", "openRecapBtn", "openStatsBtn"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", closeActivityHub, true);
+  });
+})();
