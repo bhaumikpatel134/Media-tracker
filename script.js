@@ -6513,7 +6513,7 @@ if ("serviceWorker" in navigator) {
         btn.disabled = true;
         btn.textContent = "Updating…";
       }
-      try { sessionStorage.setItem("mt_just_updated", "0.9.7"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", "0.9.8"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
@@ -7864,6 +7864,46 @@ function mapFriendlyAirStatus(rawStatus) {
   return "";
 }
 
+function normalizeCalendarTitle(title) {
+  return String(title || "")
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s*[:\-–]\s*(season|part|cour)\s*\d+.*$/i, "")
+    .replace(/\s+(season|part|cour)\s*\d+.*$/i, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+async function fetchAnimeJikanFallback(item) {
+  const ext = String(item.externalId || "");
+  const cleanTitle = normalizeCalendarTitle(item.title);
+  try {
+    let data = null;
+    if (ext.startsWith("mal_")) {
+      const malId = ext.replace("mal_", "");
+      const r = await fetch(`https://api.jikan.moe/v4/anime/${encodeURIComponent(malId)}/full`);
+      if (r.ok) {
+        const j = await r.json();
+        data = j?.data || null;
+      }
+    } else {
+      const q = cleanTitle || item.title;
+      const r = await fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=1&sfw=true`);
+      if (r.ok) {
+        const j = await r.json();
+        data = j?.data?.[0] || null;
+      }
+    }
+    if (!data) return null;
+    const friendlyStatus = mapFriendlyAirStatus(data.status || (data.airing ? "RELEASING" : ""));
+    if (data.airing && data.broadcast?.day && data.broadcast?.time) {
+      return { airMs: null, label: "", statusLabel: `${data.broadcast.day}s` };
+    }
+    return friendlyStatus ? { airMs: null, label: "", statusLabel: friendlyStatus } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchAnimeNextAiring(item, attempt = 0) {
   const ext = String(item.externalId || "");
   let idVar = "";
@@ -7890,75 +7930,52 @@ async function fetchAnimeNextAiring(item, attempt = 0) {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ query, variables: vars })
     });
-    if (resp.status === 429 && attempt < 1) {
-      await new Promise((r) => setTimeout(r, 900));
-      return fetchAnimeNextAiring(item, attempt + 1);
+    if (resp.status === 429) {
+      if (attempt < 1) {
+        await new Promise((r) => setTimeout(r, 900));
+        return fetchAnimeNextAiring(item, attempt + 1);
+      }
+      return fetchAnimeJikanFallback(item);
     }
-    if (!resp.ok) return null;
+    if (!resp.ok) return fetchAnimeJikanFallback(item);
     const json = await resp.json();
     const media = json?.data?.Media;
-    if (!media) return null;
+    if (!media) return fetchAnimeJikanFallback(item);
     const ep = media.nextAiringEpisode;
     const friendlyStatus = mapFriendlyAirStatus(media.status);
     if (ep?.airingAt) {
       return { airMs: ep.airingAt * 1000, label: `Ep ${ep.episode}`, statusLabel: friendlyStatus };
     }
-    return friendlyStatus ? { airMs: null, label: "", statusLabel: friendlyStatus } : null;
+    if (friendlyStatus) return { airMs: null, label: "", statusLabel: friendlyStatus };
+    return fetchAnimeJikanFallback(item);
   } catch {
-    return null;
-  }
-}
-
-
-async function fetchComicStatus(item, attempt = 0) {
-  const ext = String(item.externalId || "");
-  let idVar = "";
-  let args = "search: $search, type: MANGA, isAdult: false, format_not_in: [NOVEL]";
-  const vars = { search: item.title };
-  if (ext.startsWith("anilist_manga_") || ext.startsWith("anilist:")) {
-    idVar = ", $id: Int";
-    args = "id: $id, type: MANGA";
-    vars.id = Number(ext.replace(/^(anilist_manga_|anilist:)/, ""));
-  } else if (ext.startsWith("mal_manga_")) {
-    idVar = ", $idMal: Int";
-    args = "idMal: $idMal, type: MANGA";
-    vars.idMal = Number(ext.replace("mal_manga_", ""));
-  }
-  const query = `query ($search: String${idVar}) {
-    Media(${args}) { status }
-  }`;
-  try {
-    const resp = await fetch("https://graphql.anilist.co", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ query, variables: vars })
-    });
-    if (resp.status === 429 && attempt < 1) {
-      await new Promise((r) => setTimeout(r, 900));
-      return fetchComicStatus(item, attempt + 1);
-    }
-    if (!resp.ok) return null;
-    const json = await resp.json();
-    const rawStatus = json?.data?.Media?.status || "";
-    const friendly = mapFriendlyAirStatus(rawStatus);
-    return friendly ? { airMs: null, label: "", statusLabel: friendly } : null;
-  } catch {
-    return null;
+    return fetchAnimeJikanFallback(item);
   }
 }
 
 async function fetchTVMazeNextAiring(item, attempt = 0) {
   const ext = String(item.externalId || "");
-  if (!ext.startsWith("tvmaze_")) return null;
-  const tvId = ext.replace("tvmaze_", "");
   try {
-    const res = await fetch(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`);
-    if (res.status === 429 && attempt < 1) {
-      await new Promise((r) => setTimeout(r, 900));
-      return fetchTVMazeNextAiring(item, attempt + 1);
+    let show = null;
+    if (ext.startsWith("tvmaze_")) {
+      const tvId = ext.replace("tvmaze_", "");
+      const res = await fetch(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`);
+      if (res.status === 429 && attempt < 1) {
+        await new Promise((r) => setTimeout(r, 900));
+        return fetchTVMazeNextAiring(item, attempt + 1);
+      }
+      if (res.ok) show = await res.json();
+    } else {
+      const clean = normalizeCalendarTitle(item.title);
+      const q = clean || item.title;
+      const res = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(q)}&embed=nextepisode`);
+      if (res.status === 429 && attempt < 1) {
+        await new Promise((r) => setTimeout(r, 900));
+        return fetchTVMazeNextAiring(item, attempt + 1);
+      }
+      if (res.ok) show = await res.json();
     }
-    if (!res.ok) return null;
-    const show = await res.json();
+    if (!show) return null;
     const friendlyStatus = mapFriendlyAirStatus(show?.status);
     const nextEp = show?._embedded?.nextepisode;
     if (nextEp?.airstamp) {
@@ -8176,13 +8193,26 @@ async function loadCalendarSchedule(force = false) {
       }
     }
 
-    const hasAnyAir = results.some((r) => Boolean(r.airMs));
+    const prevById = new Map((prevCached?.results || []).map((r) => [r.id, r]));
+    const mergedResults = results.map((r) => {
+      if (r.airMs) return r;
+      const prev = prevById.get(r.id);
+      if (prev?.airMs && prev.airMs > Date.now() - 6 * 3600 * 1000) {
+        return { ...r, airMs: prev.airMs, epLabel: prev.epLabel || r.epLabel, statusLabel: prev.statusLabel || r.statusLabel };
+      }
+      return r;
+    });
+
+    const hasAnyAir = mergedResults.some((r) => Boolean(r.airMs));
     const prevHadAir = Boolean(prevCached?.results?.some((r) => Boolean(r.airMs)));
     if (!hasAnyAir && prevHadAir && force) {
       renderCalendarResults(prevCached.results, prevCached.ts);
       showToast("Rate-limited — kept your last schedule");
       return;
     }
+
+    results.length = 0;
+    results.push(...mergedResults);
 
     const ts = Date.now();
     try {
