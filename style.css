@@ -4999,3 +4999,95 @@ body.select-mode .grid-card .grid-select-check.is-checked {
 @media (display-mode: standalone) {
   .wh-page-header { padding-top: 18px; }
 }
+
+
+/* ===== v4.1.32 Additions: SW Update Toast & Watch History Notes ===== */
+.sw-update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: var(--surface-2, #232836);
+  color: var(--text, #f3f4f6);
+  border: 1px solid var(--border-strong, rgba(255,255,255,0.16));
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.sw-update-dismiss {
+  background: transparent;
+  border: 0;
+  color: var(--text-muted, #94a3b8);
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.wh-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.wh-row-note {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--text-muted, #94a3b8);
+  line-height: 1.35;
+}
+.wh-mini-rating {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--surface-2, #232836);
+  color: var(--primary, #f5b942);
+}
+
+
+/* ===== Watch History Note Modal ===== */
+#whNoteModal {
+  z-index: 320;
+}
+.wh-note-card {
+  width: min(92vw, 420px);
+}
+.wh-note-subtitle {
+  font-size: 0.84rem;
+  color: var(--text-muted, #94a3b8);
+  margin: -4px 0 12px;
+}
+.wh-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wh-note-textarea,
+.wh-note-rating-input {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(255,255,255,0.12));
+  background: var(--surface-2, #1b202d);
+  color: var(--text, #f3f4f6);
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 0.92rem;
+}
+.wh-note-textarea {
+  resize: vertical;
+  min-height: 82px;
+}
+.wh-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = "media-tracker-v4.1.31";
+const CACHE_NAME = "media-tracker-v4.1.32";
 const IMAGE_CACHE_NAME = "media-tracker-images-v1";
 const FIREBASE_SDK = ["app", "auth", "firestore"].map(
   (name) => `https://www.gstatic.com/firebasejs/10.12.2/firebase-${name}.js`
@@ -6,9 +6,9 @@ const FIREBASE_SDK = ["app", "auth", "firestore"].map(
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=4.1.31",
-  "./script.js?v=4.1.31",
-  "./appearance.js?v=4.1.31",
+  "./style.css?v=4.1.32",
+  "./script.js?v=4.1.32",
+  "./appearance.js?v=4.1.32",
   "./manifest.json",
   "./logo.png",
   "./icon-192.png",
@@ -70,4 +70,10 @@ self.addEventListener("fetch", (event) => {
     }
     return response;
   }).catch(() => caches.match(event.request)));
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });

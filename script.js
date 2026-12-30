@@ -561,6 +561,7 @@ function syncModalScrollState() {
   const calOpen = document.getElementById("calendarModal") && !document.getElementById("calendarModal").classList.contains("hidden");
   const historyOpen = document.getElementById("watchHistoryModal") && !document.getElementById("watchHistoryModal").classList.contains("hidden");
   const recapOpen = document.getElementById("recapModal") && !document.getElementById("recapModal").classList.contains("hidden");
+  const whNoteOpen = document.getElementById("whNoteModal") && !document.getElementById("whNoteModal").classList.contains("hidden");
   const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
   const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
   const anyOpen =
@@ -577,6 +578,7 @@ function syncModalScrollState() {
     calOpen ||
     historyOpen ||
     recapOpen ||
+    whNoteOpen ||
     pickerOpen ||
     deleteSheetOpen;
   const wasOpen = document.body.classList.contains("modal-open");
@@ -6462,7 +6464,50 @@ syncFilterStatusOptions();
 setAuthMode(false);
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  let swRefreshing = false;
+  function showSwUpdateToast(worker) {
+    if (document.getElementById("swUpdateToast")) return;
+    const toast = document.createElement("div");
+    toast.id = "swUpdateToast";
+    toast.className = "sw-update-toast";
+    toast.setAttribute("role", "status");
+    toast.innerHTML = `
+      <span>Update ready</span>
+      <button type="button" class="btn btn-primary btn-sm" id="swUpdateReloadBtn">Reload</button>
+      <button type="button" class="sw-update-dismiss" id="swUpdateDismissBtn" aria-label="Dismiss">&times;</button>
+    `;
+    document.body.appendChild(toast);
+    toast.querySelector("#swUpdateReloadBtn")?.addEventListener("click", () => {
+      if (worker && worker.postMessage) {
+        worker.postMessage({ type: "SKIP_WAITING" });
+      }
+      setTimeout(() => window.location.reload(), 150);
+    });
+    toast.querySelector("#swUpdateDismissBtn")?.addEventListener("click", () => {
+      toast.remove();
+    });
+  }
+
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      showSwUpdateToast(reg.waiting);
+    }
+    reg.addEventListener("updatefound", () => {
+      const installing = reg.installing;
+      if (!installing) return;
+      installing.addEventListener("statechange", () => {
+        if (installing.state === "installed" && navigator.serviceWorker.controller) {
+          showSwUpdateToast(installing);
+        }
+      });
+    });
+  }).catch(() => {});
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (swRefreshing) return;
+    swRefreshing = true;
+    window.location.reload();
+  });
 }
 
 
@@ -9145,10 +9190,24 @@ function renderWatchHistoryModal() {
 
       const meta = document.createElement("div");
       meta.className = "wh-row-main";
+      const safeUserNote = String(ev.userNote || "").replace(/</g, "&lt;");
+      const ratingPill = ev.miniRating ? `<span class="wh-mini-rating">★ ${ev.miniRating}/10</span>` : "";
       meta.innerHTML = `
-        <div class="wh-row-title">${String(ev.title).replace(/</g, "&lt;")}</div>
+        <div class="wh-row-title">${String(ev.title).replace(/</g, "&lt;")} ${ratingPill}</div>
         <div class="wh-row-sub">${ev.category} · ${unitLabel}${badge} · ${timeStr}</div>
+        ${safeUserNote ? `<div class="wh-row-note">${safeUserNote}</div>` : ""}
       `;
+
+      const actionsWrap = document.createElement("div");
+      actionsWrap.className = "wh-row-actions";
+
+      const noteBtn = document.createElement("button");
+      noteBtn.type = "button";
+      noteBtn.className = "btn btn-secondary btn-sm wh-note-btn";
+      noteBtn.textContent = (ev.userNote || ev.miniRating) ? "Edit" : "Note";
+      noteBtn.addEventListener("click", () => {
+        openWhNoteModal(ev, unitLabel);
+      });
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
@@ -9160,7 +9219,8 @@ function renderWatchHistoryModal() {
         showToast("Removed from history");
       });
 
-      row.append(meta, delBtn);
+      actionsWrap.append(noteBtn, delBtn);
+      row.append(meta, actionsWrap);
       section.appendChild(row);
     });
 
@@ -10113,3 +10173,199 @@ function openQuickTimestampEditor(item) {
   if (typeof syncModalScrollState === "function") syncModalScrollState();
   setTimeout(() => input.focus(), 40);
 }
+
+
+/* ===== External Import (MAL XML / CSV / JSON) ===== */
+(() => {
+  const btn = document.getElementById("importExternalBtn");
+  if (!btn) return;
+
+  function mapExternalStatus(raw, isReading = false) {
+    const s = String(raw || "").toLowerCase();
+    if (s.includes("watch") || s.includes("current")) return isReading ? "Reading" : "Watching";
+    if (s.includes("read")) return "Reading";
+    if (s.includes("complet") || s.includes("finish") || s.includes("done")) return "Completed";
+    if (s.includes("drop")) return "Dropped";
+    if (s.includes("hold") || s.includes("pause")) return "On Hold";
+    return isReading ? "Plan to Read" : "Plan to Watch";
+  }
+
+  function parseMalXml(text) {
+    const doc = new DOMParser().parseFromString(text, "text/xml");
+    const nodes = Array.from(doc.querySelectorAll("anime, manga"));
+    return nodes.map((n) => {
+      const isManga = n.tagName.toLowerCase() === "manga";
+      const title = (n.querySelector("series_title, manga_title")?.textContent || "").trim();
+      if (!title) return null;
+      const watched = parseInt(n.querySelector("my_watched_episodes, my_read_chapters")?.textContent || "0", 10) || 0;
+      const total = parseInt(n.querySelector("series_episodes, manga_chapters")?.textContent || "0", 10) || 0;
+      const score = parseFloat(n.querySelector("my_score")?.textContent || "0") || 0;
+      const status = mapExternalStatus(n.querySelector("my_status")?.textContent || "", isManga);
+      return {
+        title,
+        category: isManga ? "Comic" : "Anime",
+        status,
+        currentEpisode: watched,
+        totalEpisodes: total,
+        rating: score > 0 ? score : null
+      };
+    }).filter(Boolean);
+  }
+
+  function parseSimpleCsv(text) {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) return [];
+    const headers = lines[0].split(",").map((h) => h.replace(/^"|"$/g, "").trim().toLowerCase());
+    const idx = (names) => headers.findIndex((h) => names.some((n) => h.includes(n)));
+    const iTitle = idx(["title", "name"]);
+    const iCat = idx(["category", "type", "media"]);
+    const iStatus = idx(["status"]);
+    const iEp = idx(["progress", "episode", "chapter", "watched"]);
+    const iTotal = idx(["total"]);
+    const iScore = idx(["score", "rating"]);
+    if (iTitle === -1) return [];
+    return lines.slice(1).map((line) => {
+      const cols = line.split(",").map((c) => c.replace(/^"|"$/g, "").trim());
+      const title = cols[iTitle] || "";
+      if (!title) return null;
+      const catRaw = (iCat !== -1 ? cols[iCat] : "Anime") || "Anime";
+      const category = /manga|comic|manhwa/i.test(catRaw) ? "Comic"
+        : /movie|film/i.test(catRaw) ? "Movie"
+        : /k.?drama/i.test(catRaw) ? "K-Drama"
+        : /series|tv/i.test(catRaw) ? "Series" : "Anime";
+      return {
+        title,
+        category,
+        status: mapExternalStatus(iStatus !== -1 ? cols[iStatus] : "", category === "Comic"),
+        currentEpisode: iEp !== -1 ? (parseInt(cols[iEp], 10) || 0) : 0,
+        totalEpisodes: iTotal !== -1 ? (parseInt(cols[iTotal], 10) || 0) : 0,
+        rating: iScore !== -1 && parseFloat(cols[iScore]) > 0 ? parseFloat(cols[iScore]) : null
+      };
+    }).filter(Boolean);
+  }
+
+  btn.addEventListener("click", () => {
+    if (typeof closeToolsMenu === "function") closeToolsMenu();
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".xml,.csv,.json";
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        let parsed = [];
+        if (file.name.toLowerCase().endsWith(".xml") || text.trim().startsWith("<")) {
+          parsed = parseMalXml(text);
+        } else if (file.name.toLowerCase().endsWith(".csv")) {
+          parsed = parseSimpleCsv(text);
+        } else {
+          const json = JSON.parse(text);
+          if (Array.isArray(json)) {
+            parsed = json.filter((x) => x && x.title);
+          } else if (json && Array.isArray(json.entries)) {
+            parsed = json.entries.filter((x) => x && x.title);
+          }
+        }
+        if (!parsed.length) {
+          showToast("No valid entries found in file");
+          return;
+        }
+        const existingKeys = new Set(entries.map((e) => `${String(e.title).toLowerCase()}__${String(e.category).toLowerCase()}`));
+        const fresh = parsed.filter((p) => !existingKeys.has(`${String(p.title).toLowerCase()}__${String(p.category).toLowerCase()}`));
+        const dupes = parsed.length - fresh.length;
+        const ok = window.confirm(`Found ${parsed.length} title(s): ${fresh.length} new, ${dupes} duplicate(s) skipped. Import now?`);
+        if (!ok || !fresh.length) return;
+        const now = Date.now();
+        fresh.forEach((p, idx) => {
+          entries.push({
+            id: `ext_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+            title: p.title,
+            category: p.category || "Anime",
+            status: p.status || "Plan to Watch",
+            currentEpisode: Number(p.currentEpisode) || 0,
+            totalEpisodes: Number(p.totalEpisodes) || 0,
+            rating: p.rating ?? null,
+            notes: "",
+            lists: [],
+            updatedAt: now
+          });
+        });
+        if (typeof saveEntries === "function") saveEntries();
+        if (typeof render === "function") render();
+        showToast(`Imported ${fresh.length} title(s)`);
+      } catch (err) {
+        showToast("Could not parse import file");
+      }
+    });
+    input.click();
+  });
+})();
+
+
+/* ===== Watch History Note & Mini-Rating Modal ===== */
+let activeWhNoteEventId = null;
+
+function openWhNoteModal(ev, unitLabel) {
+  const modal = document.getElementById("whNoteModal");
+  const sub = document.getElementById("whNoteSubtitle");
+  const textInput = document.getElementById("whNoteTextInput");
+  const ratingInput = document.getElementById("whNoteRatingInput");
+  if (!modal || !textInput || !ratingInput) return;
+
+  activeWhNoteEventId = String(ev.id);
+  if (sub) sub.textContent = `${ev.title} · ${unitLabel}`;
+  textInput.value = String(ev.userNote || "");
+  ratingInput.value = ev.miniRating != null ? String(ev.miniRating) : "";
+
+  modal.classList.remove("hidden");
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
+  setTimeout(() => textInput.focus(), 40);
+}
+
+function closeWhNoteModal() {
+  const modal = document.getElementById("whNoteModal");
+  if (!modal) return;
+  activeWhNoteEventId = null;
+  modal.classList.add("hidden");
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
+}
+
+(() => {
+  const modal = document.getElementById("whNoteModal");
+  if (!modal) return;
+  document.getElementById("closeWhNoteBtn")?.addEventListener("click", closeWhNoteModal);
+  document.getElementById("cancelWhNoteBtn")?.addEventListener("click", closeWhNoteModal);
+  modal.addEventListener("click", (e) => {
+    if (e.target.id === "whNoteModal") closeWhNoteModal();
+  });
+  document.getElementById("clearWhNoteBtn")?.addEventListener("click", () => {
+    const textInput = document.getElementById("whNoteTextInput");
+    const ratingInput = document.getElementById("whNoteRatingInput");
+    if (textInput) textInput.value = "";
+    if (ratingInput) ratingInput.value = "";
+  });
+  document.getElementById("whNoteForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!activeWhNoteEventId) return;
+    const textInput = document.getElementById("whNoteTextInput");
+    const ratingInput = document.getElementById("whNoteRatingInput");
+    const noteVal = (textInput?.value || "").trim();
+    const rawRating = (ratingInput?.value || "").trim();
+    let parsedRating = null;
+    if (rawRating !== "") {
+      const n = Number(rawRating);
+      if (Number.isFinite(n)) parsedRating = Math.max(1, Math.min(10, n));
+    }
+    const all = loadWatchHistory();
+    const target = all.find((x) => String(x?.id ?? "") === activeWhNoteEventId);
+    if (target) {
+      target.userNote = noteVal;
+      target.miniRating = parsedRating;
+      saveWatchHistory(all);
+      renderWatchHistoryModal();
+      showToast(noteVal || parsedRating != null ? "History note saved" : "History note cleared");
+    }
+    closeWhNoteModal();
+  });
+})();
