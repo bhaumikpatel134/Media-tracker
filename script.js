@@ -6513,7 +6513,7 @@ if ("serviceWorker" in navigator) {
         btn.disabled = true;
         btn.textContent = "Updating…";
       }
-      try { sessionStorage.setItem("mt_just_updated", "0.9.10"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", "4.1.40"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
@@ -7842,7 +7842,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v330";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v440";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 
 function formatAirCountdown(airMs) {
@@ -7882,6 +7882,25 @@ function normalizeCalendarTitle(title) {
     .trim();
 }
 
+function estimateNextBroadcastMs(dayName, timeText) {
+  const days = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+  const normalizedDay = String(dayName || "").toLowerCase().replace(/s$/, "");
+  const day = days[normalizedDay];
+  const match = String(timeText || "").match(/^(\d{1,2}):(\d{2})/);
+  if (day === undefined || !match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  // Jikan broadcast times are normally Japan Standard Time (UTC+9).
+  const now = new Date();
+  const jstNow = new Date(now.getTime() + 9 * 3600000);
+  const jstTarget = new Date(Date.UTC(jstNow.getUTCFullYear(), jstNow.getUTCMonth(), jstNow.getUTCDate(), hour, minute));
+  let delta = (day - jstNow.getUTCDay() + 7) % 7;
+  jstTarget.setUTCDate(jstTarget.getUTCDate() + delta);
+  if (jstTarget.getTime() <= jstNow.getTime()) jstTarget.setUTCDate(jstTarget.getUTCDate() + 7);
+  return jstTarget.getTime() - 9 * 3600000;
+}
+
 async function fetchAnimeJikanFallback(item) {
   const ext = String(item.externalId || "");
   const cleanTitle = normalizeCalendarTitle(item.title);
@@ -7889,23 +7908,23 @@ async function fetchAnimeJikanFallback(item) {
     let data = null;
     if (ext.startsWith("mal_")) {
       const malId = ext.replace("mal_", "");
-      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime/${encodeURIComponent(malId)}/full`, {}, 3500);
-      if (r.ok) {
-        const j = await r.json();
-        data = j?.data || null;
-      }
+      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime/${encodeURIComponent(malId)}/full`, {}, 4500);
+      if (r.ok) data = (await r.json())?.data || null;
     } else {
       const q = cleanTitle || item.title;
-      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=1&sfw=true`, {}, 3500);
+      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=5&sfw=true`, {}, 4500);
       if (r.ok) {
-        const j = await r.json();
-        data = j?.data?.[0] || null;
+        const list = (await r.json())?.data || [];
+        const norm = normalizeTitle(item.title);
+        data = list.find((x) => normalizeTitle(x.title || "") === norm || normalizeTitle(x.title_english || "") === norm) || list[0] || null;
       }
     }
     if (!data) return null;
     const friendlyStatus = mapFriendlyAirStatus(data.status || (data.airing ? "RELEASING" : ""));
     if (data.airing && data.broadcast?.day && data.broadcast?.time) {
-      return { airMs: null, label: "", statusLabel: `${data.broadcast.day}s` };
+      const airMs = estimateNextBroadcastMs(data.broadcast.day, data.broadcast.time);
+      if (airMs) return { airMs, label: "Next episode (estimated)", statusLabel: friendlyStatus || "Airing", dateConfidence: "Estimated", dateSource: "Jikan broadcast schedule" };
+      return { airMs: null, label: "", statusLabel: friendlyStatus || "Airing" };
     }
     return friendlyStatus ? { airMs: null, label: "", statusLabel: friendlyStatus } : null;
   } catch {
@@ -7946,14 +7965,14 @@ async function fetchAnimeNextAiring(item, attempt = 0) {
       }
       return fetchAnimeJikanFallback(item);
     }
-    if (!resp.ok) return resp.status === 429 ? fetchAnimeJikanFallback(item) : null;
+    if (!resp.ok) return fetchAnimeJikanFallback(item);
     const json = await resp.json();
     const media = json?.data?.Media;
-    if (!media) return null;
+    if (!media) return fetchAnimeJikanFallback(item);
     const ep = media.nextAiringEpisode;
     const friendlyStatus = mapFriendlyAirStatus(media.status);
     if (ep?.airingAt) {
-      return { airMs: ep.airingAt * 1000, label: `Ep ${ep.episode}`, statusLabel: friendlyStatus };
+      return { airMs: ep.airingAt * 1000, label: `Ep ${ep.episode}`, statusLabel: friendlyStatus, dateConfidence: "Confirmed", dateSource: "AniList" };
     }
     return friendlyStatus ? { airMs: null, label: "", statusLabel: friendlyStatus } : null;
   } catch {
@@ -7967,7 +7986,7 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
     let show = null;
     if (ext.startsWith("tvmaze_")) {
       const tvId = ext.replace("tvmaze_", "");
-      const res = await fetchWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`, {}, 3500);
+      const res = await fetchWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`, {}, 4500);
       if (res.status === 429 && attempt < 1) {
         await new Promise((r) => setTimeout(r, 900));
         return fetchTVMazeNextAiring(item, attempt + 1);
@@ -7976,12 +7995,28 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
     } else {
       const clean = normalizeCalendarTitle(item.title);
       const q = clean || item.title;
-      const res = await fetchWithTimeout(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(q)}&embed=nextepisode`, {}, 3500);
+      const res = await fetchWithTimeout(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(q)}`, {}, 4500);
       if (res.status === 429 && attempt < 1) {
         await new Promise((r) => setTimeout(r, 900));
         return fetchTVMazeNextAiring(item, attempt + 1);
       }
-      if (res.ok) show = await res.json();
+      if (res.ok) {
+        const hits = await res.json();
+        const wanted = normalizeTitle(item.title);
+        const ranked = (Array.isArray(hits) ? hits : []).map((hit) => {
+          const candidate = hit?.show;
+          const names = [candidate?.name, ...(candidate?.aliases || [])].filter(Boolean).map(normalizeTitle);
+          const exact = names.includes(wanted);
+          const score = exact ? 100 : Math.max(0, Number(hit.score) || 0) * 50;
+          return { candidate, score };
+        }).filter((x) => x.candidate).sort((a, b) => b.score - a.score);
+        const bestHit = ranked[0];
+        const best = bestHit && (bestHit.score >= 22 || bestHit.score === 100) ? bestHit.candidate : null;
+        if (best) {
+          const detail = await fetchWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(best.id)}?embed=nextepisode`, {}, 4500);
+          if (detail.ok) show = await detail.json();
+        }
+      }
     }
     if (!show) return null;
     const friendlyStatus = mapFriendlyAirStatus(show?.status);
@@ -7992,7 +8027,9 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
         return {
           airMs,
           label: nextEp.season && nextEp.number ? `S${nextEp.season} E${nextEp.number}` : "Next ep",
-          statusLabel: friendlyStatus
+          statusLabel: friendlyStatus,
+          dateConfidence: "Confirmed",
+          dateSource: "TVmaze"
         };
       }
     }
@@ -8011,115 +8048,120 @@ function renderCalendarResults(results, updatedTs) {
   }
 
   const now = Date.now();
-  const dayMs = 86400000;
-  const groups = [
-    { key: "today", title: "Today / Next 24h", items: [] },
-    { key: "week", title: "This Week", items: [] },
-    { key: "later", title: "Upcoming", items: [] },
-    { key: "none", title: "No Upcoming Schedule", items: [] }
-  ];
-
+  const todayKey = new Date().toLocaleDateString("en-CA");
+  const dated = new Map();
+  const unscheduled = [];
   results.forEach((r) => {
-    if (!r.airMs) {
-      groups[3].items.push(r);
-    } else if (r.airMs - now <= dayMs) {
-      groups[0].items.push(r);
-    } else if (r.airMs - now <= 7 * dayMs) {
-      groups[1].items.push(r);
-    } else {
-      groups[2].items.push(r);
+    if (!r.airMs || !Number.isFinite(Number(r.airMs))) {
+      unscheduled.push(r);
+      return;
     }
+    const key = new Date(r.airMs).toLocaleDateString("en-CA");
+    if (!dated.has(key)) dated.set(key, []);
+    dated.get(key).push(r);
   });
 
   body.innerHTML = "";
-  groups.forEach((g) => {
-    if (!g.items.length) return;
-    g.items.sort((a, b) => (a.airMs || Infinity) - (b.airMs || Infinity));
-    const sec = document.createElement("div");
+  const dateKeys = [...dated.keys()].sort();
+  dateKeys.forEach((key) => {
+    const items = dated.get(key).sort((a, b) => a.airMs - b.airMs);
+    const date = new Date(`${key}T12:00:00`);
+    const dayDiff = Math.round((Date.parse(`${key}T00:00:00`) - Date.parse(`${todayKey}T00:00:00`)) / 86400000);
+    const heading = dayDiff === 0 ? "Today" : dayDiff === 1 ? "Tomorrow" : date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+    const sec = document.createElement("section");
     sec.className = "calendar-group";
     const head = document.createElement("div");
     head.className = "calendar-group-head";
-    const isUnscheduled = g.key === "none";
-    const titleSpan = document.createElement("span");
-    titleSpan.textContent = `${g.title} (${g.items.length})`;
-    head.appendChild(titleSpan);
-
-    let rowsWrap = sec;
-    if (isUnscheduled) {
-      const toggleBtn = document.createElement("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "btn btn-secondary btn-sm calendar-toggle-btn";
-      toggleBtn.textContent = "Show";
-      rowsWrap = document.createElement("div");
-      rowsWrap.className = "calendar-group-rows hidden";
-      toggleBtn.addEventListener("click", () => {
-        const isHidden = rowsWrap.classList.toggle("hidden");
-        toggleBtn.textContent = isHidden ? "Show" : "Hide";
-      });
-      head.appendChild(toggleBtn);
-    }
+    const title = document.createElement("span");
+    title.textContent = `${heading} · ${items.length}`;
+    head.appendChild(title);
     sec.appendChild(head);
-    if (isUnscheduled) sec.appendChild(rowsWrap);
-
-    g.items.forEach((r) => {
-      const row = document.createElement("div");
-      row.className = "calendar-row";
-      if (r.poster) {
-        const img = document.createElement("img");
-        img.className = "calendar-thumb";
-        img.src = upgradePosterUrl(r.poster);
-        img.alt = "";
-        img.loading = "lazy";
-        row.appendChild(img);
-      }
-      const meta = document.createElement("div");
-      meta.className = "calendar-meta";
-      const t = document.createElement("div");
-      t.className = "calendar-title";
-      t.textContent = r.title;
-      const sub = document.createElement("div");
-      sub.className = "calendar-sub calendar-chips";
-      const catChip = document.createElement("span");
-      catChip.className = "cal-chip cal-chip-cat";
-      catChip.textContent = r.category;
-      sub.appendChild(catChip);
-      if (r.epLabel) {
-        const epChip = document.createElement("span");
-        epChip.className = "cal-chip cal-chip-ep";
-        epChip.textContent = r.epLabel;
-        sub.appendChild(epChip);
-      }
-      const dateChip = document.createElement("span");
-      if (r.airMs) {
-        dateChip.className = "cal-chip cal-chip-date";
-        dateChip.textContent = new Date(r.airMs).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-      } else {
-        dateChip.className = "cal-chip cal-chip-muted";
-        dateChip.textContent = r.statusLabel || "No date yet";
-      }
-      sub.appendChild(dateChip);
-      meta.append(t, sub);
-
-      const badge = document.createElement("span");
-      badge.className = "calendar-badge";
-      badge.textContent = r.airMs ? formatAirCountdown(r.airMs) : "—";
-
-      row.append(meta, badge);
-      row.addEventListener("click", () => {
-        const found = entries.find((e) => e.id === r.id);
-        if (found) {
-          closeCalendarModal();
-          openDetailsSheet(found);
-        }
-      });
-      rowsWrap.appendChild(row);
-    });
+    items.forEach((r) => sec.appendChild(createCalendarRow(r)));
     body.appendChild(sec);
   });
 
-  if (!results.length) {
-    body.innerHTML = '<div class="discover-loading">No active or planned titles found for schedule & status checks.</div>';
+  if (unscheduled.length) {
+    const sec = document.createElement("section");
+    sec.className = "calendar-group";
+    const head = document.createElement("div");
+    head.className = "calendar-group-head";
+    const title = document.createElement("span");
+    title.textContent = `No confirmed date · ${unscheduled.length}`;
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "btn btn-secondary btn-sm calendar-toggle-btn";
+    toggleBtn.textContent = "Show";
+    const rowsWrap = document.createElement("div");
+    rowsWrap.className = "calendar-group-rows hidden";
+    toggleBtn.addEventListener("click", () => {
+      const hidden = rowsWrap.classList.toggle("hidden");
+      toggleBtn.textContent = hidden ? "Show" : "Hide";
+    });
+    head.append(title, toggleBtn);
+    unscheduled.forEach((r) => rowsWrap.appendChild(createCalendarRow(r)));
+    sec.append(head, rowsWrap);
+    body.appendChild(sec);
   }
+
+  if (!results.length) {
+    body.innerHTML = '<div class="discover-loading">No eligible titles found. Add titles to Watching, Reading, Plan to Watch or Plan to Read to see their schedules.</div>';
+  }
+}
+
+function createCalendarRow(r) {
+  const row = document.createElement("div");
+  row.className = "calendar-row";
+  if (r.poster) {
+    const img = document.createElement("img");
+    img.className = "calendar-thumb";
+    img.src = upgradePosterUrl(r.poster);
+    img.alt = "";
+    img.loading = "lazy";
+    row.appendChild(img);
+  }
+  const meta = document.createElement("div");
+  meta.className = "calendar-meta";
+  const title = document.createElement("div");
+  title.className = "calendar-title";
+  title.textContent = r.title;
+  const sub = document.createElement("div");
+  sub.className = "calendar-sub calendar-chips";
+  const cat = document.createElement("span");
+  cat.className = "cal-chip cal-chip-cat";
+  cat.textContent = r.category;
+  sub.appendChild(cat);
+  if (r.epLabel) {
+    const ep = document.createElement("span");
+    ep.className = "cal-chip cal-chip-ep";
+    ep.textContent = r.epLabel;
+    sub.appendChild(ep);
+  }
+  const date = document.createElement("span");
+  date.className = r.airMs ? "cal-chip cal-chip-date" : "cal-chip cal-chip-muted";
+  date.textContent = r.airMs
+    ? new Date(r.airMs).toLocaleString([], { hour: "2-digit", minute: "2-digit" })
+    : (r.statusLabel || "No date available");
+  sub.appendChild(date);
+  if (r.dateConfidence === "Estimated") {
+    const confidence = document.createElement("span");
+    confidence.className = "cal-chip cal-chip-muted";
+    confidence.textContent = "Estimated";
+    confidence.title = r.dateSource || "Estimated from recurring broadcast day";
+    sub.appendChild(confidence);
+  }
+  meta.append(title, sub);
+  const badge = document.createElement("span");
+  badge.className = "calendar-badge";
+  badge.textContent = r.airMs ? formatAirCountdown(r.airMs) : "—";
+  row.append(meta, badge);
+  row.addEventListener("click", () => {
+    const found = entries.find((e) => e.id === r.id);
+    if (found) {
+      closeCalendarModal();
+      openDetailsSheet(found);
+    }
+  });
+  return row;
 }
 
 async function loadCalendarSchedule(force = false) {
@@ -8144,7 +8186,8 @@ async function loadCalendarSchedule(force = false) {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Date.now() - parsed.ts < CALENDAR_TTL_MS) {
-          renderCalendarResults(parsed.results, parsed.ts);
+          const activeIds = new Set(targets.map((item) => item.id));
+          renderCalendarResults((parsed.results || []).filter((item) => activeIds.has(item.id)), parsed.ts);
           return;
         }
       }
@@ -8161,68 +8204,70 @@ async function loadCalendarSchedule(force = false) {
       if (rawPrev) prevCached = JSON.parse(rawPrev);
     } catch {}
 
-    const capped = targets.slice(0, 20);
     const results = [];
-    const batchSize = 6;
-    const overallDeadline = Date.now() + 9000;
-    for (let i = 0; i < capped.length; i += batchSize) {
-      if (Date.now() > overallDeadline && results.length > 0) break;
-      const slice = capped.slice(i, i + batchSize);
+    const batchSize = 4;
+    for (let i = 0; i < targets.length; i += batchSize) {
+      const slice = targets.slice(i, i + batchSize);
       if (body) {
-        body.innerHTML = `<div class="discover-loading">Checking schedule (${Math.min(i + slice.length, capped.length)}/${capped.length})…</div>`;
+        body.innerHTML = `<div class="discover-loading">Checking schedules (${Math.min(i + slice.length, targets.length)}/${targets.length})…</div>`;
       }
-      const batchRes = await Promise.all(
-        slice.map(async (item) => {
-          const cachedDetail = getCachedDetails(getDetailsCacheKey(item));
-          const knownStatus = mapFriendlyAirStatus(item.airStatus || cachedDetail?.airStatus || "");
-          let info = null;
-          if (item.category === "Anime") {
-            info = await fetchAnimeNextAiring(item);
-          } else if (item.category === "Series" || item.category === "K-Drama") {
-            info = await fetchTVMazeNextAiring(item);
-          } else if (item.category === "Movie") {
-            const relMs = parseReleaseDateMs(item.releaseDate || cachedDetail?.releaseDate || "");
-            const relStatus = computeMovieReleaseStatus({
-              releaseDate: item.releaseDate || cachedDetail?.releaseDate || "",
-              year: item.releaseYear || "",
-              synopsis: cachedDetail?.synopsis || "",
-              fallbackStatus: knownStatus || "Released"
-            });
-            info = { airMs: relMs && relMs > Date.now() ? relMs : null, label: "", statusLabel: relStatus.status };
-          } else if (item.category === "Comic") {
-            info = await fetchComicStatus(item);
+      const batchRes = await Promise.all(slice.map(async (item) => {
+        const cachedDetail = getCachedDetails(getDetailsCacheKey(item));
+        const knownStatus = mapFriendlyAirStatus(item.airStatus || cachedDetail?.airStatus || "");
+        let info = null;
+        if (item.category === "Anime") {
+          info = await fetchAnimeNextAiring(item);
+        } else if (item.category === "Series" || item.category === "K-Drama") {
+          info = await fetchTVMazeNextAiring(item);
+        } else if (item.category === "Movie") {
+          let releaseDate = item.releaseDate || cachedDetail?.releaseDate || "";
+          let synopsis = cachedDetail?.synopsis || "";
+          // Reuse the app's existing movie metadata fetcher when a title has no stored date.
+          if (!releaseDate && item.status === "Plan to Watch") {
+            try {
+              const details = await withTimeout(fetchMovieRichDetails(item), 7500);
+              releaseDate = details?.releaseDate || "";
+              synopsis = details?.synopsis || synopsis;
+            } catch {}
           }
-          return {
-            id: item.id,
-            title: item.title,
-            category: item.category,
-            poster: item.poster || "",
-            airMs: info?.airMs || null,
-            epLabel: info?.label || "",
-            statusLabel: info?.statusLabel || knownStatus || "No date yet"
-          };
-        })
-      );
+          const relMs = parseReleaseDateMs(releaseDate);
+          const relStatus = computeMovieReleaseStatus({ releaseDate, year: item.releaseYear || "", synopsis, fallbackStatus: knownStatus || "Released" });
+          info = { airMs: relMs && relMs > Date.now() ? relMs : null, label: "", statusLabel: relStatus.status, dateConfidence: relMs ? "Confirmed" : "" , dateSource: relMs ? "Movie metadata" : "" };
+        } else if (item.category === "Comic") {
+          // Comic APIs in this app do not expose a dependable next-chapter date.
+          // Keep known status instead of calling the missing fetchComicStatus() function.
+          const releaseDate = item.nextReleaseDate || item.releaseDate || cachedDetail?.releaseDate || "";
+          const releaseMs = parseReleaseDateMs(releaseDate);
+          info = { airMs: releaseMs && releaseMs > Date.now() ? releaseMs : null, label: "", statusLabel: knownStatus || item.airStatus || "Date unavailable", dateConfidence: releaseMs ? "Confirmed" : "", dateSource: releaseMs ? "Saved release date" : "" };
+        }
+        return {
+          id: item.id, title: item.title, category: item.category, poster: item.poster || "",
+          airMs: info?.airMs || null, epLabel: info?.label || "",
+          statusLabel: info?.statusLabel || knownStatus || "No date available",
+          dateConfidence: info?.dateConfidence || "", dateSource: info?.dateSource || ""
+        };
+      }));
       results.push(...batchRes);
-      if (i + batchSize < capped.length) {
-        await new Promise((r) => setTimeout(r, 120));
-      }
+      // Show completed batches while the remaining titles are being checked.
+      if (i + batchSize < targets.length) renderCalendarResults(results, Date.now());
     }
 
-    const prevById = new Map((prevCached?.results || []).map((r) => [r.id, r]));
+    const activeIds = new Set(targets.map((item) => item.id));
+    const prevById = new Map((prevCached?.results || []).filter((r) => activeIds.has(r.id)).map((r) => [r.id, r]));
     const mergedResults = results.map((r) => {
       if (r.airMs) return r;
       const prev = prevById.get(r.id);
       if (prev?.airMs && prev.airMs > Date.now() - 6 * 3600 * 1000) {
-        return { ...r, airMs: prev.airMs, epLabel: prev.epLabel || r.epLabel, statusLabel: prev.statusLabel || r.statusLabel };
+        return { ...r, airMs: prev.airMs, epLabel: prev.epLabel || r.epLabel, statusLabel: prev.statusLabel || r.statusLabel, dateConfidence: prev.dateConfidence || r.dateConfidence, dateSource: prev.dateSource || r.dateSource };
       }
       return r;
     });
 
     const hasAnyAir = mergedResults.some((r) => Boolean(r.airMs));
-    const prevHadAir = Boolean(prevCached?.results?.some((r) => Boolean(r.airMs)));
+    const activePrevResults = (prevCached?.results || []).filter((r) => activeIds.has(r.id));
+    const prevHadAir = activePrevResults.some((r) => Boolean(r.airMs));
     if (!hasAnyAir && prevHadAir && force) {
-      renderCalendarResults(prevCached.results, prevCached.ts);
+      renderCalendarResults(activePrevResults, prevCached.ts);
       showToast("Rate-limited — kept your last schedule");
       return;
     }
