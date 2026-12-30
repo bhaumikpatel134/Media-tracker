@@ -6501,6 +6501,17 @@ if ("serviceWorker" in navigator) {
         }
       });
     });
+
+    // Auto-check for updates whenever user wakes or returns to the app
+    const checkForSwUpdate = () => {
+      try { reg.update().catch(() => {}); } catch {}
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkForSwUpdate();
+    });
+    window.addEventListener("pageshow", () => {
+      checkForSwUpdate();
+    });
   }).catch(() => {});
 
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -10610,3 +10621,124 @@ setTimeout(() => {
   const grid = document.getElementById("entriesGrid") || document.getElementById("mediaList") || document.body;
   if (grid) _v9BadgeObserver.observe(grid, { childList: true, subtree: true });
 }, 400);
+
+
+/* ===== v4.1.34: Duplicate Cleaner Tool ===== */
+(() => {
+  const btn = document.getElementById("cleanDupesBtn");
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    if (typeof closeToolsMenu === "function") closeToolsMenu();
+    if (!Array.isArray(entries) || entries.length < 2) {
+      showToast("No duplicates found");
+      return;
+    }
+    const groups = new Map();
+    entries.forEach((e) => {
+      const key = `${String(e.title || "").trim().toLowerCase()}__${String(e.category || "").trim().toLowerCase()}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(e);
+    });
+    const dupGroups = Array.from(groups.values()).filter((g) => g.length > 1);
+    if (!dupGroups.length) {
+      showToast("Library is clean — 0 duplicates found");
+      return;
+    }
+    const extraCount = dupGroups.reduce((acc, g) => acc + (g.length - 1), 0);
+    const ok = window.confirm(`Found ${dupGroups.length} duplicate title(s) (${extraCount} extra copy/copies). Merge and keep the highest progress & rating?`);
+    if (!ok) return;
+
+    const preSnapshot = JSON.stringify(entries);
+    const kept = [];
+    groups.forEach((g) => {
+      if (g.length === 1) {
+        kept.push(g[0]);
+        return;
+      }
+      g.sort((a, b) => (Number(b.currentEpisode) || 0) - (Number(a.currentEpisode) || 0) || (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+      const base = { ...g[0] };
+      const bestRating = g.map((x) => Number(x.rating)).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => b - a)[0];
+      if (bestRating != null) base.rating = bestRating;
+      const mergedLists = new Set(base.lists || []);
+      g.forEach((x) => (x.lists || []).forEach((l) => mergedLists.add(l)));
+      base.lists = Array.from(mergedLists);
+      base.updatedAt = Date.now();
+      kept.push(base);
+    });
+
+    entries.length = 0;
+    kept.forEach((item) => entries.push(item));
+    if (typeof saveEntries === "function") saveEntries();
+    if (typeof render === "function") render();
+
+    if (typeof showUndoToast === "function") {
+      showUndoToast(`Merged ${extraCount} duplicate(s)`, () => {
+        try {
+          const restored = JSON.parse(preSnapshot);
+          if (Array.isArray(restored)) {
+            entries.length = 0;
+            restored.forEach((item) => entries.push(item));
+            if (typeof saveEntries === "function") saveEntries();
+            if (typeof render === "function") render();
+            showToast("Duplicate merge undone");
+          }
+        } catch {}
+      }, 7000);
+    } else {
+      showToast(`Merged ${extraCount} duplicate(s)`);
+    }
+  });
+})();
+
+/* ===== v4.1.34: Watch History Streak & Weekly Pace Banner ===== */
+function renderWatchHistoryStreakBanner() {
+  const filtersEl = document.getElementById("watchHistoryFilters");
+  if (!filtersEl) return;
+  const list = typeof loadWatchHistory === "function" ? loadWatchHistory() : [];
+  let banner = document.getElementById("whStreakBanner");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "whStreakBanner";
+    banner.className = "wh-streak-banner";
+    filtersEl.insertAdjacentElement("beforebegin", banner);
+  }
+  if (!list.length) {
+    banner.classList.add("hidden");
+    return;
+  }
+  banner.classList.remove("hidden");
+
+  const now = new Date();
+  const dayKey = (ms) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const uniqueDays = new Set(list.map((ev) => dayKey(ev.at)));
+  let streak = 0;
+  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!uniqueDays.has(dayKey(cursor.getTime()))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (uniqueDays.has(dayKey(cursor.getTime()))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  const weekAgo = Date.now() - 7 * 86400000;
+  const weeklyCount = list.filter((ev) => ev.at >= weekAgo).length;
+
+  banner.innerHTML = `
+    <span class="wh-streak-item"><strong>${streak}</strong> day streak</span>
+    <span class="wh-streak-dot">·</span>
+    <span class="wh-streak-item"><strong>${weeklyCount}</strong> logged this week</span>
+  `;
+}
+
+// Re-render streak banner whenever watch history modal renders
+const _origRenderWh = typeof renderWatchHistoryModal === "function" ? renderWatchHistoryModal : null;
+if (_origRenderWh) {
+  renderWatchHistoryModal = function () {
+    _origRenderWh();
+    try { renderWatchHistoryStreakBanner(); } catch {}
+  };
+}
