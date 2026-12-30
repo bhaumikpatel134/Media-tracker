@@ -4135,7 +4135,7 @@ body > .grid-select-check {
 
 /* ---- Recaps, Streaks & Goals ---- */
 .recap-page {
-  background: var(--surface) !important;
+  background: var(--bg) !important;
 }
 .recap-body {
   display: flex;
@@ -5626,4 +5626,48 @@ body.library-empty #mediaList {
   font-size: 0.74rem;
   opacity: 0.75;
   letter-spacing: 0.02em;
+}
+
+
+/* ===== v0.9.6: Unified Full-Page Canvas & Watch History Streak Inset ===== */
+#activityHubModal,
+#activityHubModal.activity-hub-page,
+.activity-hub-fullpage,
+#watchHistoryModal,
+#watchHistoryModal.modal-backdrop,
+#recapModal,
+#recapModal.modal-backdrop,
+.recap-page,
+#statsModal,
+#statsModal.modal-backdrop,
+#tierListModal,
+#tierListModal.modal-backdrop,
+#calendarModal,
+#calendarModal.modal-backdrop,
+#listsModal,
+#listsModal.modal-backdrop,
+#listTitlesModal,
+#listTitlesModal.modal-backdrop,
+#appearanceModal,
+#appearanceModal.appearance-backdrop,
+#authModal,
+#authModal.modal-backdrop,
+#entrySheetBackdrop.sheet-backdrop {
+  background: var(--bg) !important;
+}
+#listTitlesModal .modal-card,
+#appearanceModal .modal-card,
+#authModal .modal-card,
+#listsModal .modal-card,
+#statsModal .modal-card,
+#tierListModal .modal-card,
+#calendarModal .modal-card,
+#watchHistoryModal .modal-card,
+#recapModal .modal-card,
+#entrySheetBackdrop .bottom-sheet {
+  background: var(--bg) !important;
+}
+.wh-streak-banner {
+  margin-left: 16px;
+  margin-right: 16px;
 }
