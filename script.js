@@ -9074,6 +9074,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
 const WATCH_HISTORY_KEY = "media_tracker_watch_history_v1";
 const WATCH_HISTORY_MAX = 1000;
 let activeWatchHistoryFilter = "All";
+let activeWatchHistoryNotesOnly = false;
 
 function loadWatchHistory() {
   try {
@@ -9141,10 +9142,11 @@ function renderWatchHistoryModal() {
   const cats = ["All", ...Array.from(new Set(list.map((x) => x.category).filter(Boolean)))];
   if (!cats.includes(activeWatchHistoryFilter)) activeWatchHistoryFilter = "All";
 
+  const notesBtnHtml = `<button type="button" class="wh-chip wh-notes-only-chip ${activeWatchHistoryNotesOnly ? "is-active" : ""}" id="whNotesOnlyToggle">Notes only</button>`;
   filtersEl.innerHTML = cats.map((c) => {
     const active = c === activeWatchHistoryFilter;
     return `<button type="button" class="wh-chip ${active ? "is-active" : ""}" data-wh-cat="${c.replace(/"/g, "&quot;")}">${c}</button>`;
-  }).join("");
+  }).join("") + notesBtnHtml;
 
   filtersEl.querySelectorAll("[data-wh-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -9152,10 +9154,17 @@ function renderWatchHistoryModal() {
       renderWatchHistoryModal();
     });
   });
+  filtersEl.querySelector("#whNotesOnlyToggle")?.addEventListener("click", () => {
+    activeWatchHistoryNotesOnly = !activeWatchHistoryNotesOnly;
+    renderWatchHistoryModal();
+  });
 
-  const filtered = activeWatchHistoryFilter === "All"
+  let filtered = activeWatchHistoryFilter === "All"
     ? list
     : list.filter((x) => x.category === activeWatchHistoryFilter);
+  if (activeWatchHistoryNotesOnly) {
+    filtered = filtered.filter((x) => (x.userNote && x.userNote.trim()) || x.miniRating != null);
+  }
 
   if (!filtered.length) {
     bodyEl.innerHTML = `<div class="wh-empty">No watch activity logged yet. Tap <strong>+1</strong> on any card to start your timeline.</div>`;
@@ -9178,7 +9187,23 @@ function renderWatchHistoryModal() {
     heading.textContent = dayLabel;
     section.appendChild(heading);
 
+    // Group consecutive logs of the same title (only when not filtering notes-only)
+    const chunks = [];
     items.forEach((ev) => {
+      const prev = chunks[chunks.length - 1];
+      if (
+        !activeWatchHistoryNotesOnly &&
+        prev &&
+        prev.entryId === String(ev.entryId) &&
+        prev.category === ev.category
+      ) {
+        prev.events.push(ev);
+      } else {
+        chunks.push({ entryId: String(ev.entryId), category: ev.category, title: ev.title, events: [ev] });
+      }
+    });
+
+    const renderWhRow = (ev, container) => {
       const row = document.createElement("div");
       row.className = "wh-row";
       const timeStr = new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -9221,7 +9246,36 @@ function renderWatchHistoryModal() {
 
       actionsWrap.append(noteBtn, delBtn);
       row.append(meta, actionsWrap);
-      section.appendChild(row);
+      container.appendChild(row);
+    };
+
+    chunks.forEach((chunk) => {
+      if (chunk.events.length <= 1) {
+        renderWhRow(chunk.events[0], section);
+      } else {
+        const details = document.createElement("details");
+        details.className = "wh-batch-group";
+        const newest = chunk.events[0];
+        const oldest = chunk.events[chunk.events.length - 1];
+        const isReading = isReadingCategory(chunk.category);
+        const unit = isReading ? "Ch" : "Ep";
+        const summary = document.createElement("summary");
+        summary.className = "wh-batch-summary";
+        const hasNote = chunk.events.some((e) => (e.userNote && e.userNote.trim()) || e.miniRating != null);
+        summary.innerHTML = `
+          <div class="wh-row-main">
+            <div class="wh-row-title">${String(chunk.title).replace(/</g, "&lt;")} <span class="wh-batch-pill">${chunk.events.length} logs${hasNote ? " · ★" : ""}</span></div>
+            <div class="wh-row-sub">${chunk.category} · ${unit} ${oldest.episodeAfter} → ${newest.episodeAfter}</div>
+          </div>
+          <span class="wh-batch-chevron">▾</span>
+        `;
+        details.appendChild(summary);
+        const inner = document.createElement("div");
+        inner.className = "wh-batch-items";
+        chunk.events.forEach((ev) => renderWhRow(ev, inner));
+        details.appendChild(inner);
+        section.appendChild(details);
+      }
     });
 
     bodyEl.appendChild(section);
@@ -10212,10 +10266,34 @@ function openQuickTimestampEditor(item) {
     }).filter(Boolean);
   }
 
+  function splitCsvLine(line) {
+    const out = [];
+    let cur = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === "," && !inQuotes) {
+        out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
   function parseSimpleCsv(text) {
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     if (lines.length < 2) return [];
-    const headers = lines[0].split(",").map((h) => h.replace(/^"|"$/g, "").trim().toLowerCase());
+    const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
     const idx = (names) => headers.findIndex((h) => names.some((n) => h.includes(n)));
     const iTitle = idx(["title", "name"]);
     const iCat = idx(["category", "type", "media"]);
@@ -10225,7 +10303,7 @@ function openQuickTimestampEditor(item) {
     const iScore = idx(["score", "rating"]);
     if (iTitle === -1) return [];
     return lines.slice(1).map((line) => {
-      const cols = line.split(",").map((c) => c.replace(/^"|"$/g, "").trim());
+      const cols = splitCsvLine(line);
       const title = cols[iTitle] || "";
       if (!title) return null;
       const catRaw = (iCat !== -1 ? cols[iCat] : "Anime") || "Anime";
@@ -10291,9 +10369,25 @@ function openQuickTimestampEditor(item) {
             updatedAt: now
           });
         });
+        const preImportSnapshot = JSON.stringify(entries);
         if (typeof saveEntries === "function") saveEntries();
         if (typeof render === "function") render();
-        showToast(`Imported ${fresh.length} title(s)`);
+        if (typeof showUndoToast === "function") {
+          showUndoToast(`Imported ${fresh.length} title(s)`, () => {
+            try {
+              const restored = JSON.parse(preImportSnapshot);
+              if (Array.isArray(restored)) {
+                entries.length = 0;
+                restored.forEach((item) => entries.push(item));
+                if (typeof saveEntries === "function") saveEntries();
+                if (typeof render === "function") render();
+                showToast("Import undone");
+              }
+            } catch {}
+          }, 7000);
+        } else {
+          showToast(`Imported ${fresh.length} title(s)`);
+        }
       } catch (err) {
         showToast("Could not parse import file");
       }
@@ -10369,3 +10463,150 @@ function closeWhNoteModal() {
     closeWhNoteModal();
   });
 })();
+
+
+/* ===== v4.1.33: Multi-Facet Filter Presets & Saved Views ===== */
+const SAVED_VIEWS_KEY = "media_tracker_saved_views_v1";
+
+function loadSavedViews() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVED_VIEWS_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSavedViews(views) {
+  try {
+    localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(views));
+  } catch {}
+}
+
+function applySavedView(view) {
+  if (!view) return;
+  if (typeof activeCategory !== "undefined" && view.category) {
+    activeCategory = view.category;
+    if (typeof applyCategoryLayout === "function") applyCategoryLayout(view.category, false);
+  }
+  const statusEl = document.getElementById("filterStatus");
+  if (statusEl && view.status != null) statusEl.value = view.status;
+  const searchEl = document.getElementById("searchInput");
+  if (searchEl && view.search != null) searchEl.value = view.search;
+  if (typeof render === "function") render();
+  showToast(`Applied view: ${view.name}`);
+}
+
+function renderSavedViewsBar() {
+  const anchor = document.querySelector(".controls, .filter-bar, #filterStatus")?.parentElement;
+  if (!anchor) return;
+  let bar = document.getElementById("savedViewsBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "savedViewsBar";
+    bar.className = "saved-views-bar";
+    anchor.insertAdjacentElement("afterend", bar);
+  }
+  const views = loadSavedViews();
+  const chips = views.map((v, idx) => `
+    <span class="saved-view-chip" data-sv-idx="${idx}">
+      <button type="button" class="saved-view-apply">${String(v.name).replace(/</g, "&lt;")}</button>
+      <button type="button" class="saved-view-del" aria-label="Delete view">&times;</button>
+    </span>
+  `).join("");
+
+  bar.innerHTML = chips + `<button type="button" id="addSavedViewBtn" class="saved-view-add">+ Save view</button>`;
+
+  bar.querySelectorAll(".saved-view-chip").forEach((chip) => {
+    const idx = Number(chip.dataset.svIdx);
+    chip.querySelector(".saved-view-apply")?.addEventListener("click", () => applySavedView(views[idx]));
+    chip.querySelector(".saved-view-del")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const next = loadSavedViews().filter((_, i) => i !== idx);
+      saveSavedViews(next);
+      renderSavedViewsBar();
+      showToast("Saved view removed");
+    });
+  });
+
+  bar.querySelector("#addSavedViewBtn")?.addEventListener("click", () => {
+    const statusVal = document.getElementById("filterStatus")?.value || "All";
+    const catVal = typeof activeCategory !== "undefined" ? activeCategory : "All";
+    const searchVal = document.getElementById("searchInput")?.value?.trim() || "";
+    const defaultName = searchVal ? `${catVal}: ${searchVal}` : `${catVal} · ${statusVal}`;
+    const name = defaultName.slice(0, 28);
+    const next = loadSavedViews();
+    next.push({
+      id: `sv_${Date.now()}`,
+      name,
+      category: catVal,
+      status: statusVal,
+      search: searchVal
+    });
+    saveSavedViews(next);
+    renderSavedViewsBar();
+    showToast(`Saved view "${name}"`);
+  });
+}
+
+/* ===== v4.1.33: Smart Airing Badges from Calendar cache ===== */
+function getAiringBadgeMap() {
+  try {
+    const key = typeof CALENDAR_CACHE_KEY !== "undefined" ? CALENDAR_CACHE_KEY : "media_tracker_calendar_cache_v1";
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return new Map();
+    const parsed = JSON.parse(raw);
+    const map = new Map();
+    const now = Date.now();
+    const dayMs = 86400000;
+    (parsed?.results || []).forEach((r) => {
+      if (!r || !r.airMs || !r.title) return;
+      const diff = r.airMs - now;
+      if (diff < -6 * 3600 * 1000) return;
+      const label = diff <= dayMs ? "Today" : (diff <= 7 * dayMs ? "This Week" : "");
+      if (label) {
+        map.set(String(r.title).toLowerCase(), label);
+      }
+    });
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+function injectSmartAiringBadges() {
+  const badgeMap = getAiringBadgeMap();
+  if (!badgeMap.size) return;
+  document.querySelectorAll(".card, .media-card").forEach((card) => {
+    const titleEl = card.querySelector(".card-title, .media-title, h3");
+    if (!titleEl) return;
+    const key = titleEl.textContent.trim().toLowerCase();
+    const existing = card.querySelector(".smart-airing-badge");
+    const label = badgeMap.get(key);
+    if (!label) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing) {
+      existing.textContent = label;
+      return;
+    }
+    const pill = document.createElement("span");
+    pill.className = `smart-airing-badge ${label === "Today" ? "is-today" : "is-week"}`;
+    pill.textContent = label;
+    titleEl.appendChild(pill);
+  });
+}
+
+setTimeout(() => {
+  try { renderSavedViewsBar(); } catch {}
+  try { injectSmartAiringBadges(); } catch {}
+}, 350);
+
+const _v9BadgeObserver = new MutationObserver(() => {
+  try { injectSmartAiringBadges(); } catch {}
+});
+setTimeout(() => {
+  const grid = document.getElementById("entriesGrid") || document.getElementById("mediaList") || document.body;
+  if (grid) _v9BadgeObserver.observe(grid, { childList: true, subtree: true });
+}, 400);

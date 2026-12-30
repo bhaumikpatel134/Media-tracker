@@ -1,4 +1,4 @@
-const CACHE_NAME = "media-tracker-v4.1.32";
+const CACHE_NAME = "media-tracker-v4.1.33";
 const IMAGE_CACHE_NAME = "media-tracker-images-v1";
 const FIREBASE_SDK = ["app", "auth", "firestore"].map(
   (name) => `https://www.gstatic.com/firebasejs/10.12.2/firebase-${name}.js`
@@ -6,9 +6,9 @@ const FIREBASE_SDK = ["app", "auth", "firestore"].map(
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=4.1.32",
-  "./script.js?v=4.1.32",
-  "./appearance.js?v=4.1.32",
+  "./style.css?v=4.1.33",
+  "./script.js?v=4.1.33",
+  "./appearance.js?v=4.1.33",
   "./manifest.json",
   "./logo.png",
   "./icon-192.png",
@@ -18,7 +18,6 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  self.skipWaiting();
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all([
     cache.addAll(ASSETS).catch(() => {}),
     cache.addAll(FIREBASE_SDK).catch(() => {})

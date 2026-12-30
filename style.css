@@ -5099,7 +5099,7 @@ body.select-mode .grid-card .grid-select-check.is-checked {
   color: var(--text, #f3f4f6);
   padding: 10px 12px;
   font: inherit;
-  font-size: 0.92rem;
+  font-size: 16px;
 }
 .wh-note-textarea {
   resize: vertical;
@@ -5110,4 +5110,103 @@ body.select-mode .grid-card .grid-select-check.is-checked {
   align-items: center;
   gap: 8px;
   margin-top: 8px;
+}
+
+
+/* ===== v4.1.33 Additions: Watch History Grouping, Saved Views, Airing Badges ===== */
+.wh-notes-only-chip {
+  margin-left: auto;
+}
+.wh-batch-group {
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  background: var(--surface-2, #1b202d);
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+.wh-batch-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.wh-batch-summary::-webkit-details-marker {
+  display: none;
+}
+.wh-batch-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(245, 185, 66, 0.16);
+  color: var(--primary, #f5b942);
+}
+.wh-batch-chevron {
+  color: var(--text-muted, #94a3b8);
+  font-size: 0.9rem;
+  transition: transform 0.18s ease;
+}
+.wh-batch-group[open] .wh-batch-chevron {
+  transform: rotate(180deg);
+}
+.wh-batch-items {
+  padding: 0 10px 8px;
+  border-top: 1px solid var(--border, rgba(255,255,255,0.06));
+}
+.saved-views-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.saved-view-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(255,255,255,0.12));
+  background: var(--surface-2, #1b202d);
+  overflow: hidden;
+}
+.saved-view-apply,
+.saved-view-del,
+.saved-view-add {
+  background: transparent;
+  border: 0;
+  color: var(--text, #f3f4f6);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.saved-view-del {
+  color: var(--text-muted, #94a3b8);
+  padding: 5px 8px 5px 4px;
+}
+.saved-view-add {
+  border-radius: 999px;
+  border: 1px dashed var(--border-strong, rgba(255,255,255,0.22));
+  color: var(--primary, #f5b942);
+}
+.smart-airing-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.smart-airing-badge.is-today {
+  background: rgba(245, 185, 66, 0.22);
+  color: var(--primary, #f5b942);
+}
+.smart-airing-badge.is-week {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
 }
