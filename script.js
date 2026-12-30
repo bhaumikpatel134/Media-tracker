@@ -7842,7 +7842,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v440";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0911";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 
 function formatAirCountdown(airMs) {
@@ -8188,6 +8188,8 @@ async function loadCalendarSchedule(force = false) {
         if (parsed && Date.now() - parsed.ts < CALENDAR_TTL_MS) {
           const activeIds = new Set(targets.map((item) => item.id));
           renderCalendarResults((parsed.results || []).filter((item) => activeIds.has(item.id)), parsed.ts);
+          const cacheLabel = document.getElementById("calendarUpdatedLabel");
+          if (cacheLabel) cacheLabel.textContent = `Cached · ${cacheLabel.textContent}`;
           return;
         }
       }
@@ -8198,88 +8200,77 @@ async function loadCalendarSchedule(force = false) {
   refreshBtn?.classList.add("spinning");
 
   try {
-    let prevCached = null;
-    try {
-      const rawPrev = sessionStorage.getItem(CALENDAR_CACHE_KEY);
-      if (rawPrev) prevCached = JSON.parse(rawPrev);
-    } catch {}
-
     const results = [];
-    const batchSize = 4;
-    for (let i = 0; i < targets.length; i += batchSize) {
-      const slice = targets.slice(i, i + batchSize);
-      if (body) {
-        body.innerHTML = `<div class="discover-loading">Checking schedules (${Math.min(i + slice.length, targets.length)}/${targets.length})…</div>`;
-      }
-      const batchRes = await Promise.all(slice.map(async (item) => {
-        const cachedDetail = getCachedDetails(getDetailsCacheKey(item));
-        const knownStatus = mapFriendlyAirStatus(item.airStatus || cachedDetail?.airStatus || "");
-        let info = null;
-        if (item.category === "Anime") {
-          info = await fetchAnimeNextAiring(item);
-        } else if (item.category === "Series" || item.category === "K-Drama") {
-          info = await fetchTVMazeNextAiring(item);
-        } else if (item.category === "Movie") {
-          let releaseDate = item.releaseDate || cachedDetail?.releaseDate || "";
-          let synopsis = cachedDetail?.synopsis || "";
-          // Reuse the app's existing movie metadata fetcher when a title has no stored date.
-          if (!releaseDate && item.status === "Plan to Watch") {
-            try {
-              const details = await withTimeout(fetchMovieRichDetails(item), 7500);
-              releaseDate = details?.releaseDate || "";
-              synopsis = details?.synopsis || synopsis;
-            } catch {}
-          }
-          const relMs = parseReleaseDateMs(releaseDate);
-          const relStatus = computeMovieReleaseStatus({ releaseDate, year: item.releaseYear || "", synopsis, fallbackStatus: knownStatus || "Released" });
-          info = { airMs: relMs && relMs > Date.now() ? relMs : null, label: "", statusLabel: relStatus.status, dateConfidence: relMs ? "Confirmed" : "" , dateSource: relMs ? "Movie metadata" : "" };
-        } else if (item.category === "Comic") {
-          // Comic APIs in this app do not expose a dependable next-chapter date.
-          // Keep known status instead of calling the missing fetchComicStatus() function.
-          const releaseDate = item.nextReleaseDate || item.releaseDate || cachedDetail?.releaseDate || "";
-          const releaseMs = parseReleaseDateMs(releaseDate);
-          info = { airMs: releaseMs && releaseMs > Date.now() ? releaseMs : null, label: "", statusLabel: knownStatus || item.airStatus || "Date unavailable", dateConfidence: releaseMs ? "Confirmed" : "", dateSource: releaseMs ? "Saved release date" : "" };
-        }
-        return {
-          id: item.id, title: item.title, category: item.category, poster: item.poster || "",
-          airMs: info?.airMs || null, epLabel: info?.label || "",
-          statusLabel: info?.statusLabel || knownStatus || "No date available",
-          dateConfidence: info?.dateConfidence || "", dateSource: info?.dateSource || ""
-        };
-      }));
-      results.push(...batchRes);
-      // Show completed batches while the remaining titles are being checked.
-      if (i + batchSize < targets.length) renderCalendarResults(results, Date.now());
-    }
-
     const activeIds = new Set(targets.map((item) => item.id));
-    const prevById = new Map((prevCached?.results || []).filter((r) => activeIds.has(r.id)).map((r) => [r.id, r]));
-    const mergedResults = results.map((r) => {
-      if (r.airMs) return r;
-      const prev = prevById.get(r.id);
-      if (prev?.airMs && prev.airMs > Date.now() - 6 * 3600 * 1000) {
-        return { ...r, airMs: prev.airMs, epLabel: prev.epLabel || r.epLabel, statusLabel: prev.statusLabel || r.statusLabel, dateConfidence: prev.dateConfidence || r.dateConfidence, dateSource: prev.dateSource || r.dateSource };
+    let completed = 0;
+    let nextIndex = 0;
+    const workerCount = Math.min(5, targets.length);
+
+    // Run a small number of independent lookups at once, and render as each
+    // title completes instead of waiting for an entire batch to finish.
+    const checkOne = async (item) => {
+      const cachedDetail = getCachedDetails(getDetailsCacheKey(item));
+      const knownStatus = mapFriendlyAirStatus(item.airStatus || cachedDetail?.airStatus || "");
+      let info = null;
+      if (item.category === "Anime") {
+        info = await fetchAnimeNextAiring(item);
+      } else if (item.category === "Series" || item.category === "K-Drama") {
+        info = await fetchTVMazeNextAiring(item);
+      } else if (item.category === "Movie") {
+        let releaseDate = item.releaseDate || cachedDetail?.releaseDate || "";
+        let synopsis = cachedDetail?.synopsis || "";
+        if (!releaseDate && item.status === "Plan to Watch") {
+          try {
+            const details = await withTimeout(fetchMovieRichDetails(item), 6000);
+            releaseDate = details?.releaseDate || "";
+            synopsis = details?.synopsis || synopsis;
+          } catch {}
+        }
+        const relMs = parseReleaseDateMs(releaseDate);
+        const relStatus = computeMovieReleaseStatus({ releaseDate, year: item.releaseYear || "", synopsis, fallbackStatus: knownStatus || "Released" });
+        info = { airMs: relMs && relMs > Date.now() ? relMs : null, label: "", statusLabel: relStatus.status, dateConfidence: relMs ? "Confirmed" : "", dateSource: relMs ? "Movie metadata" : "" };
+      } else if (item.category === "Comic") {
+        const releaseDate = item.nextReleaseDate || item.releaseDate || cachedDetail?.releaseDate || "";
+        const releaseMs = parseReleaseDateMs(releaseDate);
+        info = { airMs: releaseMs && releaseMs > Date.now() ? releaseMs : null, label: "", statusLabel: knownStatus || item.airStatus || "Date unavailable", dateConfidence: releaseMs ? "Confirmed" : "", dateSource: releaseMs ? "Saved release date" : "" };
       }
-      return r;
-    });
+      return {
+        id: item.id, title: item.title, category: item.category, poster: item.poster || "",
+        airMs: info?.airMs || null, epLabel: info?.label || "",
+        statusLabel: info?.statusLabel || knownStatus || "No date available",
+        dateConfidence: info?.dateConfidence || "", dateSource: info?.dateSource || ""
+      };
+    };
 
-    const hasAnyAir = mergedResults.some((r) => Boolean(r.airMs));
-    const activePrevResults = (prevCached?.results || []).filter((r) => activeIds.has(r.id));
-    const prevHadAir = activePrevResults.some((r) => Boolean(r.airMs));
-    if (!hasAnyAir && prevHadAir && force) {
-      renderCalendarResults(activePrevResults, prevCached.ts);
-      showToast("Rate-limited — kept your last schedule");
-      return;
-    }
-
-    results.length = 0;
-    results.push(...mergedResults);
+    const worker = async () => {
+      while (true) {
+        const index = nextIndex++;
+        if (index >= targets.length) return;
+        const item = targets[index];
+        let result;
+        try {
+          result = await checkOne(item);
+        } catch {
+          result = { id: item.id, title: item.title, category: item.category, poster: item.poster || "", airMs: null, epLabel: "", statusLabel: "Could not refresh", dateConfidence: "", dateSource: "" };
+        }
+        results[index] = result;
+        completed++;
+        const readyResults = results.filter(Boolean);
+        if (body) {
+          if (readyResults.length) renderCalendarResults(readyResults, Date.now());
+          const progress = document.getElementById("calendarUpdatedLabel");
+          if (progress) progress.textContent = `Checking ${completed}/${targets.length} · results updating`;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    const finalResults = results.filter(Boolean).filter((item) => activeIds.has(item.id));
 
     const ts = Date.now();
     try {
-      sessionStorage.setItem(CALENDAR_CACHE_KEY, JSON.stringify({ ts, results }));
+      sessionStorage.setItem(CALENDAR_CACHE_KEY, JSON.stringify({ ts, results: finalResults }));
     } catch {}
-    renderCalendarResults(results, ts);
+    renderCalendarResults(finalResults, ts);
   } finally {
     refreshBtn?.classList.remove("spinning");
   }
