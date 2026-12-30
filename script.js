@@ -2736,7 +2736,7 @@ async function fetchAniListRichDetails(item, signal) {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ query: gql, variables })
-    }, 5500);
+    }, 3500);
   } catch (err) {
     if (err.name === "AbortError") throw err;
   }
@@ -2786,7 +2786,7 @@ async function fetchAniListRichDetails(item, signal) {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ query: retryGql, variables: { search: item.title } })
-      }, 5500);
+      }, 3500);
       m = retryJson?.data?.Media || null;
     } catch {}
   }
@@ -6513,7 +6513,7 @@ if ("serviceWorker" in navigator) {
         btn.disabled = true;
         btn.textContent = "Updating…";
       }
-      try { sessionStorage.setItem("mt_just_updated", "0.9.9"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", "0.9.10"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
@@ -7889,14 +7889,14 @@ async function fetchAnimeJikanFallback(item) {
     let data = null;
     if (ext.startsWith("mal_")) {
       const malId = ext.replace("mal_", "");
-      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime/${encodeURIComponent(malId)}/full`, {}, 5500);
+      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime/${encodeURIComponent(malId)}/full`, {}, 3500);
       if (r.ok) {
         const j = await r.json();
         data = j?.data || null;
       }
     } else {
       const q = cleanTitle || item.title;
-      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=1&sfw=true`, {}, 5500);
+      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=1&sfw=true`, {}, 3500);
       if (r.ok) {
         const j = await r.json();
         data = j?.data?.[0] || null;
@@ -7938,7 +7938,7 @@ async function fetchAnimeNextAiring(item, attempt = 0) {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ query, variables: vars })
-    }, 5500);
+    }, 3500);
     if (resp.status === 429) {
       if (attempt < 1) {
         await new Promise((r) => setTimeout(r, 900));
@@ -7946,17 +7946,16 @@ async function fetchAnimeNextAiring(item, attempt = 0) {
       }
       return fetchAnimeJikanFallback(item);
     }
-    if (!resp.ok) return fetchAnimeJikanFallback(item);
+    if (!resp.ok) return resp.status === 429 ? fetchAnimeJikanFallback(item) : null;
     const json = await resp.json();
     const media = json?.data?.Media;
-    if (!media) return fetchAnimeJikanFallback(item);
+    if (!media) return null;
     const ep = media.nextAiringEpisode;
     const friendlyStatus = mapFriendlyAirStatus(media.status);
     if (ep?.airingAt) {
       return { airMs: ep.airingAt * 1000, label: `Ep ${ep.episode}`, statusLabel: friendlyStatus };
     }
-    if (friendlyStatus) return { airMs: null, label: "", statusLabel: friendlyStatus };
-    return fetchAnimeJikanFallback(item);
+    return friendlyStatus ? { airMs: null, label: "", statusLabel: friendlyStatus } : null;
   } catch {
     return fetchAnimeJikanFallback(item);
   }
@@ -7968,7 +7967,7 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
     let show = null;
     if (ext.startsWith("tvmaze_")) {
       const tvId = ext.replace("tvmaze_", "");
-      const res = await fetchWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`, {}, 5500);
+      const res = await fetchWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`, {}, 3500);
       if (res.status === 429 && attempt < 1) {
         await new Promise((r) => setTimeout(r, 900));
         return fetchTVMazeNextAiring(item, attempt + 1);
@@ -7977,7 +7976,7 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
     } else {
       const clean = normalizeCalendarTitle(item.title);
       const q = clean || item.title;
-      const res = await fetchWithTimeout(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(q)}&embed=nextepisode`, {}, 5500);
+      const res = await fetchWithTimeout(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(q)}&embed=nextepisode`, {}, 3500);
       if (res.status === 429 && attempt < 1) {
         await new Promise((r) => setTimeout(r, 900));
         return fetchTVMazeNextAiring(item, attempt + 1);
@@ -8126,11 +8125,14 @@ function renderCalendarResults(results, updatedTs) {
 async function loadCalendarSchedule(force = false) {
   const body = document.getElementById("calendarBody");
   const refreshBtn = document.getElementById("calendarRefreshBtn");
-  const targets = entries.filter(
-    (x) =>
-      (x.category === "Anime" || x.category === "Series" || x.category === "K-Drama" || x.category === "Movie" || x.category === "Comic") &&
-      (x.status === "Watching" || x.status === "Plan to Watch" || x.status === "Reading" || x.status === "Plan to Read")
-  );
+  const statusRank = (s) => (s === "Watching" || s === "Reading" ? 0 : 1);
+  const targets = entries
+    .filter(
+      (x) =>
+        (x.category === "Anime" || x.category === "Series" || x.category === "K-Drama" || x.category === "Movie" || x.category === "Comic") &&
+        (x.status === "Watching" || x.status === "Plan to Watch" || x.status === "Reading" || x.status === "Plan to Read")
+    )
+    .sort((a, b) => statusRank(a.status) - statusRank(b.status));
   if (!targets.length) {
     renderCalendarResults([], Date.now());
     return;
@@ -8161,8 +8163,8 @@ async function loadCalendarSchedule(force = false) {
 
     const capped = targets.slice(0, 20);
     const results = [];
-    const batchSize = 4;
-    const overallDeadline = Date.now() + 14000;
+    const batchSize = 6;
+    const overallDeadline = Date.now() + 9000;
     for (let i = 0; i < capped.length; i += batchSize) {
       if (Date.now() > overallDeadline && results.length > 0) break;
       const slice = capped.slice(i, i + batchSize);
@@ -8203,7 +8205,7 @@ async function loadCalendarSchedule(force = false) {
       );
       results.push(...batchRes);
       if (i + batchSize < capped.length) {
-        await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, 120));
       }
     }
 
