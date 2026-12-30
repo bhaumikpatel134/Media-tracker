@@ -15,6 +15,8 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+const APP_DISPLAY_VERSION = "0.9.14";
+
 // ==========================================
 // 1. FIREBASE CONFIGURATION
 // ==========================================
@@ -6513,7 +6515,7 @@ if ("serviceWorker" in navigator) {
         btn.disabled = true;
         btn.textContent = "Updating…";
       }
-      try { sessionStorage.setItem("mt_just_updated", "0.9.12"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", APP_DISPLAY_VERSION); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
@@ -7842,10 +7844,11 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0911";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0914";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
+let calendarFetchInProgress = false;
 
 function formatAirCountdown(airMs) {
   const diff = airMs - Date.now();
@@ -8180,8 +8183,11 @@ async function loadCalendarSchedule(force = false) {
     .sort((a, b) => statusRank(a.status) - statusRank(b.status));
   if (!targets.length) {
     renderCalendarResults([], Date.now());
-    return;
+    return { status: "empty", checked: 0 };
   }
+
+  // Prevent overlapping initial loads and manual refreshes from racing each other.
+  if (calendarFetchInProgress) return { status: "already-loading", checked: 0 };
 
   if (!force) {
     try {
@@ -8193,14 +8199,16 @@ async function loadCalendarSchedule(force = false) {
           renderCalendarResults((parsed.results || []).filter((item) => activeIds.has(item.id)), parsed.ts);
           const cacheLabel = document.getElementById("calendarUpdatedLabel");
           if (cacheLabel) cacheLabel.textContent = `Cached · ${cacheLabel.textContent}`;
-          return;
+          return { status: "cached", checked: (parsed.results || []).filter((item) => activeIds.has(item.id)).length };
         }
       }
     } catch {}
   }
 
+  calendarFetchInProgress = true;
   if (body) body.innerHTML = `<div class="discover-loading">Checking schedule for ${targets.length} title(s)…</div>`;
   refreshBtn?.classList.add("spinning");
+  if (refreshBtn) refreshBtn.disabled = true;
 
   try {
     const results = [];
@@ -8274,8 +8282,17 @@ async function loadCalendarSchedule(force = false) {
       sessionStorage.setItem(CALENDAR_CACHE_KEY, JSON.stringify({ ts, results: finalResults }));
     } catch {}
     renderCalendarResults(finalResults, ts);
+
+    // One completion toast per real fetch cycle; cached renders never reach here.
+    const calendarModal = document.getElementById("calendarModal");
+    if (calendarModal && !calendarModal.classList.contains("hidden")) {
+      showToast(`Airing calendar updated · ${finalResults.length} title${finalResults.length === 1 ? "" : "s"} checked`);
+    }
+    return { status: "completed", checked: finalResults.length, total: targets.length };
   } finally {
+    calendarFetchInProgress = false;
     refreshBtn?.classList.remove("spinning");
+    if (refreshBtn) refreshBtn.disabled = false;
   }
 }
 
@@ -8303,7 +8320,6 @@ document.getElementById("calendarRefreshBtn")?.addEventListener("click", async (
   btn?.classList.add("spinning");
   try {
     await loadCalendarSchedule(true);
-    showToast("Airing calendar refreshed");
   } finally {
     setTimeout(() => btn?.classList.remove("spinning"), 300);
   }
@@ -11030,7 +11046,7 @@ if (_origRenderWh) {
       sessionStorage.removeItem("mt_just_updated");
       setTimeout(() => {
         if (typeof showToast === "function") {
-          showToast(`Updated to v${updatedVer}`);
+          showToast(`Updated to v${APP_DISPLAY_VERSION}`);
         }
       }, 450);
     }
