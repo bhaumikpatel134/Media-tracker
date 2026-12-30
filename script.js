@@ -6513,11 +6513,16 @@ if ("serviceWorker" in navigator) {
         btn.disabled = true;
         btn.textContent = "Updating…";
       }
-      try { sessionStorage.setItem("mt_just_updated", "0.9.3"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", "0.9.5"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
-      setTimeout(() => window.location.reload(), 50);
+      setTimeout(() => {
+        if (!swRefreshing) {
+          swRefreshing = true;
+          window.location.reload();
+        }
+      }, 1200);
     });
     toast.querySelector("#swUpdateDismissBtn")?.addEventListener("click", () => {
       toast.remove();
