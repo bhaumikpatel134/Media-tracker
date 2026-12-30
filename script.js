@@ -6513,7 +6513,7 @@ if ("serviceWorker" in navigator) {
         btn.disabled = true;
         btn.textContent = "Updating…";
       }
-      try { sessionStorage.setItem("mt_just_updated", "0.9.8"); } catch {}
+      try { sessionStorage.setItem("mt_just_updated", "0.9.9"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
@@ -6868,7 +6868,7 @@ async function fetchAniListDiscoverShelves(mediaType) {
       }
     }
   `;
-  const resp = await fetch("https://graphql.anilist.co", {
+  const resp = await fetchWithTimeout("https://graphql.anilist.co", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ query, variables: { type: mediaType } }),
@@ -7028,7 +7028,7 @@ async function fetchAniListAnimeMovies() {
       }
     }
   `;
-  const resp = await fetch("https://graphql.anilist.co", {
+  const resp = await fetchWithTimeout("https://graphql.anilist.co", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ query }),
@@ -7864,6 +7864,15 @@ function mapFriendlyAirStatus(rawStatus) {
   return "";
 }
 
+function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : 0;
+  const merged = controller ? { ...options, signal: controller.signal } : options;
+  return fetch(url, merged).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 function normalizeCalendarTitle(title) {
   return String(title || "")
     .replace(/\s*\([^)]*\)\s*/g, " ")
@@ -7880,14 +7889,14 @@ async function fetchAnimeJikanFallback(item) {
     let data = null;
     if (ext.startsWith("mal_")) {
       const malId = ext.replace("mal_", "");
-      const r = await fetch(`https://api.jikan.moe/v4/anime/${encodeURIComponent(malId)}/full`);
+      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime/${encodeURIComponent(malId)}/full`, {}, 5500);
       if (r.ok) {
         const j = await r.json();
         data = j?.data || null;
       }
     } else {
       const q = cleanTitle || item.title;
-      const r = await fetch(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=1&sfw=true`);
+      const r = await fetchWithTimeout(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=1&sfw=true`, {}, 5500);
       if (r.ok) {
         const j = await r.json();
         data = j?.data?.[0] || null;
@@ -7925,11 +7934,11 @@ async function fetchAnimeNextAiring(item, attempt = 0) {
     }
   }`;
   try {
-    const resp = await fetch("https://graphql.anilist.co", {
+    const resp = await fetchWithTimeout("https://graphql.anilist.co", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ query, variables: vars })
-    });
+    }, 5500);
     if (resp.status === 429) {
       if (attempt < 1) {
         await new Promise((r) => setTimeout(r, 900));
@@ -7959,7 +7968,7 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
     let show = null;
     if (ext.startsWith("tvmaze_")) {
       const tvId = ext.replace("tvmaze_", "");
-      const res = await fetch(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`);
+      const res = await fetchWithTimeout(`https://api.tvmaze.com/shows/${encodeURIComponent(tvId)}?embed=nextepisode`, {}, 5500);
       if (res.status === 429 && attempt < 1) {
         await new Promise((r) => setTimeout(r, 900));
         return fetchTVMazeNextAiring(item, attempt + 1);
@@ -7968,7 +7977,7 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
     } else {
       const clean = normalizeCalendarTitle(item.title);
       const q = clean || item.title;
-      const res = await fetch(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(q)}&embed=nextepisode`);
+      const res = await fetchWithTimeout(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(q)}&embed=nextepisode`, {}, 5500);
       if (res.status === 429 && attempt < 1) {
         await new Promise((r) => setTimeout(r, 900));
         return fetchTVMazeNextAiring(item, attempt + 1);
@@ -8153,8 +8162,13 @@ async function loadCalendarSchedule(force = false) {
     const capped = targets.slice(0, 20);
     const results = [];
     const batchSize = 4;
+    const overallDeadline = Date.now() + 14000;
     for (let i = 0; i < capped.length; i += batchSize) {
+      if (Date.now() > overallDeadline && results.length > 0) break;
       const slice = capped.slice(i, i + batchSize);
+      if (body) {
+        body.innerHTML = `<div class="discover-loading">Checking schedule (${Math.min(i + slice.length, capped.length)}/${capped.length})…</div>`;
+      }
       const batchRes = await Promise.all(
         slice.map(async (item) => {
           const cachedDetail = getCachedDetails(getDetailsCacheKey(item));
