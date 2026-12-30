@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4.1.36" />
+  <link rel="stylesheet" href="style.css?v=0.9.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -802,6 +802,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
+      <div class="settings-version-line">Version 0.9.0</div>
     </section>
   </div>
 
@@ -1031,9 +1032,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=4.1.36"></script>
+  <script src="appearance.js?v=0.9.0"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=4.1.36"></script>
+  <script type="module" src="script.js?v=0.9.0"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">
@@ -1058,42 +1059,84 @@
     </div>
   </div>
 
-
-  <!-- Activity Hub Sheet (v4.1.35) -->
-  <div id="activityHubModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="activityHubTitle">
-    <section class="modal-card activity-hub-card">
-      <div class="modal-header">
-        <div>
+  <!-- Activity Hub Full-Page View (v4.1.37) -->
+  <div id="activityHubModal" class="modal-backdrop activity-hub-page hidden" role="dialog" aria-modal="true" aria-labelledby="activityHubTitle">
+    <section class="modal-card activity-hub-card activity-hub-fullpage">
+      <div class="activity-hub-topbar">
+        <button type="button" id="activityHubBackBtn" class="btn btn-secondary btn-sm settings-back-btn" aria-label="Back to library">← Back</button>
+        <div class="activity-hub-heading">
           <span class="appearance-eyebrow">REVIEW &amp; PROGRESS</span>
           <h2 id="activityHubTitle">Activity</h2>
         </div>
         <button type="button" id="closeActivityHubBtn" class="icon-close" aria-label="Close activity">&times;</button>
       </div>
-      <div class="activity-hub-list">
-        <button type="button" id="openWatchHistoryBtn" class="activity-hub-row">
-          <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span>
-          <span class="activity-hub-copy">
-            <strong>Watch history</strong>
-            <small>Episode timeline, notes &amp; streak</small>
-          </span>
-          <span class="activity-hub-chevron" aria-hidden="true">›</span>
-        </button>
-        <button type="button" id="openRecapBtn" class="activity-hub-row">
-          <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>
-          <span class="activity-hub-copy">
-            <strong>Recaps &amp; Goals</strong>
-            <small>Weekly pace &amp; targets</small>
-          </span>
-          <span class="activity-hub-chevron" aria-hidden="true">›</span>
-        </button>
-        <button type="button" id="openStatsBtn" class="activity-hub-row">
-          <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
-          <span class="activity-hub-copy">
-            <strong>Library stats</strong>
-            <small>Breakdown, ratings &amp; totals</small>
-          </span>
-          <span class="activity-hub-chevron" aria-hidden="true">›</span>
-        </button>
+
+      <div class="activity-hub-body">
+        <!-- Live 3-stat strip -->
+        <div class="activity-stat-strip" id="activityStatStrip">
+          <div class="activity-stat-card">
+            <span class="activity-stat-value" id="actStatStreak">0</span>
+            <span class="activity-stat-label">Day streak</span>
+          </div>
+          <div class="activity-stat-card">
+            <span class="activity-stat-value" id="actStatWeek">0</span>
+            <span class="activity-stat-label">This week</span>
+          </div>
+          <div class="activity-stat-card">
+            <span class="activity-stat-value" id="actStatTitles">0</span>
+            <span class="activity-stat-label">Titles</span>
+          </div>
+        </div>
+
+        <!-- Hub navigation rows -->
+        <div class="activity-hub-list">
+          <button type="button" id="openWatchHistoryBtn" class="activity-hub-row">
+            <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span>
+            <span class="activity-hub-copy">
+              <strong>Watch history</strong>
+              <small id="actSubHistory">Episode timeline, notes &amp; streak</small>
+            </span>
+            <span class="activity-hub-chevron" aria-hidden="true">›</span>
+          </button>
+          <button type="button" id="openRecapBtn" class="activity-hub-row">
+            <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>
+            <span class="activity-hub-copy">
+              <strong>Recaps &amp; Goals</strong>
+              <small id="actSubRecap">Weekly pace &amp; targets</small>
+            </span>
+            <span class="activity-hub-chevron" aria-hidden="true">›</span>
+          </button>
+          <button type="button" id="openStatsBtn" class="activity-hub-row">
+            <span class="activity-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
+            <span class="activity-hub-copy">
+              <strong>Library stats</strong>
+              <small id="actSubStats">Breakdown, ratings &amp; totals</small>
+            </span>
+            <span class="activity-hub-chevron" aria-hidden="true">›</span>
+          </button>
+        </div>
+
+        <!-- Milestone progress strip -->
+        <div class="activity-milestone-card" id="activityMilestoneCard">
+          <div class="activity-milestone-top">
+            <span class="activity-milestone-title">Next milestone</span>
+            <span class="activity-milestone-meta" id="actMilestoneMeta">0 / 25 completed</span>
+          </div>
+          <div class="activity-milestone-track">
+            <div class="activity-milestone-fill" id="actMilestoneFill" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Recent activity preview -->
+        <div class="activity-recent-section">
+          <div class="activity-recent-header">
+            <span class="settings-section-label" style="margin:0;">Recent activity</span>
+            <button type="button" id="actViewAllHistoryBtn" class="link-btn activity-recent-link">View all</button>
+          </div>
+          <div id="activityRecentList" class="activity-recent-list">
+            <p class="activity-recent-empty">No recent logs yet. Tick an episode in your Library to start tracking.</p>
+          </div>
+        </div>
       </div>
     </section>
   </div>

@@ -6474,12 +6474,13 @@ if ("serviceWorker" in navigator) {
     toast.className = "sw-update-toast";
     toast.setAttribute("role", "status");
     toast.innerHTML = `
-      <span>Update ready</span>
-      <button type="button" class="btn btn-primary btn-sm" id="swUpdateReloadBtn">Reload</button>
+      <span>New version available</span>
+      <button type="button" class="btn btn-primary btn-sm" id="swUpdateReloadBtn">Update</button>
       <button type="button" class="sw-update-dismiss" id="swUpdateDismissBtn" aria-label="Dismiss">&times;</button>
     `;
     document.body.appendChild(toast);
     toast.querySelector("#swUpdateReloadBtn")?.addEventListener("click", () => {
+      try { sessionStorage.setItem("mt_just_updated", "0.9.0"); } catch {}
       if (worker && worker.postMessage) {
         worker.postMessage({ type: "SKIP_WAITING" });
       }
@@ -10766,32 +10767,144 @@ if (_origRenderWh) {
 }
 
 
-/* ===== v4.1.35: Activity Hub Sheet ===== */
+/* ===== v4.1.37: Full-Page Activity Hub & Layered Back Navigation ===== */
 (() => {
   const openBtn = document.getElementById("openActivityHubBtn");
   const modal = document.getElementById("activityHubModal");
   const closeBtn = document.getElementById("closeActivityHubBtn");
+  const backBtn = document.getElementById("activityHubBackBtn");
+  const viewAllBtn = document.getElementById("actViewAllHistoryBtn");
   if (!openBtn || !modal) return;
+
+  const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const timeAgo = (ms) => {
+    const diff = Math.max(0, Date.now() - Number(ms || 0));
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return "just now";
+    if (min < 60) return `${min}m ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}h ago`;
+    const d = Math.floor(hr / 24);
+    return `${d}d ago`;
+  };
+
+  function hydrateActivityHub() {
+    const list = typeof loadWatchHistory === "function" ? loadWatchHistory() : [];
+    const allEntries = Array.isArray(entries) ? entries : [];
+
+    // Streak calculation
+    const dayKey = (ms) => {
+      const d = new Date(ms);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const uniqueDays = new Set(list.map((ev) => dayKey(ev.at)));
+    let streak = 0;
+    const cursor = new Date();
+    cursor.setHours(0, 0, 0, 0);
+    if (!uniqueDays.has(dayKey(cursor.getTime()))) cursor.setDate(cursor.getDate() - 1);
+    while (uniqueDays.has(dayKey(cursor.getTime()))) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    const weekCount = list.filter((ev) => ev.at >= Date.now() - 7 * 86400000).length;
+    const completedCount = allEntries.filter((e) => e.status === "Completed").length;
+
+    const elStreak = document.getElementById("actStatStreak");
+    const elWeek = document.getElementById("actStatWeek");
+    const elTitles = document.getElementById("actStatTitles");
+    if (elStreak) elStreak.textContent = String(streak);
+    if (elWeek) elWeek.textContent = String(weekCount);
+    if (elTitles) elTitles.textContent = String(allEntries.length);
+
+    // Live subtitles
+    const subHistory = document.getElementById("actSubHistory");
+    if (subHistory) {
+      if (list.length) {
+        const latest = list[0];
+        const unit = typeof isReadingCategory === "function" && isReadingCategory(latest.category) ? "Ch" : "Ep";
+        subHistory.textContent = `Latest: ${unit} ${latest.episodeAfter} · ${timeAgo(latest.at)}`;
+      } else {
+        subHistory.textContent = "Episode timeline, notes & streak";
+      }
+    }
+    const subRecap = document.getElementById("actSubRecap");
+    if (subRecap) subRecap.textContent = weekCount ? `${weekCount} logged in the last 7 days` : "Weekly pace & targets";
+    const subStats = document.getElementById("actSubStats");
+    if (subStats) subStats.textContent = `${allEntries.length} tracked · ${completedCount} completed`;
+
+    // Milestone progress
+    const tiers = [10, 25, 50, 100, 200, 500];
+    const target = tiers.find((t) => completedCount < t) || (Math.ceil((completedCount + 1) / 100) * 100);
+    const pct = Math.min(100, Math.round((completedCount / target) * 100));
+    const elMeta = document.getElementById("actMilestoneMeta");
+    const elFill = document.getElementById("actMilestoneFill");
+    if (elMeta) elMeta.textContent = `${completedCount} / ${target} completed`;
+    if (elFill) elFill.style.width = `${pct}%`;
+
+    // Recent activity preview (last 3)
+    const recentEl = document.getElementById("activityRecentList");
+    if (recentEl) {
+      if (!list.length) {
+        recentEl.innerHTML = `<p class="activity-recent-empty">No recent logs yet. Tick an episode in your Library to start tracking.</p>`;
+      } else {
+        recentEl.innerHTML = list.slice(0, 3).map((ev) => {
+          const unit = typeof isReadingCategory === "function" && isReadingCategory(ev.category) ? "Ch" : "Ep";
+          return `
+            <div class="activity-recent-row">
+              <div class="activity-recent-main">
+                <strong>${esc(ev.title)}</strong>
+                <span>${esc(ev.category)} · ${unit} ${esc(ev.episodeAfter)}</span>
+              </div>
+              <span class="activity-recent-time">${timeAgo(ev.at)}</span>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+  }
+
+  const openActivityHub = () => {
+    if (typeof closeToolsMenu === "function") closeToolsMenu();
+    hydrateActivityHub();
+    modal.classList.remove("hidden");
+    const body = modal.querySelector(".activity-hub-body");
+    if (body) body.scrollTop = 0;
+    if (typeof syncBodyScroll === "function") syncBodyScroll();
+  };
 
   const closeActivityHub = () => {
     modal.classList.add("hidden");
     if (typeof syncBodyScroll === "function") syncBodyScroll();
   };
 
-  openBtn.addEventListener("click", () => {
-    if (typeof closeToolsMenu === "function") closeToolsMenu();
-    modal.classList.remove("hidden");
-    if (typeof syncBodyScroll === "function") syncBodyScroll();
-  });
-
+  openBtn.addEventListener("click", openActivityHub);
   closeBtn?.addEventListener("click", closeActivityHub);
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) closeActivityHub();
+  backBtn?.addEventListener("click", closeActivityHub);
+  viewAllBtn?.addEventListener("click", () => {
+    document.getElementById("openWatchHistoryBtn")?.click();
   });
 
-  // Auto-close Activity Hub when launching any of its 3 sub-views
-  ["openWatchHistoryBtn", "openRecapBtn", "openStatsBtn"].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener("click", closeActivityHub, true);
+  // Refresh live stats whenever Activity Hub becomes visible again (e.g. returning from Watch History)
+  const obs = new MutationObserver(() => {
+    if (!modal.classList.contains("hidden")) hydrateActivityHub();
   });
+  obs.observe(modal, { attributes: true, attributeFilter: ["class"] });
+})();
+
+
+/* ===== v0.9.0: Post-update confirmation toast ===== */
+(() => {
+  try {
+    const updatedVer = sessionStorage.getItem("mt_just_updated");
+    if (updatedVer) {
+      sessionStorage.removeItem("mt_just_updated");
+      setTimeout(() => {
+        if (typeof showToast === "function") {
+          showToast(`Updated to v${updatedVer}`);
+        }
+      }, 450);
+    }
+  } catch {}
 })();
