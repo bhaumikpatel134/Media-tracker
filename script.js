@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.27";
+const APP_DISPLAY_VERSION = "0.9.29";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -569,6 +569,10 @@ function syncModalScrollState() {
   const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
     const nuxOpen = document.getElementById("nuxWelcomeModal") && !document.getElementById("nuxWelcomeModal").classList.contains("hidden");
     const linkIdOpen = document.getElementById("linkIdModal") && !document.getElementById("linkIdModal").classList.contains("hidden");
+    const wtwRegionOpen = document.getElementById("wtwRegionModal") && !document.getElementById("wtwRegionModal").classList.contains("hidden");
+    const weeklyGoalOpen = document.getElementById("weeklyGoalModal") && !document.getElementById("weeklyGoalModal").classList.contains("hidden");
+    const bulkListOpen = document.getElementById("bulkListBackdrop") && !document.getElementById("bulkListBackdrop").classList.contains("hidden");
+    const relationAddOpen = document.getElementById("relationAddBackdrop") && !document.getElementById("relationAddBackdrop").classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
@@ -588,7 +592,11 @@ function syncModalScrollState() {
     pickerOpen ||
     deleteSheetOpen ||
     nuxOpen ||
-    linkIdOpen;
+    linkIdOpen ||
+    wtwRegionOpen ||
+    weeklyGoalOpen ||
+    bulkListOpen ||
+    relationAddOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -11141,7 +11149,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.27: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.29: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11168,13 +11176,16 @@ if (_origRenderWh) {
     if (markDone) {
       try { localStorage.setItem(NUX_KEY, "1"); } catch {}
     }
-    document.body.classList.remove("modal-open");
-    document.body.style.top = "";
-    if (typeof syncModalScrollState === "function") syncModalScrollState();
-    if (nuxSavedScrollY > 0) {
-      window.scrollTo({ top: nuxSavedScrollY, behavior: "instant" });
-      nuxSavedScrollY = 0;
+    if (typeof syncModalScrollState === "function") {
+      syncModalScrollState();
+    } else {
+      document.body.classList.remove("modal-open");
+      document.body.style.top = "";
+      if (nuxSavedScrollY > 0) {
+        window.scrollTo({ top: nuxSavedScrollY, behavior: "instant" });
+      }
     }
+    nuxSavedScrollY = 0;
   }
 
   function applySelectedPack() { /* disabled: no blank placeholder packs */ }
@@ -11265,7 +11276,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.27: Custom Dark/Gold Link ID Modal ===== */
+/* ===== v0.9.29: Custom Dark/Gold Link ID Modal ===== */
 (() => {
   let activeLinkEntry = null;
   let activeLinkSource = "anilist";
@@ -11288,9 +11299,17 @@ if (_origRenderWh) {
     }
   }
 
+  function setCalendarScrollLocked(locked) {
+    const calModal = document.getElementById("calendarModal");
+    const calBody = document.getElementById("calendarBody");
+    if (calModal) calModal.classList.toggle("is-scroll-locked", locked);
+    if (calBody) calBody.classList.toggle("is-scroll-locked", locked);
+  }
+
   function closeLinkIdModal() {
     const modal = document.getElementById("linkIdModal");
     if (modal) modal.classList.add("hidden");
+    setCalendarScrollLocked(false);
     activeLinkEntry = null;
     if (typeof syncModalScrollState === "function") syncModalScrollState();
   }
@@ -11323,6 +11342,7 @@ if (_origRenderWh) {
 
     updateLinkIdHelperText();
     modal.classList.remove("hidden");
+    setCalendarScrollLocked(true);
     if (typeof syncModalScrollState === "function") syncModalScrollState();
     requestAnimationFrame(() => input.focus({ preventScroll: true }));
   };
@@ -11335,6 +11355,11 @@ if (_origRenderWh) {
     modal.addEventListener("click", (ev) => {
       if (ev.target === modal) closeLinkIdModal();
     });
+    modal.addEventListener("touchmove", (ev) => {
+      if (!ev.target.closest(".link-id-card")) {
+        ev.preventDefault();
+      }
+    }, { passive: false });
     const sourceRow = document.getElementById("linkIdSourceRow");
     const sourceBtns = Array.from(modal.querySelectorAll("[data-link-source]"));
     let lastSourceTouchTs = 0;

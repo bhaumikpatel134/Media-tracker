@@ -5900,3 +5900,35 @@ body.library-empty #mediaList {
   transition: none !important;
   animation: none !important;
 }
+
+/* ===== v0.9.28: Lock Airing Calendar Scroll Behind Link ID Modal ===== */
+#linkIdModal.modal-backdrop {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+#linkIdModal .link-id-card {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+#calendarModal.is-scroll-locked,
+#calendarBody.is-scroll-locked {
+  overflow: hidden !important;
+  touch-action: none !important;
+  overscroll-behavior: none !important;
+}
+
+/* ===== v0.9.29: Unified Scroll Containment for Overlays & Sheets ===== */
+.modal-backdrop,
+.modal-card,
+.bottom-sheet,
+.picker-sheet,
+#authModal .modal-card,
+#entrySheetBackdrop .bottom-sheet,
+#listsModal .modal-card,
+#statsModal .modal-card,
+.activity-hub-body,
+.tier-list-body,
+.calendar-body,
+.wh-body {
+  overscroll-behavior: contain;
+}
