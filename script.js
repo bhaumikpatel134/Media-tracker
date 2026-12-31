@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.30";
+const APP_DISPLAY_VERSION = "0.9.32";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -11111,12 +11111,12 @@ if (_origRenderWh) {
     modal.classList.remove("hidden");
     const body = modal.querySelector(".activity-hub-body");
     if (body) body.scrollTop = 0;
-    if (typeof syncBodyScroll === "function") syncBodyScroll();
+    if (typeof syncModalScrollState === "function") syncModalScrollState();
   };
 
   const closeActivityHub = () => {
     modal.classList.add("hidden");
-    if (typeof syncBodyScroll === "function") syncBodyScroll();
+    if (typeof syncModalScrollState === "function") syncModalScrollState();
   };
 
   openBtn.addEventListener("click", openActivityHub);
@@ -11149,7 +11149,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.30: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.32: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11276,7 +11276,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.30: Custom Dark/Gold Link ID Modal ===== */
+/* ===== v0.9.32: Custom Dark/Gold Link ID Modal ===== */
 (() => {
   let activeLinkEntry = null;
   let activeLinkSource = "anilist";
@@ -11424,5 +11424,31 @@ if (_origRenderWh) {
     document.addEventListener("DOMContentLoaded", bindLinkIdModal);
   } else {
     bindLinkIdModal();
+  }
+})();
+
+/* ===== v0.9.32: Empty-Container Scroll Guard (Prevents Two-Tap Bounce on iOS) ===== */
+(() => {
+  const SELECTORS = ".activity-hub-body, .calendar-body, .wh-body, .recap-body, .tier-list-body, .stats-body";
+  function syncScrollableContainers() {
+    document.querySelectorAll(SELECTORS).forEach((el) => {
+      const noScroll = el.scrollHeight <= el.clientHeight + 1;
+      el.classList.toggle("no-scroll-needed", noScroll);
+    });
+  }
+  window.syncScrollableContainers = syncScrollableContainers;
+
+  document.addEventListener("touchstart", (ev) => {
+    const body = ev.target && ev.target.closest ? ev.target.closest(SELECTORS) : null;
+    if (!body) return;
+    const noScroll = body.scrollHeight <= body.clientHeight + 1;
+    body.classList.toggle("no-scroll-needed", noScroll);
+  }, { passive: true });
+
+  window.addEventListener("resize", () => requestAnimationFrame(syncScrollableContainers), { passive: true });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", syncScrollableContainers);
+  } else {
+    syncScrollableContainers();
   }
 })();

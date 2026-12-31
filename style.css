@@ -5959,3 +5959,60 @@ button,
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* ===== v0.9.31: Activity Hub Scroll Lock & Touch Containment ===== */
+#activityHubModal.modal-backdrop,
+#activityHubModal.activity-hub-page {
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+#activityHubModal .activity-hub-fullpage {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#activityHubModal .activity-hub-body {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+/* ===== v0.9.32: Fix Two-Tap After Empty-Page Scroll (iOS Safari) ===== */
+#activityHubModal,
+#calendarModal,
+#tierListModal,
+#statsModal,
+#watchHistoryModal,
+#recapModal,
+#listsModal,
+#listTitlesModal,
+#appearanceModal,
+#authModal {
+  overscroll-behavior-y: none !important;
+}
+
+.activity-hub-body,
+.calendar-body,
+.wh-body,
+.recap-body,
+.tier-list-body,
+.stats-body {
+  overscroll-behavior-y: none !important;
+}
+
+.no-scroll-needed {
+  overflow-y: hidden !important;
+  touch-action: manipulation !important;
+  overscroll-behavior: none !important;
+}
+
+.activity-hub-topbar,
+.wh-topbar,
+.recap-topbar,
+.modal-header,
+.modal-header button,
+.activity-hub-topbar button,
+.wh-topbar button,
+.recap-topbar button {
+  touch-action: manipulation !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
