@@ -6691,3 +6691,13 @@ body.modal-open {
 .relation-pill-card.is-clickable:active {
   transform: scale(0.99);
 }
+
+/* v0.9.48 Watch History filter wrap & toast clearance */
+#watchHistoryFilters {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+#watchHistoryModal .toast-banner,
+#watchHistoryModal .undo-toast {
+  bottom: calc(20px + env(safe-area-inset-bottom)) !important;
+}

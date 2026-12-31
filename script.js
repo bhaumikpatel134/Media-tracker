@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.46";
+const APP_DISPLAY_VERSION = "0.9.48";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -5951,7 +5951,7 @@ function resetStatusFilterToAll() {
 }
 
 
-// ===== v0.9.46: Duration parser & form metadata draft =====
+// ===== v0.9.48: Duration parser & form metadata draft =====
 function parseDurationMinutes(raw) {
   if (raw == null || raw === "") return null;
   if (typeof raw === "number") {
@@ -8136,6 +8136,8 @@ const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0914";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
+let calendarFinishedExpanded = false;
+let calendarReleasedExpanded = false;
 let calendarFetchInProgress = false;
 
 function formatAirCountdown(airMs) {
@@ -8339,8 +8341,15 @@ let lastCalendarUpdatedTs = 0;
 function isCalendarItemUnlinked(item) {
   if (!item) return false;
   const srcId = String(item.sourceId || item.id || "");
-  if (item.category === "Anime") return !item.anilistId && !item.malId && !srcId.startsWith("anilist_") && !srcId.startsWith("mal_") && !srcId.startsWith("jikan_");
-  if (item.category === "Series" || item.category === "K-Drama") return !item.tvmazeId && !srcId.startsWith("tvmaze_");
+  const extId = String(item.externalId || "").toLowerCase();
+  if (item.category === "Anime") {
+    const hasAni = Boolean(item.anilistId || item.malId || /^(anilist|mal|jikan|kitsu)[_:]/.test(extId) || srcId.startsWith("anilist_") || srcId.startsWith("mal_") || srcId.startsWith("jikan_"));
+    return !hasAni;
+  }
+  if (item.category === "Series" || item.category === "K-Drama") {
+    const hasTv = Boolean(item.tvmazeId || /^tvmaze_/.test(extId) || srcId.startsWith("tvmaze_"));
+    return !hasTv;
+  }
   return false;
 }
 
@@ -8438,14 +8447,43 @@ function renderCalendarResults(results, updatedTs) {
     hasUpcomingSections = true;
   });
 
+  const releasedItems = [];
   const pendingUndated = [];
   const finishedItems = [];
   unscheduled.forEach((r) => {
     const entryRef = entries.find((e) => e.id === r.id);
-    const isFin = String(r.statusLabel || "").toLowerCase() === "finished" || (entryRef && (entryRef.status === "Completed" || entryRef.status === "Dropped"));
+    const statusLower = String(r.statusLabel || "").toLowerCase();
+    const isFin = statusLower === "finished" || (entryRef && (entryRef.status === "Completed" || entryRef.status === "Dropped"));
+    const isRel = !isFin && (r.category === "Movie" || statusLower === "released");
     if (isFin) finishedItems.push(r);
+    else if (isRel) releasedItems.push(r);
     else pendingUndated.push(r);
   });
+
+  if (releasedItems.length) {
+    const sec = document.createElement("section");
+    sec.className = "calendar-group calendar-group-released";
+    const head = document.createElement("div");
+    head.className = "calendar-group-head";
+    const title = document.createElement("span");
+    title.textContent = `Released · ${releasedItems.length}`;
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "btn btn-secondary btn-sm calendar-toggle-btn";
+    toggleBtn.textContent = calendarReleasedExpanded ? "Hide" : "Show";
+    const rowsWrap = document.createElement("div");
+    rowsWrap.className = calendarReleasedExpanded ? "calendar-group-rows" : "calendar-group-rows hidden";
+    toggleBtn.addEventListener("click", () => {
+      calendarReleasedExpanded = !calendarReleasedExpanded;
+      rowsWrap.classList.toggle("hidden", !calendarReleasedExpanded);
+      toggleBtn.textContent = calendarReleasedExpanded ? "Hide" : "Show";
+    });
+    head.append(title, toggleBtn);
+    releasedItems.forEach((r) => rowsWrap.appendChild(createCalendarRow(r)));
+    sec.append(head, rowsWrap);
+    body.appendChild(sec);
+    hasUpcomingSections = true;
+  }
 
   if (pendingUndated.length) {
     const sec = document.createElement("section");
@@ -8485,17 +8523,16 @@ function renderCalendarResults(results, updatedTs) {
     head.className = "calendar-group-head";
     const title = document.createElement("span");
     title.textContent = `Finished · ${finishedItems.length}`;
-    let finishedExpanded = false;
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
     toggleBtn.className = "btn btn-secondary btn-sm calendar-toggle-btn";
-    toggleBtn.textContent = "Show";
+    toggleBtn.textContent = calendarFinishedExpanded ? "Hide" : "Show";
     const rowsWrap = document.createElement("div");
-    rowsWrap.className = "calendar-group-rows hidden";
+    rowsWrap.className = calendarFinishedExpanded ? "calendar-group-rows" : "calendar-group-rows hidden";
     toggleBtn.addEventListener("click", () => {
-      finishedExpanded = !finishedExpanded;
-      rowsWrap.classList.toggle("hidden", !finishedExpanded);
-      toggleBtn.textContent = finishedExpanded ? "Hide" : "Show";
+      calendarFinishedExpanded = !calendarFinishedExpanded;
+      rowsWrap.classList.toggle("hidden", !calendarFinishedExpanded);
+      toggleBtn.textContent = calendarFinishedExpanded ? "Hide" : "Show";
     });
     head.append(title, toggleBtn);
     finishedItems.forEach((r) => rowsWrap.appendChild(createCalendarRow(r)));
@@ -9715,11 +9752,13 @@ function renderWatchHistoryModal() {
   const cats = ["All", ...Array.from(new Set(list.map((x) => x.category).filter(Boolean)))];
   if (!cats.includes(activeWatchHistoryFilter)) activeWatchHistoryFilter = "All";
 
+  const showAddedActive = activeWatchHistoryFilter === "Activity";
+  const actBtnHtml = `<button type="button" class="wh-chip ${showAddedActive ? "is-active" : ""}" data-wh-cat="Activity">Activity</button>`;
   const notesBtnHtml = `<button type="button" class="wh-chip wh-notes-only-chip ${activeWatchHistoryNotesOnly ? "is-active" : ""}" id="whNotesOnlyToggle">Notes only</button>`;
   filtersEl.innerHTML = cats.map((c) => {
     const active = c === activeWatchHistoryFilter;
     return `<button type="button" class="wh-chip ${active ? "is-active" : ""}" data-wh-cat="${c.replace(/"/g, "&quot;")}">${c}</button>`;
-  }).join("") + notesBtnHtml;
+  }).join("") + actBtnHtml + notesBtnHtml;
 
   filtersEl.querySelectorAll("[data-wh-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -9732,9 +9771,12 @@ function renderWatchHistoryModal() {
     renderWatchHistoryModal();
   });
 
-  let filtered = activeWatchHistoryFilter === "All"
-    ? list
-    : list.filter((x) => x.category === activeWatchHistoryFilter);
+  let filtered = list;
+  if (activeWatchHistoryFilter === "All") {
+    filtered = list.filter((x) => x.kind !== "added");
+  } else if (activeWatchHistoryFilter !== "Activity") {
+    filtered = list.filter((x) => x.category === activeWatchHistoryFilter && x.kind !== "added");
+  }
   if (activeWatchHistoryNotesOnly) {
     filtered = filtered.filter((x) => (x.userNote && x.userNote.trim()) || x.miniRating != null);
   }
@@ -11458,7 +11500,7 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.46: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
+/* ===== v0.9.48: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
 (() => {
   // More button: open immediately on touch/pointerdown instead of release
   const details = document.getElementById("toolsMenuDetails");
