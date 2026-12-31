@@ -6225,15 +6225,22 @@ body.modal-open {
 
 
 
-/* ===== v0.9.40: More Menu Responsiveness & Complete Filters Sheet ===== */
+
+/* ===== v0.9.41: More Menu Touch Speed & Tight Filters Bottom Sheet ===== */
 .tools-menu-trigger,
 .tool-menu-item {
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tools-menu-trigger:active {
+  transform: none;
 }
 .tools-popover {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
   transition: none;
+  contain: layout style;
 }
+
 .library-filter-bar {
   display: flex;
   flex-direction: row;
@@ -6267,6 +6274,7 @@ body.modal-open {
   justify-content: center;
   border-color: var(--primary, #f5b942);
   color: var(--primary, #f5b942);
+  touch-action: manipulation;
 }
 .lf-btn-badge {
   position: absolute;
@@ -6283,13 +6291,24 @@ body.modal-open {
   line-height: 17px;
   text-align: center;
 }
-.fl-sheet {
+
+/* Override global .sheet-backdrop stretch so Filters sheet sits tight with zero dead space below footer */
+#libraryFiltersModal.sheet-backdrop {
+  align-items: flex-end !important;
+  justify-content: center !important;
+  background: rgba(4, 6, 10, 0.78) !important;
+  padding: 0 !important;
+}
+#libraryFiltersModal .fl-sheet {
   width: 100%;
   max-width: 520px;
-  max-height: 88dvh;
+  height: auto !important;
+  max-height: 86dvh;
+  margin: 0 !important;
   background: var(--surface, #141720);
   color: var(--text, #f1f5f9);
-  border: 1px solid var(--border, rgba(255,255,255,0.1));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-bottom: 0;
   border-radius: 20px 20px 0 0;
   display: flex;
   flex-direction: column;
@@ -6307,8 +6326,9 @@ body.modal-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 18px 14px;
-  border-bottom: 1px solid var(--border, rgba(255,255,255,0.08));
+  padding: 6px 18px 12px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  flex-shrink: 0;
 }
 .fl-title-group {
   display: flex;
@@ -6322,7 +6342,7 @@ body.modal-open {
 }
 .fl-header h2 {
   margin: 0;
-  font-size: 1.12rem;
+  font-size: 1.1rem;
   font-weight: 700;
 }
 .fl-active-pill {
@@ -6334,8 +6354,8 @@ body.modal-open {
   font-weight: 700;
 }
 .fl-close-btn {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 999px;
   border: 0;
   background: rgba(255, 255, 255, 0.08);
@@ -6343,9 +6363,10 @@ body.modal-open {
   font-size: 1.25rem;
   line-height: 1;
   cursor: pointer;
+  touch-action: manipulation;
 }
 .fl-body {
-  padding: 14px 18px;
+  padding: 14px 18px 12px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -6359,7 +6380,7 @@ body.modal-open {
   gap: 8px;
 }
 .fl-label {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   color: var(--text-muted, #94a3b8);
@@ -6369,8 +6390,7 @@ body.modal-open {
   flex-wrap: wrap;
   gap: 6px;
 }
-.fl-pill,
-.fl-quick-pill {
+.fl-pill {
   flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
@@ -6386,134 +6406,29 @@ body.modal-open {
   cursor: pointer;
   touch-action: manipulation;
 }
-.fl-pill.active,
-.fl-quick-pill.active {
+.fl-genre-grid .fl-pill {
+  flex: 0 1 auto;
+}
+.fl-pill.active {
   border-color: var(--primary, #f5b942);
   color: #111318;
   background: var(--primary, #f5b942);
 }
-.fl-genre-box {
-  min-height: 44px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: var(--surface-2, #1a1f2b);
-  padding: 7px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  cursor: pointer;
-}
-.fl-genre-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-.fl-genre-placeholder {
-  color: var(--text-muted, #94a3b8);
-  font-size: 0.84rem;
-}
-.fl-genre-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(245, 185, 66, 0.16);
-  border: 1px solid var(--primary, #f5b942);
+.fl-show-more-pill {
+  border-style: dashed;
+  border-color: rgba(245, 185, 66, 0.45);
   color: var(--primary, #f5b942);
-  font-size: 0.76rem;
-  font-weight: 600;
-}
-.fl-chip-rm {
-  border: 0;
   background: transparent;
-  color: inherit;
-  font-size: 0.9rem;
-  line-height: 1;
-  padding: 0;
-  cursor: pointer;
 }
-.fl-genre-chevron {
-  color: var(--text-muted, #94a3b8);
-  font-size: 1.1rem;
-  flex-shrink: 0;
-}
-.fl-genre-dropdown {
-  max-height: 150px;
-  overflow-y: auto;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: var(--surface-2, #1a1f2b);
-  padding: 6px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.fl-genre-option {
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: transparent;
-  color: var(--text, #e2e8f0);
-  font-size: 0.76rem;
-  cursor: pointer;
-}
-.fl-genre-option.selected {
-  border-color: var(--primary, #f5b942);
-  color: var(--primary, #f5b942);
-  background: rgba(245, 185, 66, 0.12);
-}
-.fl-genre-quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.fl-year-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.fl-year-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: var(--surface-2, #1a1f2b);
-  padding: 7px 12px;
-}
-.fl-year-sub {
-  font-size: 0.7rem;
-  color: var(--text-muted, #94a3b8);
-}
-.fl-year-input-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.fl-year-input {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--text, #f1f5f9);
-  font-size: 0.94rem;
-  font-weight: 600;
-  outline: none;
-}
-.fl-cal-svg {
-  color: var(--text-muted, #94a3b8);
-  flex-shrink: 0;
-}
-.fl-footer {
+#libraryFiltersModal .fl-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--border, rgba(255,255,255,0.08));
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px));
+  margin: 0;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  flex-shrink: 0;
 }
 .fl-reset-btn {
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -6524,6 +6439,7 @@ body.modal-open {
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
+  touch-action: manipulation;
 }
 .fl-apply-btn {
   flex: 1;
@@ -6536,4 +6452,18 @@ body.modal-open {
   font-size: 0.92rem;
   font-weight: 700;
   cursor: pointer;
+  touch-action: manipulation;
+}
+@media (min-width: 720px) {
+  #libraryFiltersModal.sheet-backdrop {
+    align-items: center !important;
+    padding: 24px !important;
+  }
+  #libraryFiltersModal .fl-sheet {
+    border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    border-radius: 20px;
+  }
+  #libraryFiltersModal .fl-footer {
+    padding: 12px 18px;
+  }
 }

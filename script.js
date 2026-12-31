@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.40";
+const APP_DISPLAY_VERSION = "0.9.41";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -1530,6 +1530,7 @@ function appendManualRow() {
     selectedApiTotalEpisodes.value = "";
     selectedMaxSeasons.value = "";
     activeSeasonEpisodesMap = null;
+    clearSelectedMetaDraft();
     syncStepperCapsUI();
     hideSuggestions();
     titleInput.blur();
@@ -1639,6 +1640,7 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
       selectedMaxSeasons.value = "";
       activeSeasonEpisodesMap = null;
       manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      setSelectedMetaDraftFromObj(item, activeCategory);
 
       if (hdPoster) {
         sheetCoverPreview.src = hdPoster;
@@ -1783,7 +1785,7 @@ async function searchAnimeAniList(query, signal) {
   const gql = `query ($search: String) {
     Page(perPage: 8) {
       media(search: $search, type: ANIME${isAdultArg}) {
-        id idMal isAdult title { english romaji } seasonYear format episodes
+        id idMal isAdult title { english romaji } seasonYear startDate { year } format episodes duration status genres
         coverImage { extraLarge large medium }
       }
     }
@@ -1804,6 +1806,10 @@ async function searchAnimeAniList(query, signal) {
         totalEpisodes: totalEp,
         isMovie,
         isAdult: Boolean(m.isAdult),
+        genres: Array.isArray(m.genres) ? m.genres.slice(0, 6) : [],
+        releaseYear: String(m.seasonYear || m.startDate?.year || ""),
+        airStatus: formatAniListStatus(m.status),
+        runtime: parseDurationMinutes(m.duration),
         meta: [
           m.format ? String(m.format).replace(/_/g, " ") : "",
           m.seasonYear,
@@ -1833,6 +1839,9 @@ async function searchAnimeKitsu(query, signal) {
         externalId: `kitsu_${a.id}`,
         totalEpisodes: totalEp,
         isMovie,
+        releaseYear: attr.startDate ? String(attr.startDate).slice(0, 4) : "",
+        airStatus: formatKitsuStatus(attr.status),
+        runtime: parseDurationMinutes(attr.episodeLength),
         meta: [
           attr.subtype ? String(attr.subtype).toUpperCase() : "",
           attr.startDate ? attr.startDate.slice(0, 4) : "",
@@ -1864,6 +1873,10 @@ async function searchAnimeJikan(query, signal) {
         totalEpisodes: totalEp,
         isMovie,
         isAdult,
+        genres: (a.genres || []).map((g) => g.name).filter(Boolean).slice(0, 6),
+        releaseYear: String(a.year || a.aired?.prop?.from?.year || ""),
+        airStatus: a.status || (a.airing ? "Airing / Releasing" : ""),
+        runtime: parseDurationMinutes(a.duration),
         meta: [a.type, a.year, totalEp ? `${totalEp} eps` : ""].filter(Boolean).join(" • ")
       };
     })
@@ -1944,6 +1957,10 @@ async function searchShowsTVMazeBasic(query, category, signal) {
     title: s.name,
     poster: upgradePosterUrl(s.image?.original || s.image?.medium),
     externalId: `tvmaze_${s.id}`,
+    genres: Array.isArray(s.genres) ? s.genres.slice(0, 6) : [],
+    releaseYear: s.premiered ? s.premiered.slice(0, 4) : "",
+    airStatus: s.status === "Running" ? "Airing / Running" : s.status === "Ended" ? "Finished" : (s.status || ""),
+    runtime: parseDurationMinutes(s.averageRuntime || s.runtime),
     meta: [
       s.network?.name || s.webChannel?.name || s.language,
       s.premiered ? s.premiered.slice(0, 4) : ""
@@ -2084,6 +2101,10 @@ async function searchShowsCombined(query, category, signal) {
         title: show.name,
         poster: upgradePosterUrl(show.image?.original || show.image?.medium) || (hit ? hit.poster : ""),
         externalId: `tvmaze_${show.id}`,
+        genres: Array.isArray(show.genres) ? show.genres.slice(0, 6) : [],
+        releaseYear: yearOf(show) || (hit?.year ? String(hit.year) : ""),
+        airStatus: show.status === "Running" ? "Airing / Running" : show.status === "Ended" ? "Finished" : (show.status || ""),
+        runtime: parseDurationMinutes(show.averageRuntime || show.runtime),
         meta: [
           show.network?.name || show.webChannel?.name || show.language,
           yearOf(show)
@@ -2125,6 +2146,7 @@ function mapIMDbResults(json) {
         title: r.l,
         poster: secureUrl(thumbUrl),
         externalId: `imdb_${r.id}`,
+        releaseYear: r.y ? String(r.y) : "",
         meta: [r.y, r.s ? r.s.split(",").slice(0, 2).join(",").trim() : ""]
           .filter(Boolean)
           .join(" • ")
@@ -2158,6 +2180,9 @@ async function searchMoviesITunes(query, signal) {
       poster: secureUrl(m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "600x900bb") : ""),
       externalId: `itunes_${m.trackId}`,
       releaseDate: m.releaseDate ? String(m.releaseDate).slice(0, 10) : "",
+      releaseYear: m.releaseDate ? String(m.releaseDate).slice(0, 4) : "",
+      genres: m.primaryGenreName ? [m.primaryGenreName] : [],
+      runtime: m.trackTimeMillis > 0 ? Math.round(m.trackTimeMillis / 60000) : null,
       meta: [m.primaryGenreName, m.releaseDate ? m.releaseDate.slice(0, 4) : ""]
         .filter(Boolean)
         .join(" • ")
@@ -2202,7 +2227,7 @@ async function searchComicAniList(query, signal) {
   const gql = `query ($search: String) {
     Page(perPage: 8) {
       media(search: $search, type: MANGA${isAdultArg}, format_not_in: [NOVEL]) {
-        id isAdult title { english romaji } countryOfOrigin chapters coverImage { extraLarge large medium }
+        id isAdult title { english romaji } countryOfOrigin chapters status startDate { year } genres coverImage { extraLarge large medium }
       }
     }
   }`;
@@ -2221,6 +2246,10 @@ async function searchComicAniList(query, signal) {
         externalId: `anilist_manga_${m.id}`,
         totalEpisodes: totalCh,
         isAdult: Boolean(m.isAdult),
+        genres: Array.isArray(m.genres) ? m.genres.slice(0, 6) : [],
+        releaseYear: m.startDate?.year ? String(m.startDate.year) : "",
+        airStatus: formatAniListStatus(m.status),
+        runtime: null,
         meta: [originLabel[m.countryOfOrigin] || "Comic", totalCh ? `${totalCh} ch` : ""]
           .filter(Boolean)
           .join(" • ")
@@ -2250,6 +2279,10 @@ async function searchComicJikan(query, signal) {
         externalId: `mal_manga_${m.mal_id}`,
         totalEpisodes: totalCh,
         isAdult,
+        genres: (m.genres || []).map((g) => g.name).filter(Boolean).slice(0, 6),
+        releaseYear: String(m.published?.prop?.from?.year || ""),
+        airStatus: m.status || (m.publishing ? "Airing / Releasing" : ""),
+        runtime: null,
         meta: [m.type, totalCh ? `${totalCh} ch` : ""].filter(Boolean).join(" • ")
       };
     })
@@ -2323,11 +2356,17 @@ async function fetchUpdatedMetadataForEntry(item) {
 
   if (!bestMatch) return null;
 
+  const isComic = item.category === "Comic";
   const patch = {
     poster: upgradePosterUrl(bestMatch.poster || item.poster || ""),
     externalId: bestMatch.externalId || item.externalId || "",
     totalEpisodes: bestMatch.totalEpisodes ?? item.totalEpisodes ?? null,
     maxSeasons: item.maxSeasons ?? null,
+    genres: normalizeGenresArray(bestMatch.genres),
+    releaseDate: bestMatch.releaseDate || item.releaseDate || "",
+    releaseYear: bestMatch.releaseYear || (bestMatch.releaseDate ? String(bestMatch.releaseDate).slice(0, 4) : "") || item.releaseYear || "",
+    airStatus: bestMatch.airStatus || item.airStatus || item.airingStatus || "",
+    runtime: isComic ? null : (parseDurationMinutes(bestMatch.runtime) || parseDurationMinutes(item.runtime) || null),
     epMap: null
   };
 
@@ -2347,6 +2386,33 @@ async function fetchUpdatedMetadataForEntry(item) {
     }
   }
 
+  // Fill any still-missing genre, releaseYear, airStatus, or (non-Comic) runtime from rich details
+  const needRich =
+    !patch.genres.length ||
+    !patch.releaseYear ||
+    !patch.airStatus ||
+    (!isComic && !patch.runtime);
+  if (needRich && typeof fetchRichDetailsForItem === "function") {
+    try {
+      const probe = { ...item, externalId: patch.externalId || item.externalId };
+      const rich = await fetchRichDetailsForItem(probe, controller.signal);
+      if (rich && typeof rich === "object") {
+        const richGenres = normalizeGenresArray(rich.genres);
+        if (!patch.genres.length && richGenres.length) patch.genres = richGenres;
+        if (!patch.releaseDate && rich.releaseDate) patch.releaseDate = rich.releaseDate;
+        if (!patch.releaseYear) {
+          const yrMatch = String(rich.releaseYear || rich.releaseDate || rich.subline || "").match(/\b(19\d{2}|20\d{2})\b/);
+          if (yrMatch) patch.releaseYear = yrMatch[1];
+        }
+        if (!patch.airStatus && rich.airStatus) patch.airStatus = rich.airStatus;
+        if (!isComic && !patch.runtime) {
+          const rt = parseDurationMinutes(rich.runtime);
+          if (rt) patch.runtime = rt;
+        }
+      }
+    } catch (_) {}
+  }
+
   return patch;
 }
 
@@ -2357,6 +2423,10 @@ function entryNeedsMetadataRefresh(item) {
   if ((item.category === "Series" || item.category === "K-Drama") && !parsePositiveIntOrNull(item.maxSeasons)) {
     return true;
   }
+  if (!Array.isArray(item.genres) || !item.genres.length) return true;
+  if (!item.releaseYear) return true;
+  if (!item.airStatus && !item.airingStatus) return true;
+  if (item.category !== "Comic" && !parseDurationMinutes(item.runtime)) return true;
   return false;
 }
 
@@ -2407,6 +2477,22 @@ async function refreshSingleEntryMetadata(item, silent = false) {
       item.airStatus = patch.airStatus;
       didUpdate = true;
     }
+    if (Array.isArray(patch.genres) && patch.genres.length) {
+      const existingGenres = normalizeGenresArray(item.genres);
+      if (existingGenres.join("|") !== patch.genres.join("|")) {
+        item.genres = patch.genres;
+        didUpdate = true;
+      }
+    }
+    if (item.category === "Comic") {
+      if (item.runtime != null) {
+        item.runtime = null;
+        didUpdate = true;
+      }
+    } else if (patch.runtime && parseDurationMinutes(item.runtime) !== patch.runtime) {
+      item.runtime = patch.runtime;
+      didUpdate = true;
+    }
 
     if (didUpdate) {
       if (typeof preserveOrderOnInc === 'undefined' || !preserveOrderOnInc) item.updatedAt = Date.now();
@@ -2448,7 +2534,7 @@ refreshAllBtn.addEventListener("click", async () => {
 
   const confirmed = await showDarkDialog({
     title: "Refresh Missing Metadata",
-    message: `Fetch missing posters and episode/season counts for ${candidates.length} title(s)${skipNote}? Your watched progress, raised caps, statuses, timestamps, and notes will not be changed.`,
+    message: `Fetch missing posters, counts, genres, years, airing status, and runtimes for ${candidates.length} title(s)${skipNote}? Your watched progress, raised caps, statuses, timestamps, and notes will not be changed.`,
     buttons: [
       { label: `Refresh ${candidates.length} Title(s)`, value: true, variant: "btn-primary" },
       { label: "Cancel", value: false, variant: "btn-secondary" }
@@ -2493,6 +2579,7 @@ sheetRefreshBtn.addEventListener("click", async () => {
       selectedApiTotalEpisodes.value = item.apiTotalEpisodes ? String(item.apiTotalEpisodes) : "";
       selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
       manualTotalInput.value = item.totalEpisodes ? String(item.totalEpisodes) : "";
+      setSelectedMetaDraftFromObj(item, item.category);
       if (item.poster) {
         sheetCoverPreview.src = item.poster;
         sheetCoverPreview.classList.remove("hidden");
@@ -2641,10 +2728,15 @@ function setCachedDetails(cacheKey, payload, item = null) {
     if (typeof entries !== "undefined" && Array.isArray(entries) && payload && typeof payload === "object") {
       const target = item ? entries.find((e) => e.id === item.id) : null;
       if (target) {
-        if (Array.isArray(payload.genres) && payload.genres.length && !target.genres) target.genres = payload.genres.slice(0, 8);
-        if ((payload.airingStatus || payload.status) && !target.airingStatus) target.airingStatus = payload.airingStatus || payload.status;
-        if (payload.releaseYear && !target.releaseYear) target.releaseYear = payload.releaseYear;
-        if (payload.runtime && !target.runtime) target.runtime = payload.runtime;
+        const gs = normalizeGenresArray(payload.genres);
+        if (gs.length && (!Array.isArray(target.genres) || !target.genres.length)) target.genres = gs;
+        const as = payload.airStatus || payload.airingStatus || payload.status || "";
+        if (as && !target.airStatus && !target.airingStatus) target.airStatus = as;
+        const yr = payload.releaseYear || (payload.releaseDate ? String(payload.releaseDate).slice(0, 4) : "");
+        if (yr && !target.releaseYear) target.releaseYear = String(yr);
+        if (payload.releaseDate && !target.releaseDate) target.releaseDate = payload.releaseDate;
+        const rt = target.category === "Comic" ? null : parseDurationMinutes(payload.runtime);
+        if (rt && !parseDurationMinutes(target.runtime)) target.runtime = rt;
       }
     }
   } catch (_) {}
@@ -2725,9 +2817,11 @@ async function fetchAniListRichDetails(item, signal) {
       title { english romaji }
       status
       seasonYear
+      startDate { year }
       format
       episodes
       chapters
+      duration
       averageScore
       genres
       description(asHtml: false)
@@ -2878,6 +2972,8 @@ async function fetchAniListRichDetails(item, signal) {
 
   return {
     airStatus: formatAniListStatus(m.status),
+    releaseYear: String(m.seasonYear || m.startDate?.year || ""),
+    runtime: isComic ? null : parseDurationMinutes(m.duration),
     score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)} ★` : "",
     subline: [
       m.format ? String(m.format).replace(/_/g, " ") : "",
@@ -2984,6 +3080,8 @@ async function fetchJikanRichFallback(item, signal) {
 
   return {
     airStatus: mediaData.airing || mediaData.publishing ? "Airing / Releasing" : mediaData.status || "",
+    releaseYear: String(mediaData.year || mediaData.aired?.prop?.from?.year || mediaData.published?.prop?.from?.year || ""),
+    runtime: isComic ? null : parseDurationMinutes(mediaData.duration),
     score: mediaData.score ? `${Number(mediaData.score).toFixed(1)} ★` : "",
     subline: [
       mediaData.type || "",
@@ -3126,6 +3224,8 @@ async function fetchTVMazeRichDetails(item, signal) {
 
   return {
     airStatus,
+    releaseYear: show.premiered ? show.premiered.slice(0, 4) : "",
+    runtime: parseDurationMinutes(show.averageRuntime || show.runtime),
     score: show.rating?.average ? `${Number(show.rating.average).toFixed(1)} ★` : "",
     subline: [
       show.network?.name || show.webChannel?.name || show.language || "",
@@ -3196,6 +3296,8 @@ async function fetchMovieRichDetails(item, signal) {
   let relations = [];
   let releaseDate = "";
   let releaseYear = "";
+  let movieRuntime = null;
+  let movieGenres = [];
 
   // 1. IMDb Suggest for release year, top-billed stars & related franchise titles
   try {
@@ -3271,6 +3373,12 @@ async function fetchMovieRichDetails(item, signal) {
       releaseDate = String(matched.releaseDate).slice(0, 10);
       if (!releaseYear) releaseYear = releaseDate.slice(0, 4);
     }
+    if (matched?.trackTimeMillis > 0) {
+      movieRuntime = Math.round(matched.trackTimeMillis / 60000);
+    }
+    if (matched?.primaryGenreName) {
+      movieGenres = [matched.primaryGenreName];
+    }
   } catch {}
 
   // 3. Wikipedia Summary for plot overview & fallback release date mentions
@@ -3330,9 +3438,11 @@ async function fetchMovieRichDetails(item, signal) {
   return {
     airStatus: releaseInfo.status,
     releaseDate,
+    releaseYear,
+    runtime: movieRuntime,
     score: "",
     subline: sublineParts.join(" • ") || "Feature Film",
-    genres: [],
+    genres: movieGenres,
     synopsis,
     trailerUrl: buildTrailerUrl(null, item.title, "Movie"),
     castHeading: "Top Cast",
@@ -3391,6 +3501,8 @@ async function fetchKitsuRichFallback(item, signal) {
   const ratingNum = Number(attr.averageRating);
   return {
     airStatus: formatKitsuStatus(attr.status),
+    releaseYear: attr.startDate ? String(attr.startDate).slice(0, 4) : "",
+    runtime: isComic ? null : parseDurationMinutes(attr.episodeLength),
     score: ratingNum > 0 ? `${(ratingNum / 10).toFixed(1)} ★` : "",
     subline: [
       attr.subtype ? String(attr.subtype).toUpperCase() : isComic ? "COMIC" : "ANIME",
@@ -3438,6 +3550,8 @@ async function fetchMangaDexComicFallback(item, signal) {
 
   return {
     airStatus: mdStatusMap[String(attr.status || "").toLowerCase()] || "",
+    releaseYear: attr.year ? String(attr.year) : "",
+    runtime: null,
     score: "",
     subline: [
       originMap[attr.originalLanguage] || "Comic",
@@ -3934,6 +4048,7 @@ function openAddSheetWithPrefill(prefill) {
   selectedTotalEpisodes.value = prefill.totalEpisodes ? String(prefill.totalEpisodes) : "";
   selectedApiTotalEpisodes.value = prefill.totalEpisodes ? String(prefill.totalEpisodes) : "";
   manualTotalInput.value = prefill.totalEpisodes ? String(prefill.totalEpisodes) : "";
+  setSelectedMetaDraftFromObj(prefill, prefill.category || "Anime");
   if (hdPoster) {
     sheetCoverPreview.src = hdPoster;
     sheetCoverPreview.classList.remove("hidden");
@@ -3954,6 +4069,7 @@ function resetSheetForm(keepCategoryAndStatus = false) {
   selectedApiTotalEpisodes.value = "";
   selectedMaxSeasons.value = "";
   activeSeasonEpisodesMap = null;
+  clearSelectedMetaDraft();
 
   titleInput.value = "";
   seasonInput.value = "1";
@@ -4023,6 +4139,7 @@ async function openEditSheet(item) {
   selectedApiTotalEpisodes.value = item.apiTotalEpisodes ? String(item.apiTotalEpisodes) : "";
   selectedMaxSeasons.value = item.maxSeasons ? String(item.maxSeasons) : "";
   activeSeasonEpisodesMap = null;
+  setSelectedMetaDraftFromObj(item, item.category);
 
   populateFormStatuses(item.category, item.status);
   seasonInput.value = item.season || 1;
@@ -4232,9 +4349,15 @@ async function handleSaveEntry(addAnother = false) {
     lists: selectedEntryLists(),
     poster: upgradePosterUrl(selectedPoster.value || existingItem?.poster || ""),
     externalId: selectedExternalId.value || existingItem?.externalId || "",
-    releaseDate: existingItem?.releaseDate || "",
-    releaseYear: existingItem?.releaseYear || "",
-    airStatus: existingItem?.airStatus || "",
+    genres: selectedMetaDraft.genres.length
+      ? selectedMetaDraft.genres.slice(0, 8)
+      : normalizeGenresArray(existingItem?.genres),
+    releaseDate: selectedMetaDraft.releaseDate || existingItem?.releaseDate || "",
+    releaseYear: selectedMetaDraft.releaseYear || existingItem?.releaseYear || "",
+    airStatus: selectedMetaDraft.airStatus || existingItem?.airStatus || existingItem?.airingStatus || "",
+    runtime: activeCategory === "Comic"
+      ? null
+      : (parseDurationMinutes(selectedMetaDraft.runtime) || parseDurationMinutes(existingItem?.runtime) || null),
     updatedAt: Date.now()
   };
 
@@ -4252,6 +4375,11 @@ async function handleSaveEntry(addAnother = false) {
             externalId: entryData.externalId || entries[idx].externalId || "",
             totalEpisodes: entryData.totalEpisodes ?? entries[idx].totalEpisodes ?? null,
             maxSeasons: entryData.maxSeasons ?? entries[idx].maxSeasons ?? null,
+            genres: (entryData.genres && entryData.genres.length) ? entryData.genres : (entries[idx].genres || []),
+            releaseDate: entryData.releaseDate || entries[idx].releaseDate || "",
+            releaseYear: entryData.releaseYear || entries[idx].releaseYear || "",
+            airStatus: entryData.airStatus || entries[idx].airStatus || "",
+            runtime: entries[idx].category === "Comic" ? null : (entryData.runtime ?? entries[idx].runtime ?? null),
             updatedAt: Date.now()
           };
         }
@@ -5800,6 +5928,72 @@ function resetStatusFilterToAll() {
   renderLibraryGrid();
 }
 
+
+// ===== v0.9.41: Duration parser & form metadata draft =====
+function parseDurationMinutes(raw) {
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : null;
+  }
+  const s = String(raw).trim().toLowerCase();
+  if (!s) return null;
+  if (/^\d+(?:\.\d+)?$/.test(s)) {
+    const n = Math.round(Number(s));
+    return n > 0 ? n : null;
+  }
+  let total = 0;
+  const hrMatch = s.match(/(\d+)\s*(?:hr|hrs|hour|hours|h)\b/);
+  const minMatch = s.match(/(\d+)\s*(?:min|mins|minute|minutes|m)\b/);
+  if (hrMatch) total += Number(hrMatch[1]) * 60;
+  if (minMatch) total += Number(minMatch[1]);
+  if (total > 0) return total;
+  const plain = s.match(/\b(\d{1,3})\b/);
+  if (plain && !/\b(19|20)\d{2}\b/.test(plain[1])) {
+    const n = Number(plain[1]);
+    return n > 0 ? n : null;
+  }
+  return null;
+}
+
+function normalizeGenresArray(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return Array.from(new Set(
+      raw.map((x) => (typeof x === "object" && x ? x.name : x))
+         .map((x) => String(x || "").trim())
+         .filter(Boolean)
+    )).slice(0, 8);
+  }
+  if (typeof raw === "string") {
+    return Array.from(new Set(raw.split(/[,/]/).map((x) => x.trim()).filter(Boolean))).slice(0, 8);
+  }
+  return [];
+}
+
+let selectedMetaDraft = {
+  genres: [],
+  releaseDate: "",
+  releaseYear: "",
+  airStatus: "",
+  runtime: null
+};
+
+function clearSelectedMetaDraft() {
+  selectedMetaDraft = { genres: [], releaseDate: "", releaseYear: "", airStatus: "", runtime: null };
+}
+
+function setSelectedMetaDraftFromObj(obj, category = "") {
+  if (!obj) { clearSelectedMetaDraft(); return; }
+  const isComic = category === "Comic" || obj.category === "Comic";
+  selectedMetaDraft = {
+    genres: normalizeGenresArray(obj.genres || obj.genre),
+    releaseDate: obj.releaseDate || "",
+    releaseYear: obj.releaseYear ? String(obj.releaseYear) : (obj.year ? String(obj.year) : ""),
+    airStatus: obj.airStatus || obj.airingStatus || "",
+    runtime: isComic ? null : parseDurationMinutes(obj.runtime || obj.episodeDuration)
+  };
+}
+
 function renderLibraryGrid() {
   const query = searchFilterInput.value.trim().toLowerCase();
   const sortMode = activeSortMode || "recent_desc";
@@ -5811,6 +6005,7 @@ function renderLibraryGrid() {
     if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
     if (hasExplicitFilter && !effectiveStatuses.has(item.status)) return false;
     if (query && !item.title.toLowerCase().includes(query)) return false;
+    if (typeof window.__libFiltersMatch === "function" && !window.__libFiltersMatch(item)) return false;
     return true;
   });
 
@@ -11179,338 +11374,37 @@ if (_origRenderWh) {
 })();
 
 
-/* ===== v0.9.0: Post-update confirmation toast ===== */
+
+/* ===== v0.9.41: More Button Open-on-Touch + Filters Controller ===== */
 (() => {
-  try {
-    const updatedVer = sessionStorage.getItem("mt_just_updated");
-    if (updatedVer) {
-      sessionStorage.removeItem("mt_just_updated");
-      setTimeout(() => {
-        if (typeof showToast === "function") {
-          showToast(`Updated to v${APP_DISPLAY_VERSION}`);
-        }
-      }, 450);
-    }
-  } catch {}
-})();
-
-/* ===== v0.9.33: Lightweight First-Time NUX Flow ===== */
-(() => {
-  const NUX_KEY = "mt_nux_done_v1";
-  let selectedPack = null;
-
-  const PACKS = {
-    anime: [
-      { category: "Anime", title: "Frieren: Beyond Journey's End", status: "Watching", currentEpisode: 12, totalEpisodes: 28 },
-      { category: "Anime", title: "Dungeon Meshi", status: "Plan to Watch", currentEpisode: 0, totalEpisodes: 24 }
-    ],
-    series: [
-      { category: "Series", title: "Severance", status: "Watching", currentEpisode: 3, totalEpisodes: 9 },
-      { category: "K-Drama", title: "Twinkling Watermelon", status: "Plan to Watch", currentEpisode: 0, totalEpisodes: 16 }
-    ],
-    starter: [
-      { category: "Anime", title: "Dan Da Dan", status: "Watching", currentEpisode: 4, totalEpisodes: 12 },
-      { category: "Series", title: "Harry Potter", status: "Plan to Watch", currentEpisode: 0, totalEpisodes: 8 }
-    ]
-  };
-
-  let nuxSavedScrollY = 0;
-  function closeNux(markDone = true) {
-    const modal = document.getElementById("nuxWelcomeModal");
-    if (modal) modal.classList.add("hidden");
-    if (markDone) {
-      try { localStorage.setItem(NUX_KEY, "1"); } catch {}
-    }
-    if (typeof syncModalScrollState === "function") {
-      syncModalScrollState();
-    } else {
-      document.body.classList.remove("modal-open");
-      document.body.style.top = "";
-      if (nuxSavedScrollY > 0) {
-        window.scrollTo({ top: nuxSavedScrollY, behavior: "instant" });
-      }
-    }
-    nuxSavedScrollY = 0;
-  }
-
-  function applySelectedPack() { /* disabled: no blank placeholder packs */ }
-
-  function bindNuxButtons() {
-    const modal = document.getElementById("nuxWelcomeModal");
-    if (!modal) return;
-    modal.querySelectorAll("[data-nux-pack]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const pack = btn.dataset.nuxPack;
-        selectedPack = selectedPack === pack ? null : pack;
-        modal.querySelectorAll("[data-nux-pack]").forEach((b) => {
-          b.classList.toggle("is-selected", b.dataset.nuxPack === selectedPack);
-        });
-      });
+  // 1. More button: open immediately on touch/pointerdown instead of release
+  const details = document.getElementById("toolsMenuDetails");
+  const summary = details ? details.querySelector("summary.tools-menu-trigger") : null;
+  if (details && summary) {
+    let handledOnPointerDown = false;
+    summary.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      handledOnPointerDown = true;
+      e.preventDefault();
+      details.open = !details.open;
     });
-
-    document.getElementById("nuxDiscoverBtn")?.addEventListener("click", () => {
-      closeNux(true);
-      document.getElementById("desktopDiscoverNavBtn")?.click();
-    });
-
-    document.getElementById("nuxImportBtn")?.addEventListener("click", () => {
-      closeNux(true);
-      document.getElementById("importFileInput")?.click();
-    });
-
-    document.getElementById("nuxContinueBtn")?.addEventListener("click", () => {
-      closeNux(true);
-    });
-
-    document.getElementById("nuxSkipBtn")?.addEventListener("click", () => closeNux(true));
-  }
-
-  function hasAnyRealLibraryEntries() {
-    if (Array.isArray(entries) && entries.length > 0) return true;
-    try {
-      const raw = localStorage.getItem("personal_media_tracker_v1");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return true;
-        if (parsed && Array.isArray(parsed.entries) && parsed.entries.length > 0) return true;
-      }
-    } catch {}
-    return false;
-  }
-
-  function initNuxWelcome() {
-    bindNuxButtons();
-    let done = false;
-    try { done = localStorage.getItem(NUX_KEY) === "1"; } catch {}
-    const modal = document.getElementById("nuxWelcomeModal");
-    if (!modal) return;
-    if (done || hasAnyRealLibraryEntries()) {
-      try { localStorage.setItem(NUX_KEY, "1"); } catch {}
-      modal.classList.add("hidden");
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      if (hasAnyRealLibraryEntries()) {
-        try { localStorage.setItem(NUX_KEY, "1"); } catch {}
-        modal.classList.add("hidden");
+    summary.addEventListener("click", (e) => {
+      if (handledOnPointerDown) {
+        handledOnPointerDown = false;
+        e.preventDefault();
         return;
       }
-      nuxSavedScrollY = window.scrollY || window.pageYOffset || 0;
-      modal.classList.remove("hidden");
-      if (typeof syncModalScrollState === "function") syncModalScrollState();
-      if (document.body.classList.contains("modal-open") && nuxSavedScrollY > 0) {
-        document.body.style.top = `-${nuxSavedScrollY}px`;
-      }
-    }, 1200);
-
-    const watch = setInterval(() => {
-      if (hasAnyRealLibraryEntries()) {
-        clearTimeout(timer);
-        clearInterval(watch);
-        closeNux(true);
-      }
-    }, 350);
-    setTimeout(() => clearInterval(watch), 15000);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initNuxWelcome);
-  } else {
-    initNuxWelcome();
-  }
-})();
-
-/* ===== v0.9.33: Custom Dark/Gold Link ID Modal ===== */
-(() => {
-  let activeLinkEntry = null;
-  let activeLinkSource = "anilist";
-
-  function updateLinkIdHelperText() {
-    const helper = document.getElementById("linkIdHelper");
-    const input = document.getElementById("linkIdInput");
-    if (!helper || !input || !activeLinkEntry) return;
-    if (activeLinkEntry.category === "Anime") {
-      if (activeLinkSource === "mal") {
-        input.placeholder = "e.g. 52991";
-        helper.textContent = "Paste the numeric ID from the anime's MyAnimeList URL.";
-      } else {
-        input.placeholder = "e.g. 154587";
-        helper.textContent = "Paste the numeric ID from the anime's AniList URL.";
-      }
-    } else {
-      input.placeholder = "e.g. 82";
-      helper.textContent = "Paste the numeric ID from the show's TVMaze URL.";
-    }
-  }
-
-  function setCalendarScrollLocked(locked) {
-    const calModal = document.getElementById("calendarModal");
-    const calBody = document.getElementById("calendarBody");
-    if (calModal) calModal.classList.toggle("is-scroll-locked", locked);
-    if (calBody) calBody.classList.toggle("is-scroll-locked", locked);
-  }
-
-  function closeLinkIdModal() {
-    const modal = document.getElementById("linkIdModal");
-    if (modal) modal.classList.add("hidden");
-    setCalendarScrollLocked(false);
-    activeLinkEntry = null;
-    if (typeof syncModalScrollState === "function") syncModalScrollState();
-  }
-
-  window.openQuickLinkIdPrompt = function openQuickLinkIdPrompt(entry) {
-    if (!entry) return;
-    activeLinkEntry = entry;
-    const modal = document.getElementById("linkIdModal");
-    const titleEl = document.getElementById("linkIdEntryTitle");
-    const sourceRow = document.getElementById("linkIdSourceRow");
-    const input = document.getElementById("linkIdInput");
-    if (!modal || !input) return;
-
-    const isAnime = entry.category === "Anime";
-    if (titleEl) titleEl.textContent = entry.title || "";
-    if (sourceRow) sourceRow.classList.toggle("hidden", !isAnime);
-
-    if (isAnime) {
-      activeLinkSource = entry.malId && !entry.anilistId ? "mal" : "anilist";
-      input.value = activeLinkSource === "mal"
-        ? (entry.malId ? String(entry.malId) : "")
-        : (entry.anilistId ? String(entry.anilistId) : "");
-      modal.querySelectorAll("[data-link-source]").forEach((btn) => {
-        btn.classList.toggle("is-active", btn.dataset.linkSource === activeLinkSource);
-      });
-    } else {
-      activeLinkSource = "tvmaze";
-      input.value = entry.tvmazeId ? String(entry.tvmazeId) : "";
-    }
-
-    updateLinkIdHelperText();
-    modal.classList.remove("hidden");
-    setCalendarScrollLocked(true);
-    if (typeof syncModalScrollState === "function") syncModalScrollState();
-    requestAnimationFrame(() => input.focus({ preventScroll: true }));
-  };
-
-  function bindLinkIdModal() {
-    const modal = document.getElementById("linkIdModal");
-    if (!modal) return;
-    document.getElementById("closeLinkIdModalBtn")?.addEventListener("click", closeLinkIdModal);
-    document.getElementById("cancelLinkIdBtn")?.addEventListener("click", closeLinkIdModal);
-    modal.addEventListener("click", (ev) => {
-      if (ev.target === modal) closeLinkIdModal();
+      // Allow keyboard activation (Enter/Space where e.detail === 0)
     });
-    modal.addEventListener("touchmove", (ev) => {
-      if (!ev.target.closest(".link-id-card")) {
-        ev.preventDefault();
+    document.addEventListener("pointerdown", (e) => {
+      if (!details.open) return;
+      if (!details.contains(e.target)) {
+        details.open = false;
       }
-    }, { passive: false });
-    const sourceRow = document.getElementById("linkIdSourceRow");
-    const sourceBtns = Array.from(modal.querySelectorAll("[data-link-source]"));
-    let lastSourceTouchTs = 0;
-    const switchSource = (btn) => {
-      if (!btn) return;
-      const next = btn.dataset.linkSource || "anilist";
-      if (next === activeLinkSource) return;
-      activeLinkSource = next;
-      for (let i = 0; i < sourceBtns.length; i++) {
-        const b = sourceBtns[i];
-        if (b.dataset.linkSource === activeLinkSource) b.classList.add("is-active");
-        else b.classList.remove("is-active");
-      }
-      requestAnimationFrame(updateLinkIdHelperText);
-    };
-    if (sourceRow && !sourceRow.dataset.fastBound) {
-      sourceRow.dataset.fastBound = "1";
-      sourceRow.addEventListener("touchstart", (ev) => {
-        const btn = ev.target.closest("[data-link-source]");
-        if (!btn) return;
-        lastSourceTouchTs = Date.now();
-        switchSource(btn);
-      }, { passive: true });
-      sourceRow.addEventListener("click", (ev) => {
-        const btn = ev.target.closest("[data-link-source]");
-        if (!btn) return;
-        if (Date.now() - lastSourceTouchTs < 450) return;
-        switchSource(btn);
-      });
-    }
-    document.getElementById("saveLinkIdBtn")?.addEventListener("click", () => {
-      if (!activeLinkEntry) return;
-      const input = document.getElementById("linkIdInput");
-      const digits = (input?.value || "").replace(/[^0-9]/g, "");
-      if (!digits) {
-        if (typeof showToast === "function") showToast("Enter a numeric ID");
-        return;
-      }
-      if (activeLinkEntry.category === "Anime") {
-        if (activeLinkSource === "mal") {
-          activeLinkEntry.malId = Number(digits);
-          activeLinkEntry.sourceId = `mal_${digits}`;
-        } else {
-          activeLinkEntry.anilistId = Number(digits);
-          activeLinkEntry.sourceId = `anilist_${digits}`;
-        }
-      } else {
-        activeLinkEntry.tvmazeId = Number(digits);
-        activeLinkEntry.sourceId = `tvmaze_${digits}`;
-      }
-      activeLinkEntry.updatedAt = Date.now();
-      if (typeof saveEntries === "function") saveEntries();
-      closeLinkIdModal();
-      if (typeof renderCalendarResults === "function" && typeof lastCalendarResults !== "undefined") {
-        renderCalendarResults(lastCalendarResults, lastCalendarUpdatedTs);
-      }
-      if (typeof showToast === "function") showToast("ID linked · Refresh calendar");
-    });
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bindLinkIdModal);
-  } else {
-    bindLinkIdModal();
+    }, { passive: true });
   }
 })();
 
-/* ===== v0.9.40: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
-(() => {
-  let startX = 0;
-  let startY = 0;
-
-  document.addEventListener("touchstart", (ev) => {
-    startX = ev.touches[0].clientX;
-    startY = ev.touches[0].clientY;
-  }, { passive: true, capture: true });
-
-  document.addEventListener("touchmove", (ev) => {
-    if (ev.touches.length !== 1 || !ev.cancelable) return;
-    const target = ev.target instanceof Element ? ev.target : ev.target.parentElement;
-    if (!target || target.closest('input[type="range"]')) return;
-    const inOverlay = document.body.classList.contains("modal-open") ||
-      target.closest(".modal-backdrop, .sheet-backdrop, .picker-backdrop, .wh-page");
-    if (!inOverlay) return;
-
-    const dx = ev.touches[0].clientX - startX;
-    const dy = ev.touches[0].clientY - startY;
-    const sideways = Math.abs(dx) > Math.abs(dy);
-
-    for (let el = target; el && el !== document.body; el = el.parentElement) {
-      const style = getComputedStyle(el);
-      if (!/(auto|scroll)/.test(sideways ? style.overflowX : style.overflowY)) continue;
-      const max = sideways ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
-      if (max <= 1) continue;
-      const pos = sideways ? el.scrollLeft : el.scrollTop;
-      if ((sideways ? dx : dy) > 0 ? pos > 0 : pos < max - 1) return;
-    }
-    ev.preventDefault();
-  }, { passive: false, capture: true });
-})();
-
-
-
-
-
-/* ===== v0.9.40: Filters Controller (Binge/Airing, Episode Count, Length, Genres, Year Range) ===== */
 (() => {
   const btn = document.getElementById("libraryFiltersBtn");
   const badgeEl = document.getElementById("libraryFiltersBadge");
@@ -11519,12 +11413,7 @@ if (_origRenderWh) {
   const closeBtn = document.getElementById("closeLibraryFiltersBtn");
   const clearAllBtn = document.getElementById("flClearAllBtn");
   const applyBtn = document.getElementById("flApplyBtn");
-  const genreBox = document.getElementById("flGenreBox");
-  const genreChipsEl = document.getElementById("flGenreChips");
-  const genreDropdown = document.getElementById("flGenreDropdown");
-  const genreQuickEl = document.getElementById("flGenreQuick");
-  const yearFromInput = document.getElementById("flYearFrom");
-  const yearToInput = document.getElementById("flYearTo");
+  const genreGridEl = document.getElementById("flGenreGrid");
   if (!btn || !modal) return;
 
   const state = {
@@ -11532,18 +11421,22 @@ if (_origRenderWh) {
     count: "",        // "" | "short" | "medium" | "long"
     length: "",       // "" | "short" | "medium" | "long"
     genres: [],       // multi-select array
-    yearFrom: "",
-    yearTo: ""
+    yearBucket: ""    // "" | "2026" | "2020-2025" | "2010s" | "older"
   };
+
+  let genresExpanded = false;
+  const DEFAULT_VISIBLE_GENRES = 8;
 
   let memoCacheSize = -1;
   let memoCacheMap = null;
   let memoGenres = null;
+  let memoEntriesLen = -1;
 
   function getCacheIndex() {
     const curSize = (typeof detailsCache !== "undefined" && detailsCache && typeof detailsCache.size === "number")
       ? detailsCache.size : 0;
-    if (memoCacheMap && memoCacheSize === curSize) return memoCacheMap;
+    const curEntriesLen = (typeof entries !== "undefined" && Array.isArray(entries)) ? entries.length : 0;
+    if (memoCacheMap && memoCacheSize === curSize && memoEntriesLen === curEntriesLen) return memoCacheMap;
     const map = new Map();
     try {
       if (curSize > 0) {
@@ -11554,6 +11447,7 @@ if (_origRenderWh) {
       }
     } catch (_) {}
     memoCacheSize = curSize;
+    memoEntriesLen = curEntriesLen;
     memoCacheMap = map;
     memoGenres = null;
     return map;
@@ -11576,48 +11470,80 @@ if (_origRenderWh) {
   }
 
   function getEntryGenres(item) {
-    const raw = item.genres || item.genre;
-    if (Array.isArray(raw) && raw.length) {
-      return raw.map((x) => (typeof x === "object" && x ? x.name : x)).map((x) => String(x || "").trim()).filter(Boolean);
-    }
-    if (typeof raw === "string" && raw.trim()) return raw.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
+    const direct = normalizeGenresArray(item.genres || item.genre);
+    if (direct.length) return direct;
     const cached = getItemCachedPayload(item);
-    if (cached && Array.isArray(cached.genres) && cached.genres.length) {
-      return cached.genres.map((x) => (typeof x === "object" && x ? x.name : x)).map((x) => String(x || "").trim()).filter(Boolean);
-    }
+    if (cached && cached.genres) return normalizeGenresArray(cached.genres);
     return [];
   }
 
+  // Upcoming ("Not yet aired") checked FIRST so it is never misclassified as Airing
   function getEntryAiringKind(item) {
     const cached = getItemCachedPayload(item);
     const raw = String(
-      item.airingStatus || item.airStatus || item.releaseStatus ||
-      (cached && (cached.airingStatus || cached.status || cached.statusBadge || "")) ||
+      item.airStatus || item.airingStatus || item.releaseStatus ||
+      (cached && (cached.airStatus || cached.airingStatus || cached.status || cached.statusBadge || "")) ||
       ""
-    ).toLowerCase();
-    if (raw.includes("finish") || raw.includes("complete") || raw.includes("ended")) {
-      if (item.status !== "Completed" && item.status !== "Dropped") return "binge";
+    ).toLowerCase().trim();
+    if (!raw) return "";
+    if (
+      raw.includes("not yet") ||
+      raw.includes("not_yet") ||
+      raw.includes("upcom") ||
+      raw.includes("unreleased") ||
+      raw.includes("announce") ||
+      raw.includes("in development") ||
+      raw.includes("future")
+    ) {
+      return "upcoming";
+    }
+    if (
+      raw.includes("finish") ||
+      raw.includes("complete") ||
+      raw.includes("ended") ||
+      raw === "released"
+    ) {
       return "finished";
     }
-    if (raw.includes("air") || raw.includes("ongoing") || raw.includes("releasing") || raw.includes("current")) return "airing";
-    if (raw.includes("upcom") || raw.includes("not yet") || raw.includes("announce") || raw.includes("future")) return "upcoming";
+    if (
+      raw.includes("air") ||
+      raw.includes("ongoing") ||
+      raw.includes("releasing") ||
+      raw.includes("current") ||
+      raw.includes("running") ||
+      raw.includes("publishing")
+    ) {
+      return "airing";
+    }
     return "";
   }
 
   function getEntryYear(item) {
     const cached = getItemCachedPayload(item);
-    const y = item.releaseYear || item.year || (cached && (cached.releaseYear || cached.year || cached.subline || "")) || "";
+    const y =
+      item.releaseYear ||
+      item.year ||
+      item.releaseDate ||
+      (cached && (cached.releaseYear || cached.year || cached.releaseDate || cached.subline || "")) ||
+      "";
     const m = String(y).match(/\b(19\d{2}|20\d{2})\b/);
     return m ? Number(m[1]) : 0;
   }
 
   function getEntryRuntimeMinutes(item) {
+    if (!item || item.category === "Comic") return 0;
+    const direct = parseDurationMinutes(item.runtime || item.episodeDuration);
+    if (direct) return direct;
     const cached = getItemCachedPayload(item);
-    const raw = item.runtime || item.episodeDuration || (cached && (cached.runtime || cached.duration || "")) || "";
-    const m = String(raw).match(/\b(\d{1,3})\b/);
-    if (m) return Number(m[1]);
-    if (item.category === "Movie") return 110;
-    return 0;
+    if (cached) {
+      const fromCache = parseDurationMinutes(cached.runtime || cached.duration);
+      if (fromCache) return fromCache;
+      if (cached.subline) {
+        const subMin = String(cached.subline).match(/(\d{1,3})\s*min/i);
+        if (subMin) return Number(subMin[1]);
+      }
+    }
+    return 0; // No assumed fallback (e.g. no 110 min for movies)
   }
 
   function countActive() {
@@ -11626,7 +11552,7 @@ if (_origRenderWh) {
     if (state.count) n++;
     if (state.length) n++;
     if (state.genres.length) n++;
-    if (state.yearFrom || state.yearTo) n++;
+    if (state.yearBucket) n++;
     return n;
   }
 
@@ -11635,7 +11561,11 @@ if (_origRenderWh) {
     if (state.airing) {
       const kind = getEntryAiringKind(item);
       if (state.airing === "binge") {
-        if (kind !== "binge" && kind !== "finished") return false;
+        // Finished titles that aren't Completed or Dropped
+        if (kind !== "finished" || item.status === "Completed" || item.status === "Dropped") return false;
+      } else if (state.airing === "finished") {
+        // All finished titles
+        if (kind !== "finished") return false;
       } else if (kind !== state.airing) {
         return false;
       }
@@ -11658,11 +11588,14 @@ if (_origRenderWh) {
       const gs = getEntryGenres(item);
       if (!state.genres.every((g) => gs.includes(g))) return false;
     }
-    const yr = getEntryYear(item);
-    const fromN = Number(state.yearFrom) || 0;
-    const toN = Number(state.yearTo) || 0;
-    if (fromN && (!yr || yr < fromN)) return false;
-    if (toN && (!yr || yr > toN)) return false;
+    if (state.yearBucket) {
+      const yr = getEntryYear(item);
+      if (!yr) return false;
+      if (state.yearBucket === "2026" && yr !== 2026) return false;
+      if (state.yearBucket === "2020-2025" && !(yr >= 2020 && yr <= 2025)) return false;
+      if (state.yearBucket === "2010s" && !(yr >= 2010 && yr <= 2019)) return false;
+      if (state.yearBucket === "older" && !(yr < 2010)) return false;
+    }
     return true;
   }
 
@@ -11691,96 +11624,81 @@ if (_origRenderWh) {
     modal.querySelectorAll("[data-fl-length]").forEach((el) => {
       el.classList.toggle("active", el.dataset.flLength === state.length);
     });
+    modal.querySelectorAll("[data-fl-year]").forEach((el) => {
+      el.classList.toggle("active", el.dataset.flYear === state.yearBucket);
+    });
+    syncBadge();
   }
 
   function getGenreList() {
     getCacheIndex();
     if (memoGenres) return memoGenres;
-    const set = new Set(["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Mystery", "Romance", "Sci-Fi", "Slice of Life"]);
-    (typeof entries !== "undefined" ? entries : []).forEach((item) => {
-      getEntryGenres(item).forEach((g) => set.add(g));
+    const freq = new Map();
+    const defaults = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Mystery", "Romance", "Sci-Fi", "Slice of Life", "Thriller", "Supernatural", "Horror"];
+    defaults.forEach((g) => freq.set(g, 0));
+    (typeof entries !== "undefined" && Array.isArray(entries) ? entries : []).forEach((item) => {
+      getEntryGenres(item).forEach((g) => freq.set(g, (freq.get(g) || 0) + 1));
     });
-    memoGenres = Array.from(set).sort();
+    memoGenres = Array.from(freq.entries())
+      .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+      .map((pair) => pair[0]);
     return memoGenres;
   }
 
-  function toggleGenre(g) {
-    if (state.genres.includes(g)) {
-      state.genres = state.genres.filter((x) => x !== g);
+  function renderGenres() {
+    if (!genreGridEl) return;
+    const allGenres = getGenreList();
+    let visible;
+    if (genresExpanded || allGenres.length <= DEFAULT_VISIBLE_GENRES) {
+      visible = allGenres;
     } else {
-      state.genres.push(g);
-    }
-    renderGenreUI();
-  }
-
-  function renderGenreUI() {
-    if (genreChipsEl) {
-      genreChipsEl.innerHTML = "";
-      if (!state.genres.length) {
-        const ph = document.createElement("span");
-        ph.className = "fl-genre-placeholder";
-        ph.textContent = "Select genres...";
-        genreChipsEl.appendChild(ph);
-      } else {
-        state.genres.forEach((g) => {
-          const chip = document.createElement("span");
-          chip.className = "fl-genre-chip";
-          chip.innerHTML = `<span></span><button type="button" class="fl-chip-rm" aria-label="Remove genre">&times;</button>`;
-          chip.querySelector("span").textContent = g;
-          chip.querySelector("button").addEventListener("click", (e) => {
-            e.stopPropagation();
-            toggleGenre(g);
-          });
-          genreChipsEl.appendChild(chip);
-        });
-      }
+      const base = allGenres.slice(0, DEFAULT_VISIBLE_GENRES);
+      const extrasSelected = state.genres.filter((g) => !base.includes(g));
+      visible = base.concat(extrasSelected);
     }
 
-    const list = getGenreList();
-    if (genreDropdown) {
-      genreDropdown.innerHTML = "";
-      list.forEach((g) => {
-        const opt = document.createElement("button");
-        opt.type = "button";
-        const selected = state.genres.includes(g);
-        opt.className = "fl-genre-option" + (selected ? " selected" : "");
-        opt.textContent = g;
-        opt.addEventListener("click", (e) => {
-          e.stopPropagation();
-          toggleGenre(g);
-        });
-        genreDropdown.appendChild(opt);
+    genreGridEl.innerHTML = "";
+    visible.forEach((g) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "fl-pill fl-genre-pill" + (state.genres.includes(g) ? " active" : "");
+      chip.textContent = g;
+      chip.addEventListener("click", () => {
+        if (state.genres.includes(g)) {
+          state.genres = state.genres.filter((x) => x !== g);
+        } else {
+          state.genres.push(g);
+        }
+        renderGenres();
+        syncBadge();
       });
-    }
+      genreGridEl.appendChild(chip);
+    });
 
-    if (genreQuickEl) {
-      const quick = list.slice(0, 8);
-      genreQuickEl.innerHTML = "";
-      quick.forEach((g) => {
-        const pill = document.createElement("button");
-        pill.type = "button";
-        const selected = state.genres.includes(g);
-        pill.className = "fl-quick-pill" + (selected ? " active" : "");
-        pill.textContent = g;
-        pill.addEventListener("click", () => toggleGenre(g));
-        genreQuickEl.appendChild(pill);
+    if (allGenres.length > DEFAULT_VISIBLE_GENRES) {
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "fl-pill fl-show-more-pill";
+      const hiddenCount = allGenres.length - visible.length;
+      toggleBtn.textContent = genresExpanded ? "Show less" : `Show more (+${Math.max(1, hiddenCount)})`;
+      toggleBtn.addEventListener("click", () => {
+        genresExpanded = !genresExpanded;
+        renderGenres();
       });
+      genreGridEl.appendChild(toggleBtn);
     }
   }
 
   function openSheet() {
+    memoGenres = null; // refresh once per open in case new titles were added
     syncPills();
-    renderGenreUI();
-    if (yearFromInput) yearFromInput.value = state.yearFrom;
-    if (yearToInput) yearToInput.value = state.yearTo;
+    renderGenres();
     modal.classList.remove("hidden");
     btn.setAttribute("aria-expanded", "true");
     if (typeof syncModalScrollState === "function") syncModalScrollState();
   }
 
   function closeSheet() {
-    genreDropdown?.classList.add("hidden");
-    genreBox?.setAttribute("aria-expanded", "false");
     modal.classList.add("hidden");
     btn.setAttribute("aria-expanded", "false");
     if (typeof syncModalScrollState === "function") syncModalScrollState();
@@ -11789,12 +11707,6 @@ if (_origRenderWh) {
   btn.addEventListener("click", openSheet);
   closeBtn?.addEventListener("click", closeSheet);
   modal.addEventListener("click", (e) => { if (e.target === modal) closeSheet(); });
-
-  genreBox?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const isHidden = genreDropdown?.classList.toggle("hidden");
-    genreBox.setAttribute("aria-expanded", String(!isHidden));
-  });
 
   modal.querySelectorAll("[data-fl-airing]").forEach((el) => {
     el.addEventListener("click", () => {
@@ -11820,29 +11732,31 @@ if (_origRenderWh) {
     });
   });
 
+  modal.querySelectorAll("[data-fl-year]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const v = el.dataset.flYear;
+      state.yearBucket = state.yearBucket === v ? "" : v;
+      syncPills();
+    });
+  });
+
   clearAllBtn?.addEventListener("click", () => {
     state.airing = "";
     state.count = "";
     state.length = "";
     state.genres = [];
-    state.yearFrom = "";
-    state.yearTo = "";
-    if (yearFromInput) yearFromInput.value = "";
-    if (yearToInput) yearToInput.value = "";
+    state.yearBucket = "";
+    genresExpanded = false;
     syncPills();
-    renderGenreUI();
-    syncBadge();
+    renderGenres();
     if (typeof renderLibraryGrid === "function") renderLibraryGrid();
     if (typeof showToast === "function") showToast("Filters reset");
   });
 
   applyBtn?.addEventListener("click", () => {
-    state.yearFrom = yearFromInput ? yearFromInput.value.trim() : "";
-    state.yearTo = yearToInput ? yearToInput.value.trim() : "";
     syncBadge();
     closeSheet();
     if (typeof renderLibraryGrid === "function") renderLibraryGrid();
-    if (typeof showToast === "function") showToast("Filters applied");
   });
 
   syncBadge();
