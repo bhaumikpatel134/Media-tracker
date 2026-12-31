@@ -6016,3 +6016,22 @@ button,
   touch-action: manipulation !important;
   -webkit-tap-highlight-color: transparent !important;
 }
+
+/* ===== v0.9.33: Hardened iOS Safari Empty-Page Tap Recovery ===== */
+html.modal-open,
+body.modal-open {
+  overscroll-behavior: none !important;
+}
+
+.activity-hub-body.no-scroll-needed,
+.calendar-body.no-scroll-needed,
+.wh-body.no-scroll-needed,
+.recap-body.no-scroll-needed,
+.tier-list-body.no-scroll-needed,
+.stats-body.no-scroll-needed,
+.modal-card.no-scroll-needed {
+  overflow: hidden !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: auto !important;
+  touch-action: manipulation !important;
+}

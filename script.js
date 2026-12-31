@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.32";
+const APP_DISPLAY_VERSION = "0.9.33";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -11149,7 +11149,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.32: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.33: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11276,7 +11276,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.32: Custom Dark/Gold Link ID Modal ===== */
+/* ===== v0.9.33: Custom Dark/Gold Link ID Modal ===== */
 (() => {
   let activeLinkEntry = null;
   let activeLinkSource = "anilist";
@@ -11427,7 +11427,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.32: Empty-Container Scroll Guard (Prevents Two-Tap Bounce on iOS) ===== */
+/* ===== v0.9.33: Empty-Container Scroll Guard (Prevents Two-Tap Bounce on iOS) ===== */
 (() => {
   const SELECTORS = ".activity-hub-body, .calendar-body, .wh-body, .recap-body, .tier-list-body, .stats-body";
   function syncScrollableContainers() {
@@ -11451,4 +11451,54 @@ if (_origRenderWh) {
   } else {
     syncScrollableContainers();
   }
+})();
+
+/* ===== v0.9.33: Single-Tap Recovery After iOS Bounce/Swipe on Back & Header Controls ===== */
+(() => {
+  const TAP_TARGETS = "#closeActivityHubBtn, #activityHubBackBtn, #calendarRefreshBtn, .activity-hub-topbar button, .wh-topbar button, .recap-topbar button, .modal-header .icon-close";
+  let lastTouch = null;
+  let lastSynthesizedClickAt = 0;
+
+  document.addEventListener("touchstart", (ev) => {
+    const t = ev.touches && ev.touches[0];
+    if (!t) return;
+    const btn = ev.target && ev.target.closest ? ev.target.closest(TAP_TARGETS) : null;
+    if (!btn) { lastTouch = null; return; }
+    lastTouch = { btn, x: t.clientX, y: t.clientY, ts: Date.now() };
+  }, { passive: true });
+
+  document.addEventListener("touchend", (ev) => {
+    if (!lastTouch) return;
+    const { btn, x, y, ts } = lastTouch;
+    lastTouch = null;
+    if (!btn || !btn.isConnected) return;
+    const t = ev.changedTouches && ev.changedTouches[0];
+    if (!t) return;
+    const dx = Math.abs(t.clientX - x);
+    const dy = Math.abs(t.clientY - y);
+    const dt = Date.now() - ts;
+    if (dx <= 10 && dy <= 10 && dt <= 450) {
+      // If Safari ate the click after a bounce, ensure the button still activates once.
+      const btnKey = btn.id || btn.className || "";
+      if (btn._v33HandledTs && Date.now() - btn._v33HandledTs < 500) return;
+      requestAnimationFrame(() => {
+        if (Date.now() - lastSynthesizedClickAt < 350) return;
+        if (btn._v33NativeClicked) {
+          btn._v33NativeClicked = false;
+          return;
+        }
+        lastSynthesizedClickAt = Date.now();
+        btn._v33HandledTs = Date.now();
+        btn.click();
+      });
+    }
+  }, { passive: true });
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest(TAP_TARGETS) : null;
+    if (!btn) return;
+    btn._v33NativeClicked = true;
+    btn._v33HandledTs = Date.now();
+    setTimeout(() => { btn._v33NativeClicked = false; }, 120);
+  }, true);
 })();
