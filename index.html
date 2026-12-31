@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=0.9.23" />
+  <link rel="stylesheet" href="style.css?v=0.9.24" />
 </head>
 <body>
   <div class="app-shell">
@@ -802,7 +802,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
-      <div class="settings-version-line">Version 0.9.23</div>
+      <div class="settings-version-line">Version 0.9.24</div>
     </section>
   </div>
 
@@ -920,7 +920,7 @@
     </section>
   </div>
 
-  <!-- Airing Calendar Modal (v0.9.23) -->
+  <!-- Airing Calendar Modal (v0.9.24) -->
   <div id="calendarModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="calendarModalTitle">
     <section class="modal-card calendar-card">
       <div class="modal-header">
@@ -1031,6 +1031,31 @@
 
   <!-- Toast Banner -->
   
+  
+  <div id="linkIdModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="linkIdModalTitle">
+    <section class="modal-card link-id-card">
+      <div class="modal-header">
+        <div>
+          <span class="appearance-eyebrow">LINK ID</span>
+          <h2 id="linkIdModalTitle">Link Schedule ID</h2>
+        </div>
+        <button type="button" id="closeLinkIdModalBtn" class="icon-close" aria-label="Close">&times;</button>
+      </div>
+      <p id="linkIdEntryTitle" class="modal-subtext link-id-entry-title"></p>
+      <div id="linkIdSourceRow" class="link-id-source-row">
+        <button type="button" class="link-id-source-pill is-active" data-link-source="anilist">AniList</button>
+        <button type="button" class="link-id-source-pill" data-link-source="mal">MAL</button>
+      </div>
+      <label class="link-id-label" for="linkIdInput">Numeric ID</label>
+      <input type="text" id="linkIdInput" class="link-id-input" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 154587" autocomplete="off" />
+      <p id="linkIdHelper" class="link-id-helper">Paste the numeric ID from the show's AniList URL.</p>
+      <div class="link-id-actions">
+        <button type="button" id="cancelLinkIdBtn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="saveLinkIdBtn" class="btn btn-primary">Save ID</button>
+      </div>
+    </section>
+  </div>
+
   <div id="nuxWelcomeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nuxWelcomeTitle">
     <section class="modal-card nux-card">
       <div class="modal-header">
@@ -1052,9 +1077,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=0.9.23"></script>
+  <script src="appearance.js?v=0.9.24"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=0.9.23"></script>
+  <script type="module" src="script.js?v=0.9.24"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">

@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.23";
+const APP_DISPLAY_VERSION = "0.9.24";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -568,6 +568,7 @@ function syncModalScrollState() {
   const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
   const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
     const nuxOpen = document.getElementById("nuxWelcomeModal") && !document.getElementById("nuxWelcomeModal").classList.contains("hidden");
+    const linkIdOpen = document.getElementById("linkIdModal") && !document.getElementById("linkIdModal").classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
@@ -586,7 +587,8 @@ function syncModalScrollState() {
     activityHubOpen ||
     pickerOpen ||
     deleteSheetOpen ||
-    nuxOpen;
+    nuxOpen ||
+    linkIdOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -8109,7 +8111,8 @@ function renderCalendarResults(results, updatedTs) {
       return Boolean(r.airMs && Number.isFinite(Number(r.airMs)));
     }
     if (activeCalendarFilter === "unlinked") {
-      return isCalendarItemUnlinked(entry || r);
+      const fin = String(r.statusLabel || "").toLowerCase() === "finished" || (entry && (entry.status === "Completed" || entry.status === "Dropped"));
+      return !fin && isCalendarItemUnlinked(entry || r);
     }
     return true;
   });
@@ -8214,7 +8217,8 @@ function createCalendarRow(r) {
   }
   meta.append(title, sub);
   const entryRef = entries.find((e) => e.id === r.id);
-  const unlinked = entryRef && isCalendarItemUnlinked(entryRef);
+  const isFinished = String(r.statusLabel || "").toLowerCase() === "finished" || (entryRef && (entryRef.status === "Completed" || entryRef.status === "Dropped"));
+  const unlinked = entryRef && !isFinished && isCalendarItemUnlinked(entryRef);
   if (unlinked) {
     const linkBtn = document.createElement("button");
     linkBtn.type = "button";
@@ -11125,7 +11129,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.23: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.24: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11249,46 +11253,118 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.23: Quick Link ID Helper for Airing Calendar ===== */
-function openQuickLinkIdPrompt(entry) {
-  if (!entry) return;
-  const isAnime = entry.category === "Anime";
-  const label = isAnime ? "AniList ID or MAL ID (e.g. 154587 or mal:52991)" : "TVMaze Show ID (e.g. 82)";
-  const current = isAnime
-    ? (entry.anilistId ? String(entry.anilistId) : entry.malId ? `mal:${entry.malId}` : "")
-    : (entry.tvmazeId ? String(entry.tvmazeId) : "");
-  const raw = window.prompt(`Link ${entry.title}\nEnter ${label}:`, current);
-  if (raw === null) return;
-  const val = raw.trim();
-  if (!val) return;
+/* ===== v0.9.24: Custom Dark/Gold Link ID Modal ===== */
+(() => {
+  let activeLinkEntry = null;
+  let activeLinkSource = "anilist";
 
-  if (isAnime) {
-    const lower = val.toLowerCase();
-    const digits = val.replace(/[^0-9]/g, "");
-    if (!digits) {
-      if (typeof showToast === "function") showToast("Enter a numeric ID");
-      return;
-    }
-    if (lower.startsWith("mal")) {
-      entry.malId = Number(digits);
-      entry.sourceId = `mal_${digits}`;
+  function updateLinkIdHelperText() {
+    const helper = document.getElementById("linkIdHelper");
+    const input = document.getElementById("linkIdInput");
+    if (!helper || !input || !activeLinkEntry) return;
+    if (activeLinkEntry.category === "Anime") {
+      if (activeLinkSource === "mal") {
+        input.placeholder = "e.g. 52991";
+        helper.textContent = "Paste the numeric ID from the anime's MyAnimeList URL.";
+      } else {
+        input.placeholder = "e.g. 154587";
+        helper.textContent = "Paste the numeric ID from the anime's AniList URL.";
+      }
     } else {
-      entry.anilistId = Number(digits);
-      entry.sourceId = `anilist_${digits}`;
+      input.placeholder = "e.g. 82";
+      helper.textContent = "Paste the numeric ID from the show's TVMaze URL.";
     }
+  }
+
+  function closeLinkIdModal() {
+    const modal = document.getElementById("linkIdModal");
+    if (modal) modal.classList.add("hidden");
+    activeLinkEntry = null;
+    if (typeof syncModalScrollState === "function") syncModalScrollState();
+  }
+
+  window.openQuickLinkIdPrompt = function openQuickLinkIdPrompt(entry) {
+    if (!entry) return;
+    activeLinkEntry = entry;
+    const modal = document.getElementById("linkIdModal");
+    const titleEl = document.getElementById("linkIdEntryTitle");
+    const sourceRow = document.getElementById("linkIdSourceRow");
+    const input = document.getElementById("linkIdInput");
+    if (!modal || !input) return;
+
+    const isAnime = entry.category === "Anime";
+    if (titleEl) titleEl.textContent = entry.title || "";
+    if (sourceRow) sourceRow.classList.toggle("hidden", !isAnime);
+
+    if (isAnime) {
+      activeLinkSource = entry.malId && !entry.anilistId ? "mal" : "anilist";
+      input.value = activeLinkSource === "mal"
+        ? (entry.malId ? String(entry.malId) : "")
+        : (entry.anilistId ? String(entry.anilistId) : "");
+      modal.querySelectorAll("[data-link-source]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.linkSource === activeLinkSource);
+      });
+    } else {
+      activeLinkSource = "tvmaze";
+      input.value = entry.tvmazeId ? String(entry.tvmazeId) : "";
+    }
+
+    updateLinkIdHelperText();
+    modal.classList.remove("hidden");
+    if (typeof syncModalScrollState === "function") syncModalScrollState();
+    setTimeout(() => input.focus(), 60);
+  };
+
+  function bindLinkIdModal() {
+    const modal = document.getElementById("linkIdModal");
+    if (!modal) return;
+    document.getElementById("closeLinkIdModalBtn")?.addEventListener("click", closeLinkIdModal);
+    document.getElementById("cancelLinkIdBtn")?.addEventListener("click", closeLinkIdModal);
+    modal.addEventListener("click", (ev) => {
+      if (ev.target === modal) closeLinkIdModal();
+    });
+    modal.querySelectorAll("[data-link-source]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeLinkSource = btn.dataset.linkSource || "anilist";
+        modal.querySelectorAll("[data-link-source]").forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.linkSource === activeLinkSource);
+        });
+        updateLinkIdHelperText();
+      });
+    });
+    document.getElementById("saveLinkIdBtn")?.addEventListener("click", () => {
+      if (!activeLinkEntry) return;
+      const input = document.getElementById("linkIdInput");
+      const digits = (input?.value || "").replace(/[^0-9]/g, "");
+      if (!digits) {
+        if (typeof showToast === "function") showToast("Enter a numeric ID");
+        return;
+      }
+      if (activeLinkEntry.category === "Anime") {
+        if (activeLinkSource === "mal") {
+          activeLinkEntry.malId = Number(digits);
+          activeLinkEntry.sourceId = `mal_${digits}`;
+        } else {
+          activeLinkEntry.anilistId = Number(digits);
+          activeLinkEntry.sourceId = `anilist_${digits}`;
+        }
+      } else {
+        activeLinkEntry.tvmazeId = Number(digits);
+        activeLinkEntry.sourceId = `tvmaze_${digits}`;
+      }
+      activeLinkEntry.updatedAt = Date.now();
+      if (typeof saveEntries === "function") saveEntries();
+      closeLinkIdModal();
+      if (typeof renderCalendarResults === "function" && typeof lastCalendarResults !== "undefined") {
+        renderCalendarResults(lastCalendarResults, lastCalendarUpdatedTs);
+      }
+      if (typeof showToast === "function") showToast("ID linked · Refresh calendar");
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindLinkIdModal);
   } else {
-    const digits = val.replace(/[^0-9]/g, "");
-    if (!digits) {
-      if (typeof showToast === "function") showToast("Enter a numeric TVMaze ID");
-      return;
-    }
-    entry.tvmazeId = Number(digits);
-    entry.sourceId = `tvmaze_${digits}`;
+    bindLinkIdModal();
   }
-  entry.updatedAt = Date.now();
-  if (typeof saveEntries === "function") saveEntries();
-  if (typeof renderCalendarResults === "function" && typeof lastCalendarResults !== "undefined") {
-    renderCalendarResults(lastCalendarResults, lastCalendarUpdatedTs);
-  }
-  if (typeof showToast === "function") showToast("ID linked · Refresh calendar");
-}
+})();

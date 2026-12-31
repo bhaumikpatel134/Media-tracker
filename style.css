@@ -5812,3 +5812,71 @@ body.library-empty #mediaList {
 .calendar-link-id-btn:active {
   transform: scale(0.96);
 }
+
+/* ===== v0.9.24: Custom Dark/Gold Link ID Modal ===== */
+#linkIdModal.modal-backdrop {
+  z-index: 350 !important;
+  overscroll-behavior: contain;
+}
+.link-id-card {
+  max-width: 400px;
+}
+.link-id-entry-title {
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+.link-id-source-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.link-id-source-pill {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.link-id-source-pill.is-active {
+  border-color: var(--primary, #f5c563);
+  background: rgba(245, 197, 99, 0.14);
+  color: var(--primary, #f5c563);
+}
+.link-id-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.link-id-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.96rem;
+  outline: none;
+}
+.link-id-input:focus {
+  border-color: var(--primary, #f5c563);
+}
+.link-id-helper {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin: 8px 0 16px;
+}
+.link-id-actions {
+  display: flex;
+  gap: 10px;
+}
+.link-id-actions .btn {
+  flex: 1;
+}
