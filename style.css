@@ -5880,3 +5880,23 @@ body.library-empty #mediaList {
 .link-id-actions .btn {
   flex: 1;
 }
+
+/* ===== v0.9.25: Instant Tap Response on Newly Added Buttons ===== */
+.calendar-filters .wh-chip,
+.calendar-link-id-btn,
+.link-id-source-pill,
+#linkIdModal .btn,
+#nuxWelcomeModal .btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: none !important;
+}
+#linkIdModal.modal-backdrop,
+#linkIdModal .link-id-card,
+#nuxWelcomeModal.modal-backdrop,
+#nuxWelcomeModal .nux-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+  animation: none !important;
+}

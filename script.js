@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.24";
+const APP_DISPLAY_VERSION = "0.9.27";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -8069,21 +8069,33 @@ function isCalendarItemUnlinked(item) {
 function renderCalendarFilters() {
   const el = document.getElementById("calendarFilters");
   if (!el) return;
-  const chips = [
-    ["all", "All"],
-    ["watching", "Watching"],
-    ["dated", "Confirmed dates"],
-    ["unlinked", "No ID"]
-  ];
-  el.innerHTML = chips.map(([key, label]) => {
-    const active = activeCalendarFilter === key ? "is-active" : "";
-    return `<button type="button" class="wh-chip ${active}" data-cal-filter="${key}">${label}</button>`;
-  }).join("");
-  el.querySelectorAll("[data-cal-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      activeCalendarFilter = btn.dataset.calFilter || "all";
-      renderCalendarResults(lastCalendarResults, lastCalendarUpdatedTs);
+  if (!el.dataset.bound) {
+    const chips = [
+      ["all", "All"],
+      ["watching", "Watching"],
+      ["dated", "Confirmed dates"],
+      ["unlinked", "No ID"]
+    ];
+    el.innerHTML = chips.map(([key, label]) =>
+      `<button type="button" class="wh-chip" data-cal-filter="${key}">${label}</button>`
+    ).join("");
+    el.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-cal-filter]");
+      if (!btn) return;
+      const next = btn.dataset.calFilter || "all";
+      if (next === activeCalendarFilter) return;
+      activeCalendarFilter = next;
+      el.querySelectorAll("[data-cal-filter]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.calFilter === activeCalendarFilter);
+      });
+      requestAnimationFrame(() => {
+        renderCalendarResults(lastCalendarResults, lastCalendarUpdatedTs);
+      });
     });
+    el.dataset.bound = "1";
+  }
+  el.querySelectorAll("[data-cal-filter]").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.calFilter === activeCalendarFilter);
   });
 }
 
@@ -9898,7 +9910,7 @@ function renderRecapModal() {
     if (!modal || !input) return;
     input.value = String(s.weeklyGoal);
     modal.classList.remove("hidden");
-    setTimeout(() => input.focus(), 60);
+    requestAnimationFrame(() => input.focus({ preventScroll: true }));
   });
   document.getElementById("recapDownloadCardBtn")?.addEventListener("click", shareRecapCardImage);
 }
@@ -11129,7 +11141,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.24: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.27: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11253,7 +11265,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.24: Custom Dark/Gold Link ID Modal ===== */
+/* ===== v0.9.27: Custom Dark/Gold Link ID Modal ===== */
 (() => {
   let activeLinkEntry = null;
   let activeLinkSource = "anilist";
@@ -11312,7 +11324,7 @@ if (_origRenderWh) {
     updateLinkIdHelperText();
     modal.classList.remove("hidden");
     if (typeof syncModalScrollState === "function") syncModalScrollState();
-    setTimeout(() => input.focus(), 60);
+    requestAnimationFrame(() => input.focus({ preventScroll: true }));
   };
 
   function bindLinkIdModal() {
@@ -11323,15 +11335,36 @@ if (_origRenderWh) {
     modal.addEventListener("click", (ev) => {
       if (ev.target === modal) closeLinkIdModal();
     });
-    modal.querySelectorAll("[data-link-source]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeLinkSource = btn.dataset.linkSource || "anilist";
-        modal.querySelectorAll("[data-link-source]").forEach((b) => {
-          b.classList.toggle("is-active", b.dataset.linkSource === activeLinkSource);
-        });
-        updateLinkIdHelperText();
+    const sourceRow = document.getElementById("linkIdSourceRow");
+    const sourceBtns = Array.from(modal.querySelectorAll("[data-link-source]"));
+    let lastSourceTouchTs = 0;
+    const switchSource = (btn) => {
+      if (!btn) return;
+      const next = btn.dataset.linkSource || "anilist";
+      if (next === activeLinkSource) return;
+      activeLinkSource = next;
+      for (let i = 0; i < sourceBtns.length; i++) {
+        const b = sourceBtns[i];
+        if (b.dataset.linkSource === activeLinkSource) b.classList.add("is-active");
+        else b.classList.remove("is-active");
+      }
+      requestAnimationFrame(updateLinkIdHelperText);
+    };
+    if (sourceRow && !sourceRow.dataset.fastBound) {
+      sourceRow.dataset.fastBound = "1";
+      sourceRow.addEventListener("touchstart", (ev) => {
+        const btn = ev.target.closest("[data-link-source]");
+        if (!btn) return;
+        lastSourceTouchTs = Date.now();
+        switchSource(btn);
+      }, { passive: true });
+      sourceRow.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-link-source]");
+        if (!btn) return;
+        if (Date.now() - lastSourceTouchTs < 450) return;
+        switchSource(btn);
       });
-    });
+    }
     document.getElementById("saveLinkIdBtn")?.addEventListener("click", () => {
       if (!activeLinkEntry) return;
       const input = document.getElementById("linkIdInput");
