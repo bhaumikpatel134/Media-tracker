@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=0.9.41" />
+  <link rel="stylesheet" href="style.css?v=0.9.42" />
 </head>
 <body>
   <div class="app-shell">
@@ -119,30 +119,18 @@
 
         <div class="library-filter-bar">
           <button
-          type="button"
-          id="filterStatusBtn"
-          class="custom-select-trigger"
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          aria-label="Filter by status"
-        >
-          <span id="filterStatusLabel" class="custom-select-label">All Statuses</span>
-          <span class="custom-select-chevron" aria-hidden="true">▾</span>
-        </button>
+            type="button"
+            id="sortOrderBtn"
+            class="custom-select-trigger"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-label="Sort library"
+          >
+            <span id="sortOrderLabel" class="custom-select-label">Recently Updated</span>
+            <span class="custom-select-chevron" aria-hidden="true">&#9662;</span>
+          </button>
 
-        <button
-          type="button"
-          id="sortOrderBtn"
-          class="custom-select-trigger"
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          aria-label="Sort library"
-        >
-          <span id="sortOrderLabel" class="custom-select-label">Newest First</span>
-          <span class="custom-select-chevron" aria-hidden="true">▾</span>
-        </button>
-
-        <button
+          <button
             type="button"
             id="libraryFiltersBtn"
             class="custom-select-trigger library-filters-btn"
@@ -151,8 +139,12 @@
             aria-label="Filter Library"
             title="Filter Library"
           >
-            <svg class="lf-btn-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
-            <span id="libraryFiltersBadge" class="lf-btn-badge hidden">0</span>
+            <span class="lf-btn-left">
+              <svg class="lf-btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+              <span class="lf-btn-label">Filters</span>
+              <span id="libraryFiltersBadge" class="lf-btn-badge hidden">0</span>
+            </span>
+            <span class="custom-select-chevron" aria-hidden="true">&#9662;</span>
           </button>
         </div>
       </div>
@@ -817,7 +809,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
-      <div class="settings-version-line">Version 0.9.41</div>
+      <div class="settings-version-line">Version 0.9.42</div>
     </section>
   </div>
 
@@ -1092,9 +1084,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=0.9.41"></script>
+  <script src="appearance.js?v=0.9.42"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=0.9.41"></script>
+  <script type="module" src="script.js?v=0.9.42"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">
@@ -1203,65 +1195,100 @@
 <div id="libraryFiltersModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="libraryFiltersTitle">
   <div class="sheet-card fl-sheet">
     <div class="fl-drag-handle" aria-hidden="true"></div>
-    <div class="fl-header">
+
+    <!-- Main header -->
+    <div class="fl-header" id="flMainHeader">
       <div class="fl-title-group">
         <span class="fl-title-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
         </span>
         <h2 id="libraryFiltersTitle">Filters</h2>
-        <span id="flActivePill" class="fl-active-pill hidden">0 active</span>
       </div>
       <button type="button" id="closeLibraryFiltersBtn" class="fl-close-btn" aria-label="Close filters">&times;</button>
     </div>
 
-    <div class="fl-body">
-      <div class="fl-section">
-        <div class="fl-label">AIRING STATUS</div>
-        <div class="fl-pill-row" id="flAiringRow">
-          <button type="button" class="fl-pill" data-fl-airing="binge">Binge-ready</button>
-          <button type="button" class="fl-pill" data-fl-airing="finished">Finished</button>
-          <button type="button" class="fl-pill" data-fl-airing="airing">Airing</button>
-          <button type="button" class="fl-pill" data-fl-airing="upcoming">Upcoming</button>
-        </div>
-      </div>
+    <!-- Sub-view header -->
+    <div class="fl-header fl-sub-header hidden" id="flSubHeader">
+      <button type="button" id="flSubBackBtn" class="fl-back-btn" aria-label="Back to filters">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <h2 id="flSubTitle" class="fl-sub-title">Genre</h2>
+      <button type="button" id="flSubClearBtn" class="fl-sub-clear-btn hidden">Clear</button>
+    </div>
 
-      <div class="fl-section">
-        <div class="fl-label">EPISODE COUNT</div>
-        <div class="fl-pill-row" id="flCountRow">
-          <button type="button" class="fl-pill" data-fl-count="short">Short (&le;13)</button>
-          <button type="button" class="fl-pill" data-fl-count="medium">Medium (14&ndash;26)</button>
-          <button type="button" class="fl-pill" data-fl-count="long">Long (27+)</button>
-        </div>
-      </div>
+    <!-- Main drill-down menu -->
+    <div class="fl-body fl-menu-body" id="flMainView">
+      <button type="button" class="fl-menu-row" data-fl-open="status">
+        <span class="fl-menu-label">Status</span>
+        <span class="fl-menu-right">
+          <span class="fl-menu-val" id="flValStatus">All</span>
+          <span class="fl-menu-chevron" aria-hidden="true">&#8250;</span>
+        </span>
+      </button>
 
-      <div class="fl-section">
-        <div class="fl-label">EPISODE LENGTH</div>
-        <div class="fl-pill-row" id="flLengthRow">
-          <button type="button" class="fl-pill" data-fl-length="short">Under 20 min</button>
-          <button type="button" class="fl-pill" data-fl-length="medium">20&ndash;40 min</button>
-          <button type="button" class="fl-pill" data-fl-length="long">Over 40 min</button>
-        </div>
-      </div>
+      <button type="button" class="fl-menu-row" data-fl-open="airing">
+        <span class="fl-menu-label">Airing status</span>
+        <span class="fl-menu-right">
+          <span class="fl-menu-val" id="flValAiring">All</span>
+          <span class="fl-menu-chevron" aria-hidden="true">&#8250;</span>
+        </span>
+      </button>
 
-      <div class="fl-section">
-        <div class="fl-label">GENRE</div>
-        <div class="fl-pill-row fl-genre-grid" id="flGenreGrid"></div>
-      </div>
+      <button type="button" class="fl-menu-row" data-fl-open="genre">
+        <span class="fl-menu-label">Genre</span>
+        <span class="fl-menu-right">
+          <span class="fl-menu-val" id="flValGenre">All</span>
+          <span class="fl-menu-chevron" aria-hidden="true">&#8250;</span>
+        </span>
+      </button>
 
-      <div class="fl-section">
-        <div class="fl-label">RELEASE YEAR</div>
-        <div class="fl-pill-row" id="flYearRow">
-          <button type="button" class="fl-pill" data-fl-year="2026">2026</button>
-          <button type="button" class="fl-pill" data-fl-year="2020-2025">2020&ndash;2025</button>
-          <button type="button" class="fl-pill" data-fl-year="2010s">2010s</button>
-          <button type="button" class="fl-pill" data-fl-year="older">Older</button>
+      <button type="button" class="fl-menu-row" data-fl-open="count">
+        <span class="fl-menu-label">Episode count</span>
+        <span class="fl-menu-right">
+          <span class="fl-menu-val" id="flValCount">All</span>
+          <span class="fl-menu-chevron" aria-hidden="true">&#8250;</span>
+        </span>
+      </button>
+
+      <button type="button" class="fl-menu-row" data-fl-open="length">
+        <span class="fl-menu-label">Episode length</span>
+        <span class="fl-menu-right">
+          <span class="fl-menu-val" id="flValLength">All</span>
+          <span class="fl-menu-chevron" aria-hidden="true">&#8250;</span>
+        </span>
+      </button>
+
+      <button type="button" class="fl-menu-row" data-fl-open="year">
+        <span class="fl-menu-label">Release year</span>
+        <span class="fl-menu-right">
+          <span class="fl-menu-val" id="flValYear">All</span>
+          <span class="fl-menu-chevron" aria-hidden="true">&#8250;</span>
+        </span>
+      </button>
+
+      <div class="fl-toggle-row" id="flBingeToggleRow">
+        <div class="fl-toggle-text">
+          <span class="fl-menu-label">Binge-ready only</span>
+          <span class="fl-toggle-sub">Finished titles not Completed or Dropped</span>
         </div>
+        <button type="button" id="flBingeSwitch" class="fl-switch" role="switch" aria-checked="false" aria-label="Binge-ready only">
+          <span class="fl-switch-knob"></span>
+        </button>
       </div>
     </div>
 
+    <!-- Sub-view checklist -->
+    <div class="fl-body fl-sub-body hidden" id="flSubView">
+      <div class="fl-sub-search-wrap hidden" id="flSubSearchWrap">
+        <input type="search" id="flSubSearchInput" class="fl-sub-search-input" placeholder="Search genres..." autocomplete="off" />
+      </div>
+      <div class="fl-check-list" id="flCheckList"></div>
+    </div>
+
+    <!-- Balanced 50/50 footer -->
     <div class="fl-footer">
       <button type="button" id="flClearAllBtn" class="fl-reset-btn">Reset</button>
-      <button type="button" id="flApplyBtn" class="fl-apply-btn">Apply Filters</button>
+      <button type="button" id="flApplyBtn" class="fl-apply-btn">Show titles</button>
     </div>
   </div>
 </div>

@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.41";
+const APP_DISPLAY_VERSION = "0.9.42";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -5929,7 +5929,7 @@ function resetStatusFilterToAll() {
 }
 
 
-// ===== v0.9.41: Duration parser & form metadata draft =====
+// ===== v0.9.42: Duration parser & form metadata draft =====
 function parseDurationMinutes(raw) {
   if (raw == null || raw === "") return null;
   if (typeof raw === "number") {
@@ -6051,12 +6051,19 @@ function renderLibraryGrid() {
       msg.textContent = "No titles match your filter.";
       empty.appendChild(msg);
 
-      if (hasExplicitFilter) {
+      const hasAnyFilter = hasExplicitFilter || (typeof window.__libFiltersActiveCount === "function" && window.__libFiltersActiveCount() > 0);
+      if (hasAnyFilter) {
         const resetBtn = document.createElement("button");
         resetBtn.type = "button";
         resetBtn.className = "btn btn-secondary btn-sm empty-reset-btn";
-        resetBtn.textContent = "Reset Status Filter";
-        resetBtn.onclick = resetStatusFilterToAll;
+        resetBtn.textContent = "Reset Filters";
+        resetBtn.onclick = () => {
+          if (typeof window.__libFiltersResetAll === "function") {
+            window.__libFiltersResetAll();
+          } else {
+            resetStatusFilterToAll();
+          }
+        };
         empty.appendChild(resetBtn);
       }
     }
@@ -6224,6 +6231,7 @@ categoryFilterPills.addEventListener("click", (e) => {
     b.classList.toggle("active", b === btn);
   });
   syncFilterStatusOptions();
+  if (typeof window.__libFiltersSyncBadge === "function") window.__libFiltersSyncBadge();
   syncBulkUI();
   renderLibraryGrid();
 });
@@ -9383,7 +9391,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     ["deleteConfirmBackdrop", "deleteSheetCancelBtn"], ["relationAddBackdrop", "relationAddCancelBtn"],
     ["bulkListBackdrop", "bulkListCancelBtn"], ["renameListModal", "closeRenameListBtn"],
     ["listTitlesModal", "closeListTitlesBtn"], ["entrySheetBackdrop", "closeEntrySheetBtn"],
-    ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
+    ["libraryFiltersModal", "closeLibraryFiltersBtn"], ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
     ["whNoteModal", "closeWhNoteBtn"], ["watchHistoryModal", "closeWatchHistoryBtn"],
     ["recapModal", "closeRecapBtn"], ["activityHubModal", "activityHubBackBtn"],
     ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
@@ -11375,9 +11383,10 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.41: More Button Open-on-Touch + Filters Controller ===== */
+
+/* ===== v0.9.42: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
 (() => {
-  // 1. More button: open immediately on touch/pointerdown instead of release
+  // More button: open immediately on touch/pointerdown instead of release
   const details = document.getElementById("toolsMenuDetails");
   const summary = details ? details.querySelector("summary.tools-menu-trigger") : null;
   if (details && summary) {
@@ -11394,7 +11403,6 @@ if (_origRenderWh) {
         e.preventDefault();
         return;
       }
-      // Allow keyboard activation (Enter/Space where e.detail === 0)
     });
     document.addEventListener("pointerdown", (e) => {
       if (!details.open) return;
@@ -11409,23 +11417,59 @@ if (_origRenderWh) {
   const btn = document.getElementById("libraryFiltersBtn");
   const badgeEl = document.getElementById("libraryFiltersBadge");
   const modal = document.getElementById("libraryFiltersModal");
-  const activePill = document.getElementById("flActivePill");
   const closeBtn = document.getElementById("closeLibraryFiltersBtn");
+  const mainHeader = document.getElementById("flMainHeader");
+  const subHeader = document.getElementById("flSubHeader");
+  const subBackBtn = document.getElementById("flSubBackBtn");
+  const subTitle = document.getElementById("flSubTitle");
+  const subClearBtn = document.getElementById("flSubClearBtn");
+  const mainView = document.getElementById("flMainView");
+  const subView = document.getElementById("flSubView");
+  const subSearchWrap = document.getElementById("flSubSearchWrap");
+  const subSearchInput = document.getElementById("flSubSearchInput");
+  const checkList = document.getElementById("flCheckList");
   const clearAllBtn = document.getElementById("flClearAllBtn");
   const applyBtn = document.getElementById("flApplyBtn");
-  const genreGridEl = document.getElementById("flGenreGrid");
+  const bingeSwitch = document.getElementById("flBingeSwitch");
+  const bingeRow = document.getElementById("flBingeToggleRow");
   if (!btn || !modal) return;
 
-  const state = {
-    airing: "",       // "" | "binge" | "finished" | "airing" | "upcoming"
-    count: "",        // "" | "short" | "medium" | "long"
-    length: "",       // "" | "short" | "medium" | "long"
-    genres: [],       // multi-select array
-    yearBucket: ""    // "" | "2026" | "2020-2025" | "2010s" | "older"
+  const valEls = {
+    status: document.getElementById("flValStatus"),
+    airing: document.getElementById("flValAiring"),
+    genre: document.getElementById("flValGenre"),
+    count: document.getElementById("flValCount"),
+    length: document.getElementById("flValLength"),
+    year: document.getElementById("flValYear")
   };
 
-  let genresExpanded = false;
-  const DEFAULT_VISIBLE_GENRES = 8;
+  const LABELS = {
+    airing: { finished: "Finished", airing: "Airing", upcoming: "Upcoming" },
+    count: { short: "Short (≤13)", medium: "Medium (14–26)", long: "Long (27+)" },
+    length: { short: "Under 20 min", medium: "20–40 min", long: "Over 40 min" },
+    year: { "2026": "2026", "2020-2025": "2020–2025", "2010s": "2010s", older: "Older" }
+  };
+
+  const FACET_TITLES = {
+    status: "Status",
+    airing: "Airing status",
+    genre: "Genre",
+    count: "Episode count",
+    length: "Episode length",
+    year: "Release year"
+  };
+
+  const committed = {
+    airing: "",      // "" | "finished" | "airing" | "upcoming"
+    count: "",       // "" | "short" | "medium" | "long"
+    length: "",      // "" | "short" | "medium" | "long"
+    genres: [],      // string[]
+    yearBucket: "",  // "" | "2026" | "2020-2025" | "2010s" | "older"
+    bingeOnly: false
+  };
+
+  let draft = null;
+  let activeSubFacet = null;
 
   let memoCacheSize = -1;
   let memoCacheMap = null;
@@ -11543,98 +11587,121 @@ if (_origRenderWh) {
         if (subMin) return Number(subMin[1]);
       }
     }
-    return 0; // No assumed fallback (e.g. no 110 min for movies)
+    return 0;
   }
 
-  function countActive() {
-    let n = 0;
-    if (state.airing) n++;
-    if (state.count) n++;
-    if (state.length) n++;
-    if (state.genres.length) n++;
-    if (state.yearBucket) n++;
-    return n;
-  }
-
-  function itemMatches(item) {
-    if (!item) return true;
-    if (state.airing) {
+  function matchesAdvanced(item, f) {
+    if (!item || !f) return true;
+    if (f.bingeOnly) {
       const kind = getEntryAiringKind(item);
-      if (state.airing === "binge") {
-        // Finished titles that aren't Completed or Dropped
-        if (kind !== "finished" || item.status === "Completed" || item.status === "Dropped") return false;
-      } else if (state.airing === "finished") {
-        // All finished titles
-        if (kind !== "finished") return false;
-      } else if (kind !== state.airing) {
-        return false;
-      }
+      if (kind !== "finished" || item.status === "Completed" || item.status === "Dropped") return false;
     }
-    if (state.count) {
+    if (f.airing) {
+      const kind = getEntryAiringKind(item);
+      if (kind !== f.airing) return false;
+    }
+    if (f.count) {
       const tot = Number(item.totalEpisodes) || 0;
       if (!tot) return false;
-      if (state.count === "short" && !(tot <= 13)) return false;
-      if (state.count === "medium" && !(tot >= 14 && tot <= 26)) return false;
-      if (state.count === "long" && !(tot >= 27)) return false;
+      if (f.count === "short" && !(tot <= 13)) return false;
+      if (f.count === "medium" && !(tot >= 14 && tot <= 26)) return false;
+      if (f.count === "long" && !(tot >= 27)) return false;
     }
-    if (state.length) {
+    if (f.length) {
       const rt = getEntryRuntimeMinutes(item);
       if (!rt) return false;
-      if (state.length === "short" && !(rt < 20)) return false;
-      if (state.length === "medium" && !(rt >= 20 && rt <= 40)) return false;
-      if (state.length === "long" && !(rt > 40)) return false;
+      if (f.length === "short" && !(rt < 20)) return false;
+      if (f.length === "medium" && !(rt >= 20 && rt <= 40)) return false;
+      if (f.length === "long" && !(rt > 40)) return false;
     }
-    if (state.genres.length) {
+    if (f.genres && f.genres.length) {
       const gs = getEntryGenres(item);
-      if (!state.genres.every((g) => gs.includes(g))) return false;
+      if (!f.genres.every((g) => gs.includes(g))) return false;
     }
-    if (state.yearBucket) {
+    if (f.yearBucket) {
       const yr = getEntryYear(item);
       if (!yr) return false;
-      if (state.yearBucket === "2026" && yr !== 2026) return false;
-      if (state.yearBucket === "2020-2025" && !(yr >= 2020 && yr <= 2025)) return false;
-      if (state.yearBucket === "2010s" && !(yr >= 2010 && yr <= 2019)) return false;
-      if (state.yearBucket === "older" && !(yr < 2010)) return false;
+      if (f.yearBucket === "2026" && yr !== 2026) return false;
+      if (f.yearBucket === "2020-2025" && !(yr >= 2020 && yr <= 2025)) return false;
+      if (f.yearBucket === "2010s" && !(yr >= 2010 && yr <= 2019)) return false;
+      if (f.yearBucket === "older" && !(yr < 2010)) return false;
     }
     return true;
   }
 
-  window.__libFiltersMatch = itemMatches;
+  function effectiveStatusesFor(statusSet) {
+    const avail = typeof getAvailableFilterStatuses === "function"
+      ? getAvailableFilterStatuses(libraryCategoryFilter)
+      : [];
+    if (!statusSet || !statusSet.size) return [];
+    const eff = avail.filter((st) => statusSet.has(st));
+    if (eff.length === avail.length) return [];
+    return eff;
+  }
+
+  function countActiveFilters(f, statusSet) {
+    let n = 0;
+    if (effectiveStatusesFor(statusSet).length > 0) n++;
+    if (f.airing) n++;
+    if (f.genres && f.genres.length) n++;
+    if (f.count) n++;
+    if (f.length) n++;
+    if (f.yearBucket) n++;
+    if (f.bingeOnly) n++;
+    return n;
+  }
+
+  function computeDraftMatchCount() {
+    if (!draft) return entries.length;
+    const query = (searchFilterInput?.value || "").trim().toLowerCase();
+    const effSt = effectiveStatusesFor(draft.statuses);
+    const effSet = new Set(effSt);
+    let count = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const item = entries[i];
+      if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) continue;
+      if (activeListFilter && !(item.lists || []).includes(activeListFilter)) continue;
+      if (effSet.size > 0 && !effSet.has(item.status)) continue;
+      if (query && !String(item.title || "").toLowerCase().includes(query)) continue;
+      if (!matchesAdvanced(item, draft)) continue;
+      count++;
+    }
+    return count;
+  }
+
+  window.__libFiltersMatch = (item) => matchesAdvanced(item, committed);
+  window.__libFiltersActiveCount = () => countActiveFilters(committed, selectedFilterStatuses);
 
   function syncBadge() {
-    const n = countActive();
+    const n = countActiveFilters(committed, selectedFilterStatuses);
     btn.classList.toggle("has-active", n > 0);
     if (badgeEl) {
       badgeEl.textContent = String(n);
       badgeEl.classList.toggle("hidden", n === 0);
     }
-    if (activePill) {
-      activePill.textContent = `${n} active`;
-      activePill.classList.toggle("hidden", n === 0);
-    }
   }
+  window.__libFiltersSyncBadge = syncBadge;
 
-  function syncPills() {
-    modal.querySelectorAll("[data-fl-airing]").forEach((el) => {
-      el.classList.toggle("active", el.dataset.flAiring === state.airing);
-    });
-    modal.querySelectorAll("[data-fl-count]").forEach((el) => {
-      el.classList.toggle("active", el.dataset.flCount === state.count);
-    });
-    modal.querySelectorAll("[data-fl-length]").forEach((el) => {
-      el.classList.toggle("active", el.dataset.flLength === state.length);
-    });
-    modal.querySelectorAll("[data-fl-year]").forEach((el) => {
-      el.classList.toggle("active", el.dataset.flYear === state.yearBucket);
-    });
+  function resetAllCommitted() {
+    committed.airing = "";
+    committed.count = "";
+    committed.length = "";
+    committed.genres = [];
+    committed.yearBucket = "";
+    committed.bingeOnly = false;
+    selectedFilterStatuses = new Set();
+    if (typeof saveStatusFilter === "function") saveStatusFilter();
+    if (typeof updateFilterStatusTriggerLabel === "function") updateFilterStatusTriggerLabel();
     syncBadge();
+    if (typeof renderLibraryGrid === "function") renderLibraryGrid();
   }
+  window.__libFiltersResetAll = resetAllCommitted;
 
   function getGenreList() {
     getCacheIndex();
     if (memoGenres) return memoGenres;
     const freq = new Map();
-    const defaults = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Mystery", "Romance", "Sci-Fi", "Slice of Life", "Thriller", "Supernatural", "Horror"];
+    const defaults = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Romance", "Sci-Fi", "Slice of Life", "Supernatural", "Thriller"];
     defaults.forEach((g) => freq.set(g, 0));
     (typeof entries !== "undefined" && Array.isArray(entries) ? entries : []).forEach((item) => {
       getEntryGenres(item).forEach((g) => freq.set(g, (freq.get(g) || 0) + 1));
@@ -11645,60 +11712,247 @@ if (_origRenderWh) {
     return memoGenres;
   }
 
-  function renderGenres() {
-    if (!genreGridEl) return;
-    const allGenres = getGenreList();
-    let visible;
-    if (genresExpanded || allGenres.length <= DEFAULT_VISIBLE_GENRES) {
-      visible = allGenres;
-    } else {
-      const base = allGenres.slice(0, DEFAULT_VISIBLE_GENRES);
-      const extrasSelected = state.genres.filter((g) => !base.includes(g));
-      visible = base.concat(extrasSelected);
+  function formatMultiSummary(arr) {
+    if (!arr.length) return "All";
+    if (arr.length === 1) return arr[0];
+    if (arr.length === 2) return `${arr[0]}, ${arr[1]}`;
+    return `${arr.length} selected`;
+  }
+
+  function syncFooter() {
+    if (!draft) return;
+    const activeN = countActiveFilters(draft, draft.statuses);
+    if (clearAllBtn) {
+      clearAllBtn.disabled = activeN === 0;
     }
-
-    genreGridEl.innerHTML = "";
-    visible.forEach((g) => {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "fl-pill fl-genre-pill" + (state.genres.includes(g) ? " active" : "");
-      chip.textContent = g;
-      chip.addEventListener("click", () => {
-        if (state.genres.includes(g)) {
-          state.genres = state.genres.filter((x) => x !== g);
-        } else {
-          state.genres.push(g);
-        }
-        renderGenres();
-        syncBadge();
-      });
-      genreGridEl.appendChild(chip);
-    });
-
-    if (allGenres.length > DEFAULT_VISIBLE_GENRES) {
-      const toggleBtn = document.createElement("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "fl-pill fl-show-more-pill";
-      const hiddenCount = allGenres.length - visible.length;
-      toggleBtn.textContent = genresExpanded ? "Show less" : `Show more (+${Math.max(1, hiddenCount)})`;
-      toggleBtn.addEventListener("click", () => {
-        genresExpanded = !genresExpanded;
-        renderGenres();
-      });
-      genreGridEl.appendChild(toggleBtn);
+    if (applyBtn) {
+      const m = computeDraftMatchCount();
+      applyBtn.textContent = `Show ${m} ${m === 1 ? "title" : "titles"}`;
     }
   }
 
+  function renderMainSummary() {
+    if (!draft) return;
+    const effSt = effectiveStatusesFor(draft.statuses);
+    const setVal = (key, text, isActive) => {
+      const el = valEls[key];
+      if (!el) return;
+      el.textContent = text;
+      el.classList.toggle("is-active", Boolean(isActive));
+    };
+
+    setVal("status", formatMultiSummary(effSt), effSt.length > 0);
+    setVal("airing", draft.airing ? (LABELS.airing[draft.airing] || draft.airing) : "All", Boolean(draft.airing));
+    setVal("genre", formatMultiSummary(draft.genres), draft.genres.length > 0);
+    setVal("count", draft.count ? (LABELS.count[draft.count] || draft.count) : "All", Boolean(draft.count));
+    setVal("length", draft.length ? (LABELS.length[draft.length] || draft.length) : "All", Boolean(draft.length));
+    setVal("year", draft.yearBucket ? (LABELS.year[draft.yearBucket] || draft.yearBucket) : "All", Boolean(draft.yearBucket));
+
+    if (bingeSwitch) {
+      bingeSwitch.setAttribute("aria-checked", String(Boolean(draft.bingeOnly)));
+      bingeSwitch.classList.toggle("is-on", Boolean(draft.bingeOnly));
+    }
+    syncFooter();
+  }
+
+  function getFacetOptions(facet) {
+    if (facet === "status") {
+      const avail = typeof getAvailableFilterStatuses === "function"
+        ? getAvailableFilterStatuses(libraryCategoryFilter)
+        : ["Watching", "Reading", "Plan to Watch", "Plan to Read", "Completed", "On Hold", "Dropped"];
+      return { multi: true, options: avail.map((s) => ({ value: s, label: s })) };
+    }
+    if (facet === "airing") {
+      return {
+        multi: false,
+        options: [
+          { value: "finished", label: "Finished" },
+          { value: "airing", label: "Airing" },
+          { value: "upcoming", label: "Upcoming" }
+        ]
+      };
+    }
+    if (facet === "genre") {
+      return {
+        multi: true,
+        options: getGenreList().map((g) => ({ value: g, label: g }))
+      };
+    }
+    if (facet === "count") {
+      return {
+        multi: false,
+        options: [
+          { value: "short", label: "Short (≤13)" },
+          { value: "medium", label: "Medium (14–26)" },
+          { value: "long", label: "Long (27+)" }
+        ]
+      };
+    }
+    if (facet === "length") {
+      return {
+        multi: false,
+        options: [
+          { value: "short", label: "Under 20 min" },
+          { value: "medium", label: "20–40 min" },
+          { value: "long", label: "Over 40 min" }
+        ]
+      };
+    }
+    if (facet === "year") {
+      return {
+        multi: false,
+        options: [
+          { value: "2026", label: "2026" },
+          { value: "2020-2025", label: "2020–2025" },
+          { value: "2010s", label: "2010s" },
+          { value: "older", label: "Older" }
+        ]
+      };
+    }
+    return { multi: false, options: [] };
+  }
+
+  function isOptionSelected(facet, value) {
+    if (!draft) return false;
+    if (facet === "status") return draft.statuses.has(value);
+    if (facet === "genre") return draft.genres.includes(value);
+    if (facet === "airing") return draft.airing === value;
+    if (facet === "count") return draft.count === value;
+    if (facet === "length") return draft.length === value;
+    if (facet === "year") return draft.yearBucket === value;
+    return false;
+  }
+
+  function hasFacetSelection(facet) {
+    if (!draft) return false;
+    if (facet === "status") return effectiveStatusesFor(draft.statuses).length > 0 || draft.statuses.size > 0;
+    if (facet === "genre") return draft.genres.length > 0;
+    if (facet === "airing") return Boolean(draft.airing);
+    if (facet === "count") return Boolean(draft.count);
+    if (facet === "length") return Boolean(draft.length);
+    if (facet === "year") return Boolean(draft.yearBucket);
+    return false;
+  }
+
+  function clearFacet(facet) {
+    if (!draft) return;
+    if (facet === "status") draft.statuses = new Set();
+    else if (facet === "genre") draft.genres = [];
+    else if (facet === "airing") draft.airing = "";
+    else if (facet === "count") draft.count = "";
+    else if (facet === "length") draft.length = "";
+    else if (facet === "year") draft.yearBucket = "";
+  }
+
+  function toggleFacetOption(facet, value) {
+    if (!draft) return;
+    if (facet === "status") {
+      if (draft.statuses.has(value)) draft.statuses.delete(value);
+      else draft.statuses.add(value);
+    } else if (facet === "genre") {
+      if (draft.genres.includes(value)) draft.genres = draft.genres.filter((x) => x !== value);
+      else draft.genres.push(value);
+    } else if (facet === "airing") {
+      draft.airing = draft.airing === value ? "" : value;
+      if (draft.airing === "airing" || draft.airing === "upcoming") {
+        draft.bingeOnly = false;
+      }
+    } else if (facet === "count") {
+      draft.count = draft.count === value ? "" : value;
+    } else if (facet === "length") {
+      draft.length = draft.length === value ? "" : value;
+    } else if (facet === "year") {
+      draft.yearBucket = draft.yearBucket === value ? "" : value;
+    }
+  }
+
+  function renderSubView(facet) {
+    if (!draft || !checkList) return;
+    activeSubFacet = facet;
+    if (subTitle) subTitle.textContent = FACET_TITLES[facet] || "Filter";
+    if (subClearBtn) subClearBtn.classList.toggle("hidden", !hasFacetSelection(facet));
+
+    const { multi, options } = getFacetOptions(facet);
+    const showSearch = facet === "genre" && options.length > 6;
+    if (subSearchWrap) subSearchWrap.classList.toggle("hidden", !showSearch);
+    const q = (showSearch && subSearchInput ? subSearchInput.value : "").trim().toLowerCase();
+    const visible = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+
+    checkList.innerHTML = "";
+    if (!visible.length) {
+      const empty = document.createElement("div");
+      empty.className = "fl-sub-empty";
+      empty.textContent = "No matching options";
+      checkList.appendChild(empty);
+    } else {
+      visible.forEach((opt) => {
+        const selected = isOptionSelected(facet, opt.value);
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "fl-check-row" + (selected ? " is-selected" : "");
+        row.setAttribute("role", multi ? "checkbox" : "radio");
+        row.setAttribute("aria-checked", String(selected));
+
+        const lbl = document.createElement("span");
+        lbl.className = "fl-check-label";
+        lbl.textContent = opt.label;
+
+        const box = document.createElement("span");
+        box.className = (multi ? "fl-checkbox" : "fl-radio") + (selected ? " is-checked" : "");
+        box.textContent = selected ? "✓" : "";
+
+        row.append(lbl, box);
+        row.addEventListener("click", () => {
+          toggleFacetOption(facet, opt.value);
+          renderSubView(facet);
+          syncFooter();
+        });
+        checkList.appendChild(row);
+      });
+    }
+    syncFooter();
+  }
+
+  function showMainView() {
+    activeSubFacet = null;
+    if (subSearchInput) subSearchInput.value = "";
+    subHeader?.classList.add("hidden");
+    subView?.classList.add("hidden");
+    mainHeader?.classList.remove("hidden");
+    mainView?.classList.remove("hidden");
+    renderMainSummary();
+  }
+
+  function openSubView(facet) {
+    if (subSearchInput) subSearchInput.value = "";
+    mainHeader?.classList.add("hidden");
+    mainView?.classList.add("hidden");
+    subHeader?.classList.remove("hidden");
+    subView?.classList.remove("hidden");
+    renderSubView(facet);
+    if (subView) subView.scrollTop = 0;
+  }
+
   function openSheet() {
-    memoGenres = null; // refresh once per open in case new titles were added
-    syncPills();
-    renderGenres();
+    memoGenres = null;
+    draft = {
+      statuses: new Set(selectedFilterStatuses),
+      airing: committed.airing,
+      count: committed.count,
+      length: committed.length,
+      genres: [...committed.genres],
+      yearBucket: committed.yearBucket,
+      bingeOnly: committed.bingeOnly
+    };
+    showMainView();
     modal.classList.remove("hidden");
     btn.setAttribute("aria-expanded", "true");
     if (typeof syncModalScrollState === "function") syncModalScrollState();
   }
 
   function closeSheet() {
+    activeSubFacet = null;
+    draft = null;
     modal.classList.add("hidden");
     btn.setAttribute("aria-expanded", "false");
     if (typeof syncModalScrollState === "function") syncModalScrollState();
@@ -11708,52 +11962,57 @@ if (_origRenderWh) {
   closeBtn?.addEventListener("click", closeSheet);
   modal.addEventListener("click", (e) => { if (e.target === modal) closeSheet(); });
 
-  modal.querySelectorAll("[data-fl-airing]").forEach((el) => {
-    el.addEventListener("click", () => {
-      const v = el.dataset.flAiring;
-      state.airing = state.airing === v ? "" : v;
-      syncPills();
-    });
+  mainView?.querySelectorAll("[data-fl-open]").forEach((row) => {
+    row.addEventListener("click", () => openSubView(row.dataset.flOpen));
   });
 
-  modal.querySelectorAll("[data-fl-count]").forEach((el) => {
-    el.addEventListener("click", () => {
-      const v = el.dataset.flCount;
-      state.count = state.count === v ? "" : v;
-      syncPills();
-    });
-  });
+  const toggleBinge = () => {
+    if (!draft) return;
+    draft.bingeOnly = !draft.bingeOnly;
+    if (draft.bingeOnly && (draft.airing === "airing" || draft.airing === "upcoming")) {
+      draft.airing = "";
+    }
+    renderMainSummary();
+  };
+  bingeRow?.addEventListener("click", toggleBinge);
 
-  modal.querySelectorAll("[data-fl-length]").forEach((el) => {
-    el.addEventListener("click", () => {
-      const v = el.dataset.flLength;
-      state.length = state.length === v ? "" : v;
-      syncPills();
-    });
+  subBackBtn?.addEventListener("click", showMainView);
+  subClearBtn?.addEventListener("click", () => {
+    if (!activeSubFacet) return;
+    clearFacet(activeSubFacet);
+    renderSubView(activeSubFacet);
   });
-
-  modal.querySelectorAll("[data-fl-year]").forEach((el) => {
-    el.addEventListener("click", () => {
-      const v = el.dataset.flYear;
-      state.yearBucket = state.yearBucket === v ? "" : v;
-      syncPills();
-    });
+  subSearchInput?.addEventListener("input", () => {
+    if (activeSubFacet) renderSubView(activeSubFacet);
   });
 
   clearAllBtn?.addEventListener("click", () => {
-    state.airing = "";
-    state.count = "";
-    state.length = "";
-    state.genres = [];
-    state.yearBucket = "";
-    genresExpanded = false;
-    syncPills();
-    renderGenres();
-    if (typeof renderLibraryGrid === "function") renderLibraryGrid();
-    if (typeof showToast === "function") showToast("Filters reset");
+    if (!draft) return;
+    draft.statuses = new Set();
+    draft.airing = "";
+    draft.count = "";
+    draft.length = "";
+    draft.genres = [];
+    draft.yearBucket = "";
+    draft.bingeOnly = false;
+    if (activeSubFacet) renderSubView(activeSubFacet);
+    else renderMainSummary();
   });
 
   applyBtn?.addEventListener("click", () => {
+    if (!draft) return;
+    const effSt = effectiveStatusesFor(draft.statuses);
+    selectedFilterStatuses = new Set(effSt);
+    if (typeof saveStatusFilter === "function") saveStatusFilter();
+    if (typeof updateFilterStatusTriggerLabel === "function") updateFilterStatusTriggerLabel();
+
+    committed.airing = draft.airing;
+    committed.count = draft.count;
+    committed.length = draft.length;
+    committed.genres = [...draft.genres];
+    committed.yearBucket = draft.yearBucket;
+    committed.bingeOnly = draft.bingeOnly;
+
     syncBadge();
     closeSheet();
     if (typeof renderLibraryGrid === "function") renderLibraryGrid();

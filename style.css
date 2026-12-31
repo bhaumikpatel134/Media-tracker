@@ -6226,7 +6226,8 @@ body.modal-open {
 
 
 
-/* ===== v0.9.41: More Menu Touch Speed & Tight Filters Bottom Sheet ===== */
+
+/* ===== v0.9.42: Full-Width 2-Control Filter Bar & Drill-Down Filters Sheet ===== */
 .tools-menu-trigger,
 .tool-menu-item {
   touch-action: manipulation;
@@ -6241,58 +6242,83 @@ body.modal-open {
   contain: layout style;
 }
 
-.library-filter-bar {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
+/* Span full width of .library-controls so there is zero dead space on the right */
+.library-controls .library-filter-bar {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 8px;
   width: 100%;
+  align-items: center;
 }
-.library-filter-bar #filterStatusBtn,
-.library-filter-bar #sortOrderBtn {
-  flex: 1 1 0;
+@media (min-width: 900px) {
+  .library-controls {
+    grid-template-columns: minmax(240px, 1fr) auto !important;
+  }
+  .library-controls .library-filter-bar {
+    grid-column: auto;
+    width: auto;
+    grid-template-columns: 185px 150px;
+  }
+}
+.library-filter-bar #sortOrderBtn,
+.library-filter-bar #libraryFiltersBtn.library-filters-btn {
+  width: 100% !important;
   min-width: 0;
-  width: auto !important;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-height: 40px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  touch-action: manipulation;
 }
-.library-filter-bar #filterStatusBtn .custom-select-label,
 .library-filter-bar #sortOrderBtn .custom-select-label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .library-filter-bar #libraryFiltersBtn.library-filters-btn {
-  flex: 0 0 42px;
-  width: 42px !important;
-  min-width: 42px;
-  padding: 0;
   position: relative;
+  border-color: var(--border, rgba(255, 255, 255, 0.12));
+  color: var(--text, #f1f5f9);
+}
+.library-filter-bar #libraryFiltersBtn.library-filters-btn.has-active {
+  border-color: var(--primary, #f5b942) !important;
+  color: var(--text, #f1f5f9) !important;
+}
+.lf-btn-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.lf-btn-icon {
+  color: var(--primary, #f5b942);
+  flex-shrink: 0;
+}
+.lf-btn-label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lf-btn-badge {
+  position: static;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-color: var(--primary, #f5b942);
-  color: var(--primary, #f5b942);
-  touch-action: manipulation;
-}
-.lf-btn-badge {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
   border-radius: 999px;
   background: var(--primary, #f5b942);
   color: #111318;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 800;
-  line-height: 17px;
-  text-align: center;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
-/* Override global .sheet-backdrop stretch so Filters sheet sits tight with zero dead space below footer */
+/* Drill-down Filters bottom sheet */
 #libraryFiltersModal.sheet-backdrop {
   align-items: flex-end !important;
   justify-content: center !important;
@@ -6303,7 +6329,7 @@ body.modal-open {
   width: 100%;
   max-width: 520px;
   height: auto !important;
-  max-height: 86dvh;
+  max-height: 82dvh;
   margin: 0 !important;
   background: var(--surface, #141720);
   color: var(--text, #f1f5f9);
@@ -6329,6 +6355,43 @@ body.modal-open {
   padding: 6px 18px 12px;
   border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
   flex-shrink: 0;
+  min-height: 48px;
+}
+.fl-sub-header {
+  display: grid;
+  grid-template-columns: 40px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+}
+.fl-sub-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1.04rem;
+  font-weight: 700;
+}
+.fl-back-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text, #f1f5f9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fl-sub-clear-btn {
+  border: 0;
+  background: transparent;
+  color: var(--primary, #f5b942);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: right;
+  padding: 4px 0;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 .fl-title-group {
   display: flex;
@@ -6342,15 +6405,7 @@ body.modal-open {
 }
 .fl-header h2 {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 700;
-}
-.fl-active-pill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(245, 185, 66, 0.14);
-  color: var(--primary, #f5b942);
-  font-size: 0.72rem;
+  font-size: 1.08rem;
   font-weight: 700;
 }
 .fl-close-btn {
@@ -6366,94 +6421,230 @@ body.modal-open {
   touch-action: manipulation;
 }
 .fl-body {
-  padding: 14px 18px 12px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 14px;
 }
-.fl-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.fl-menu-body {
+  padding: 4px 0;
 }
-.fl-label {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--text-muted, #94a3b8);
-}
-.fl-pill-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.fl-pill {
-  flex: 1 1 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: var(--surface-2, #1a1f2b);
-  color: var(--text, #e2e8f0);
-  font-size: 0.78rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.fl-genre-grid .fl-pill {
-  flex: 0 1 auto;
-}
-.fl-pill.active {
-  border-color: var(--primary, #f5b942);
-  color: #111318;
-  background: var(--primary, #f5b942);
-}
-.fl-show-more-pill {
-  border-style: dashed;
-  border-color: rgba(245, 185, 66, 0.45);
-  color: var(--primary, #f5b942);
-  background: transparent;
-}
-#libraryFiltersModal .fl-footer {
+.fl-menu-row {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 14px 18px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text, #f1f5f9);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fl-menu-row:active {
+  background: rgba(255, 255, 255, 0.04);
+}
+.fl-menu-label {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text, #f1f5f9);
+}
+.fl-menu-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 58%;
+}
+.fl-menu-val {
+  font-size: 0.86rem;
+  color: var(--text-muted, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fl-menu-val.is-active {
+  color: var(--primary, #f5b942);
+  font-weight: 600;
+}
+.fl-menu-chevron {
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--text-muted, #64748b);
+  flex-shrink: 0;
+}
+
+/* Binge-ready toggle row */
+.fl-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fl-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fl-toggle-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted, #94a3b8);
+}
+.fl-switch {
+  position: relative;
+  width: 46px;
+  height: 27px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--surface-2, #1f2533);
+  padding: 2px;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.fl-switch-knob {
+  display: block;
+  width: 21px;
+  height: 21px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  transform: translateX(0);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+.fl-switch.is-on {
+  background: var(--primary, #f5b942);
+  border-color: var(--primary, #f5b942);
+}
+.fl-switch.is-on .fl-switch-knob {
+  background: #111318;
+  transform: translateX(19px);
+}
+
+/* Sub-view checklist */
+.fl-sub-body {
+  padding: 6px 0;
+  max-height: 54dvh;
+}
+.fl-sub-search-wrap {
+  padding: 6px 18px 10px;
+}
+.fl-sub-search-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--surface-2, #1a1f2b);
+  color: var(--text, #f1f5f9);
+  font-size: 16px;
+  outline: none;
+}
+.fl-sub-search-input:focus {
+  border-color: var(--primary, #f5b942);
+}
+.fl-check-list {
+  display: flex;
+  flex-direction: column;
+}
+.fl-check-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  color: var(--text, #f1f5f9);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fl-check-row:active {
+  background: rgba(255, 255, 255, 0.04);
+}
+.fl-check-label {
+  font-size: 0.93rem;
+  font-weight: 500;
+}
+.fl-check-row.is-selected .fl-check-label {
+  color: var(--primary, #f5b942);
+  font-weight: 600;
+}
+.fl-checkbox,
+.fl-radio {
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #111318;
+  flex-shrink: 0;
+}
+.fl-checkbox {
+  border-radius: 6px;
+}
+.fl-radio {
+  border-radius: 999px;
+}
+.fl-checkbox.is-checked,
+.fl-radio.is-checked {
+  background: var(--primary, #f5b942);
+  border-color: var(--primary, #f5b942);
+}
+.fl-sub-empty {
+  padding: 20px 18px;
+  text-align: center;
+  font-size: 0.86rem;
+  color: var(--text-muted, #94a3b8);
+}
+
+/* Balanced 50/50 footer matching Filter Statuses sheet */
+#libraryFiltersModal .fl-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
   padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px));
   margin: 0;
   border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
   flex-shrink: 0;
 }
-.fl-reset-btn {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: var(--surface-2, #1a1f2b);
-  color: var(--text, #e2e8f0);
-  border-radius: 999px;
-  padding: 10px 18px;
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-  touch-action: manipulation;
-}
+.fl-reset-btn,
 .fl-apply-btn {
-  flex: 1;
-  max-width: 240px;
-  min-height: 44px;
+  width: 100%;
+  min-height: 42px;
   border-radius: 999px;
-  border: 0;
-  background: var(--primary, #f5b942);
-  color: #111318;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
 }
+.fl-reset-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--surface-2, #1a1f2b);
+  color: var(--text, #e2e8f0);
+}
+.fl-reset-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.fl-apply-btn {
+  border: 0;
+  background: var(--primary, #f5b942);
+  color: #111318;
+}
+
 @media (min-width: 720px) {
   #libraryFiltersModal.sheet-backdrop {
     align-items: center !important;
