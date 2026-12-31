@@ -5781,3 +5781,17 @@ body.library-empty #mediaList {
   color: var(--text) !important;
   border-color: var(--border-strong) !important;
 }
+
+/* ===== v0.9.22: NUX Modal Scroll Lock & Layering Fix ===== */
+#nuxWelcomeModal.modal-backdrop {
+  z-index: 340 !important;
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+#nuxWelcomeModal .nux-card {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}

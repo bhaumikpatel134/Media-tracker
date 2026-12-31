@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.21";
+const APP_DISPLAY_VERSION = "0.9.22";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -567,6 +567,7 @@ function syncModalScrollState() {
   const activityHubOpen = document.getElementById("activityHubModal") && !document.getElementById("activityHubModal").classList.contains("hidden");
   const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
   const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
+    const nuxOpen = document.getElementById("nuxWelcomeModal") && !document.getElementById("nuxWelcomeModal").classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
@@ -584,7 +585,8 @@ function syncModalScrollState() {
     whNoteOpen ||
     activityHubOpen ||
     pickerOpen ||
-    deleteSheetOpen;
+    deleteSheetOpen ||
+    nuxOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -11108,7 +11110,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.21: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.22: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11128,13 +11130,20 @@ if (_origRenderWh) {
     ]
   };
 
+  let nuxSavedScrollY = 0;
   function closeNux(markDone = true) {
     const modal = document.getElementById("nuxWelcomeModal");
     if (modal) modal.classList.add("hidden");
     if (markDone) {
       try { localStorage.setItem(NUX_KEY, "1"); } catch {}
     }
+    document.body.classList.remove("modal-open");
+    document.body.style.top = "";
     if (typeof syncModalScrollState === "function") syncModalScrollState();
+    if (nuxSavedScrollY > 0) {
+      window.scrollTo({ top: nuxSavedScrollY, behavior: "instant" });
+      nuxSavedScrollY = 0;
+    }
   }
 
   function applySelectedPack() { /* disabled: no blank placeholder packs */ }
@@ -11200,8 +11209,12 @@ if (_origRenderWh) {
         modal.classList.add("hidden");
         return;
       }
+      nuxSavedScrollY = window.scrollY || window.pageYOffset || 0;
       modal.classList.remove("hidden");
       if (typeof syncModalScrollState === "function") syncModalScrollState();
+      if (document.body.classList.contains("modal-open") && nuxSavedScrollY > 0) {
+        document.body.style.top = `-${nuxSavedScrollY}px`;
+      }
     }, 1200);
 
     const watch = setInterval(() => {
