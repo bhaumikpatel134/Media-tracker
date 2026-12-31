@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.29";
+const APP_DISPLAY_VERSION = "0.9.30";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -11149,7 +11149,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.29: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.30: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11276,7 +11276,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.29: Custom Dark/Gold Link ID Modal ===== */
+/* ===== v0.9.30: Custom Dark/Gold Link ID Modal ===== */
 (() => {
   let activeLinkEntry = null;
   let activeLinkSource = "anilist";

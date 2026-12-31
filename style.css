@@ -5932,3 +5932,30 @@ body.library-empty #mediaList {
 .wh-body {
   overscroll-behavior: contain;
 }
+
+/* ===== v0.9.30: Final Perf Sweep (No Live Blur + Global Fast Tap) ===== */
+.sheet-backdrop,
+.modal-backdrop,
+.picker-backdrop,
+.dark-sheet-backdrop,
+.library-tabs-bar,
+.bulk-action-bar,
+.undo-toast,
+#toastBanner {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+button,
+.btn,
+[role="button"],
+.tab-btn,
+.nav-item,
+.wh-chip,
+.pill,
+.chip,
+.icon-btn,
+.icon-close {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
