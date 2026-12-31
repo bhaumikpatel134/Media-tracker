@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.36";
+const APP_DISPLAY_VERSION = "0.9.37";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -2637,6 +2637,17 @@ function setCachedDetails(cacheKey, payload, item = null) {
     data: payload,
     expiresAt: Date.now() + ttl
   });
+  try {
+    if (typeof entries !== "undefined" && Array.isArray(entries) && (payload.genres || payload.airingStatus || payload.status || payload.releaseYear)) {
+      const target = item ? entries.find((e) => e.id === item.id) : null;
+      if (target) {
+        if (Array.isArray(payload.genres) && payload.genres.length && !target.genres) target.genres = payload.genres.slice(0, 6);
+        if ((payload.airingStatus || payload.status) && !target.airingStatus) target.airingStatus = payload.airingStatus || payload.status;
+        if (payload.releaseYear && !target.releaseYear) target.releaseYear = payload.releaseYear;
+      }
+    }
+  } catch (_) {}
+
 }
 
 function stripHtmlTags(raw) {
@@ -11460,7 +11471,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.36: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
+/* ===== v0.9.37: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
 (() => {
   let startX = 0;
   let startY = 0;
@@ -11496,10 +11507,11 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.36: Data-Driven Library Filters Controller (Cache-Fallback + Live Match Count) ===== */
+
+/* ===== v0.9.37: Filters Controller (Cache + Map + Storage Genres, Compact Year Select, Icon Badge) ===== */
 (() => {
   const btn = document.getElementById("libraryFiltersBtn");
-  const labelEl = document.getElementById("libraryFiltersLabel");
+  const badgeEl = document.getElementById("libraryFiltersBadge");
   const modal = document.getElementById("libraryFiltersModal");
   const closeBtn = document.getElementById("closeLibraryFiltersBtn");
   const resetBtn = document.getElementById("lfResetBtn");
@@ -11514,28 +11526,70 @@ if (_origRenderWh) {
 
   const state = { airing: "all", length: "all", genre: "all", year: "all" };
 
-  function getCachedSafe(item) {
+  function readAllCachedPayloads() {
+    const map = new Map();
     try {
-      if (typeof getCachedDetails === "function" && typeof getDetailsCacheKey === "function") {
-        return getCachedDetails(getDetailsCacheKey(item)) || null;
+      if (typeof detailsCache !== "undefined" && detailsCache && typeof detailsCache.forEach === "function") {
+        detailsCache.forEach((val, key) => {
+          const data = (val && typeof val === "object" && "data" in val) ? val.data : val;
+          if (data && typeof data === "object") map.set(String(key), data);
+        });
       }
     } catch (_) {}
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        if (!/detail|cache|meta/i.test(k)) continue;
+        const raw = localStorage.getItem(k);
+        if (!raw || raw.length > 500000) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          if (Array.isArray(parsed.genres)) {
+            map.set(k, parsed);
+          } else {
+            Object.entries(parsed).forEach(([subK, subV]) => {
+              const d = (subV && typeof subV === "object" && "data" in subV) ? subV.data : subV;
+              if (d && typeof d === "object" && Array.isArray(d.genres)) map.set(subK, d);
+            });
+          }
+        }
+      }
+    } catch (_) {}
+    return map;
+  }
+
+  let cachedIndex = null;
+  function getItemCachedPayload(item) {
+    if (!cachedIndex) cachedIndex = readAllCachedPayloads();
+    try {
+      if (typeof getDetailsCacheKey === "function") {
+        const key = String(getDetailsCacheKey(item));
+        if (cachedIndex.has(key)) return cachedIndex.get(key);
+      }
+    } catch (_) {}
+    const titleLc = String(item.title || "").trim().toLowerCase();
+    if (!titleLc) return null;
+    for (const [k, v] of cachedIndex.entries()) {
+      if (k.toLowerCase().includes(titleLc)) return v;
+    }
     return null;
   }
 
   function getEntryGenres(item) {
     const raw = item.genres || item.genre;
-    if (Array.isArray(raw) && raw.length) return raw.map((x) => String(x || "").trim()).filter(Boolean);
+    if (Array.isArray(raw) && raw.length) {
+      return raw.map((x) => (typeof x === "object" && x ? x.name : x)).map((x) => String(x || "").trim()).filter(Boolean);
+    }
     if (typeof raw === "string" && raw.trim()) return raw.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
-    const cached = getCachedSafe(item);
+    const cached = getItemCachedPayload(item);
     if (cached && Array.isArray(cached.genres) && cached.genres.length) {
-      return cached.genres.map((x) => String(x || "").trim()).filter(Boolean);
+      return cached.genres.map((x) => (typeof x === "object" && x ? x.name : x)).map((x) => String(x || "").trim()).filter(Boolean);
     }
     return [];
   }
 
   function getEntryAiringKind(item) {
-    const cached = getCachedSafe(item);
+    const cached = getItemCachedPayload(item);
     const raw = String(
       item.airingStatus || item.airStatus || item.releaseStatus ||
       (cached && (cached.airingStatus || cached.status || cached.statusBadge || "")) ||
@@ -11548,7 +11602,7 @@ if (_origRenderWh) {
   }
 
   function getEntryYear(item) {
-    const cached = getCachedSafe(item);
+    const cached = getItemCachedPayload(item);
     const y = item.releaseYear || item.year || (cached && (cached.releaseYear || cached.year || cached.subline || "")) || "";
     const m = String(y).match(/\b(19\d{2}|20\d{2})\b/);
     return m ? m[1] : "";
@@ -11594,8 +11648,11 @@ if (_origRenderWh) {
 
   function syncUI() {
     const n = countActive();
-    if (labelEl) labelEl.textContent = n ? `Filters (${n})` : "Filters";
     btn.classList.toggle("has-active", n > 0);
+    if (badgeEl) {
+      badgeEl.textContent = String(n);
+      badgeEl.classList.toggle("hidden", n === 0);
+    }
     if (activePill) {
       activePill.textContent = `${n} active`;
       activePill.classList.toggle("hidden", n === 0);
@@ -11652,10 +11709,12 @@ if (_origRenderWh) {
     modal.querySelectorAll("[data-lf-airing]").forEach((el) => el.classList.toggle("active", el.dataset.lfAiring === state.airing));
     modal.querySelectorAll("[data-lf-length]").forEach((el) => el.classList.toggle("active", el.dataset.lfLength === state.length));
     if (genreWrap) genreWrap.querySelectorAll("[data-lf-genre]").forEach((el) => el.classList.toggle("active", el.dataset.lfGenre === state.genre));
-    if (yearWrap) yearWrap.querySelectorAll("[data-lf-year]").forEach((el) => el.classList.toggle("active", el.dataset.lfYear === state.year));
+    const ySel = document.getElementById("lfYearSelect");
+    if (ySel) ySel.value = state.year;
   }
 
   function populateDynamicChips() {
+    cachedIndex = readAllCachedPayloads();
     const genreSet = new Set();
     const yearSet = new Set();
     let missingMeta = 0;
@@ -11690,21 +11749,29 @@ if (_origRenderWh) {
 
     if (yearWrap) {
       const sortedY = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+      yearWrap.classList.remove("lf-chips-scroll");
       yearWrap.innerHTML = "";
-      ["all", ...sortedY].forEach((y) => {
-        const c = document.createElement("button");
-        c.type = "button";
-        c.className = "lf-chip" + (state.year === y ? " active" : "");
-        c.dataset.lfYear = y;
-        c.textContent = y === "all" ? "All" : y;
-        c.addEventListener("click", () => {
-          state.year = y;
-          syncChipSelections();
-          syncUI();
-          if (typeof renderLibraryGrid === "function") renderLibraryGrid();
-        });
-        yearWrap.appendChild(c);
+      const sel = document.createElement("select");
+      sel.id = "lfYearSelect";
+      sel.className = "lf-year-select";
+      sel.setAttribute("aria-label", "Release Year");
+      const optAll = document.createElement("option");
+      optAll.value = "all";
+      optAll.textContent = "All Years";
+      sel.appendChild(optAll);
+      sortedY.forEach((y) => {
+        const opt = document.createElement("option");
+        opt.value = y;
+        opt.textContent = y;
+        sel.appendChild(opt);
       });
+      sel.value = state.year;
+      sel.addEventListener("change", () => {
+        state.year = sel.value;
+        syncUI();
+        if (typeof renderLibraryGrid === "function") renderLibraryGrid();
+      });
+      yearWrap.appendChild(sel);
     }
   }
 

@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=0.9.36" />
+  <link rel="stylesheet" href="style.css?v=0.9.37" />
 </head>
 <body>
   <div class="app-shell">
@@ -117,7 +117,8 @@
           <button type="button" id="librarySearchClearBtn" class="library-search-clear hidden" aria-label="Clear library search">&times;</button>
         </div>
 
-        <button
+        <div class="library-filter-bar">
+          <button
           type="button"
           id="filterStatusBtn"
           class="custom-select-trigger"
@@ -142,16 +143,18 @@
         </button>
 
         <button
-          type="button"
-          id="libraryFiltersBtn"
-          class="custom-select-trigger library-filters-btn"
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          aria-label="More filters"
-        >
-          <svg class="lf-btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
-          <span id="libraryFiltersLabel" class="custom-select-label">Filters</span>
-        </button>
+            type="button"
+            id="libraryFiltersBtn"
+            class="custom-select-trigger library-filters-btn"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-label="Filters"
+            title="Filters"
+          >
+            <svg class="lf-btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+            <span id="libraryFiltersBadge" class="lf-btn-badge hidden">0</span>
+          </button>
+        </div>
       </div>
       <div id="activeFiltersStrip" class="active-filters-strip hidden" aria-label="Active filters"></div>
     </section>
@@ -815,7 +818,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
-      <div class="settings-version-line">Version 0.9.36</div>
+      <div class="settings-version-line">Version 0.9.37</div>
     </section>
   </div>
 
@@ -1090,9 +1093,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=0.9.36"></script>
+  <script src="appearance.js?v=0.9.37"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=0.9.36"></script>
+  <script type="module" src="script.js?v=0.9.37"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">
@@ -1198,7 +1201,7 @@
     </section>
   </div>
 
-<!-- Library Filters Bottom Sheet (v0.9.36) -->
+<!-- Library Filters Bottom Sheet (v0.9.37) -->
 <div id="libraryFiltersModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="libraryFiltersTitle">
   <div class="sheet-card library-filters-sheet">
     <div class="lf-drag-handle" aria-hidden="true"></div>
