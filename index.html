@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=0.9.35" />
+  <link rel="stylesheet" href="style.css?v=0.9.36" />
 </head>
 <body>
   <div class="app-shell">
@@ -149,9 +149,11 @@
           aria-expanded="false"
           aria-label="More filters"
         >
+          <svg class="lf-btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
           <span id="libraryFiltersLabel" class="custom-select-label">Filters</span>
         </button>
       </div>
+      <div id="activeFiltersStrip" class="active-filters-strip hidden" aria-label="Active filters"></div>
     </section>
 
     <!-- Up Next Compact Queue (v3.2.9) -->
@@ -813,7 +815,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
-      <div class="settings-version-line">Version 0.9.35</div>
+      <div class="settings-version-line">Version 0.9.36</div>
     </section>
   </div>
 
@@ -1088,9 +1090,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=0.9.35"></script>
+  <script src="appearance.js?v=0.9.36"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=0.9.35"></script>
+  <script type="module" src="script.js?v=0.9.36"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">
@@ -1196,12 +1198,16 @@
     </section>
   </div>
 
-<!-- Library Filters Bottom Sheet (v0.9.35) -->
+<!-- Library Filters Bottom Sheet (v0.9.36) -->
 <div id="libraryFiltersModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="libraryFiltersTitle">
   <div class="sheet-card library-filters-sheet">
-    <div class="modal-header">
-      <h2 id="libraryFiltersTitle">Filters</h2>
-      <button type="button" id="closeLibraryFiltersBtn" class="icon-close" aria-label="Close filters">&times;</button>
+    <div class="lf-drag-handle" aria-hidden="true"></div>
+    <div class="lf-sheet-header">
+      <div class="lf-title-wrap">
+        <h2 id="libraryFiltersTitle">Filters</h2>
+        <span id="lfActivePill" class="lf-active-pill hidden">0 active</span>
+      </div>
+      <button type="button" id="closeLibraryFiltersBtn" class="icon-close lf-close-btn" aria-label="Close filters">&times;</button>
     </div>
     <div class="library-filters-body">
       <div class="lf-group">
@@ -1227,24 +1233,25 @@
 
       <div class="lf-group">
         <div class="lf-label">Genre</div>
-        <div class="lf-chips" id="lfGenreChips"></div>
+        <div class="lf-chips lf-chips-scroll" id="lfGenreChips"></div>
       </div>
 
       <div class="lf-group">
         <div class="lf-label">Release Year</div>
-        <div class="lf-chips" id="lfYearChips"></div>
+        <div class="lf-chips lf-chips-scroll" id="lfYearChips"></div>
       </div>
 
+      <div id="lfMatchSummary" class="lf-match-bar">Showing all titles</div>
+
       <div id="lfSparseHint" class="lf-hint hidden">
-        Some titles may be missing airing, genre, or year metadata. Run <strong>Refresh metadata</strong> in Settings to fill them in.
+        Some titles are missing cached airing, genre, or year metadata. Run <strong>Refresh metadata</strong> in Settings to fill them in.
       </div>
     </div>
     <div class="lf-footer">
       <button type="button" id="lfResetBtn" class="btn btn-secondary">Reset</button>
-      <button type="button" id="lfApplyBtn" class="btn btn-primary">Done</button>
+      <button type="button" id="lfApplyBtn" class="btn btn-primary">Apply</button>
     </div>
   </div>
 </div>
 
 </body>
-</html>

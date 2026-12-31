@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.35";
+const APP_DISPLAY_VERSION = "0.9.36";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -573,6 +573,7 @@ function syncModalScrollState() {
     const weeklyGoalOpen = document.getElementById("weeklyGoalModal") && !document.getElementById("weeklyGoalModal").classList.contains("hidden");
     const bulkListOpen = document.getElementById("bulkListBackdrop") && !document.getElementById("bulkListBackdrop").classList.contains("hidden");
     const relationAddOpen = document.getElementById("relationAddBackdrop") && !document.getElementById("relationAddBackdrop").classList.contains("hidden");
+    const libraryFiltersOpen = document.getElementById("libraryFiltersModal") && !document.getElementById("libraryFiltersModal").classList.contains("hidden");
   const anyOpen =
     !authModal.classList.contains("hidden") ||
     !dialogModal.classList.contains("hidden") ||
@@ -596,7 +597,8 @@ function syncModalScrollState() {
     wtwRegionOpen ||
     weeklyGoalOpen ||
     bulkListOpen ||
-    relationAddOpen;
+    relationAddOpen ||
+    libraryFiltersOpen;
   const wasOpen = document.body.classList.contains("modal-open");
 
   if (anyOpen && !wasOpen) {
@@ -4583,6 +4585,7 @@ function getVisibleLibraryIds() {
       if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
       if (hasExplicitFilter && !effectiveStatuses.has(item.status)) return false;
       if (query && !item.title.toLowerCase().includes(query)) return false;
+    if (typeof window.__libFiltersMatch === "function" && !window.__libFiltersMatch(item)) return false;
       return true;
     })
     .map((item) => item.id);
@@ -11457,7 +11460,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.35: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
+/* ===== v0.9.36: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
 (() => {
   let startX = 0;
   let startY = 0;
@@ -11492,7 +11495,8 @@ if (_origRenderWh) {
 })();
 
 
-/* ===== v0.9.35: Library Filters Controller (Airing, Binge-ready, Length, Genre, Year) ===== */
+
+/* ===== v0.9.36: Data-Driven Library Filters Controller (Cache-Fallback + Live Match Count) ===== */
 (() => {
   const btn = document.getElementById("libraryFiltersBtn");
   const labelEl = document.getElementById("libraryFiltersLabel");
@@ -11503,42 +11507,152 @@ if (_origRenderWh) {
   const genreWrap = document.getElementById("lfGenreChips");
   const yearWrap = document.getElementById("lfYearChips");
   const hintEl = document.getElementById("lfSparseHint");
-  const grid = document.getElementById("mediaList");
-  if (!btn || !modal || !grid) return;
+  const matchBar = document.getElementById("lfMatchSummary");
+  const activePill = document.getElementById("lfActivePill");
+  const activeStrip = document.getElementById("activeFiltersStrip");
+  if (!btn || !modal) return;
 
   const state = { airing: "all", length: "all", genre: "all", year: "all" };
 
-  const getAiringKind = (item) => {
-    const raw = String(item.airingStatus || item.releaseStatus || item.statusLabel || item.airing || "").toLowerCase();
+  function getCachedSafe(item) {
+    try {
+      if (typeof getCachedDetails === "function" && typeof getDetailsCacheKey === "function") {
+        return getCachedDetails(getDetailsCacheKey(item)) || null;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function getEntryGenres(item) {
+    const raw = item.genres || item.genre;
+    if (Array.isArray(raw) && raw.length) return raw.map((x) => String(x || "").trim()).filter(Boolean);
+    if (typeof raw === "string" && raw.trim()) return raw.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
+    const cached = getCachedSafe(item);
+    if (cached && Array.isArray(cached.genres) && cached.genres.length) {
+      return cached.genres.map((x) => String(x || "").trim()).filter(Boolean);
+    }
+    return [];
+  }
+
+  function getEntryAiringKind(item) {
+    const cached = getCachedSafe(item);
+    const raw = String(
+      item.airingStatus || item.airStatus || item.releaseStatus ||
+      (cached && (cached.airingStatus || cached.status || cached.statusBadge || "")) ||
+      ""
+    ).toLowerCase();
     if (raw.includes("finish") || raw.includes("complete") || raw.includes("ended")) return "finished";
     if (raw.includes("air") || raw.includes("ongoing") || raw.includes("releasing") || raw.includes("current")) return "airing";
     if (raw.includes("upcom") || raw.includes("not yet") || raw.includes("announce") || raw.includes("future")) return "upcoming";
     return "unknown";
-  };
+  }
 
-  const getGenres = (item) => {
-    const g = item.genres || item.genre;
-    if (Array.isArray(g)) return g.map((x) => String(x || "").trim()).filter(Boolean);
-    if (typeof g === "string" && g.trim()) return g.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
-    return [];
-  };
-
-  const getYear = (item) => {
-    const y = item.releaseYear || item.year || "";
+  function getEntryYear(item) {
+    const cached = getCachedSafe(item);
+    const y = item.releaseYear || item.year || (cached && (cached.releaseYear || cached.year || cached.subline || "")) || "";
     const m = String(y).match(/\b(19\d{2}|20\d{2})\b/);
     return m ? m[1] : "";
-  };
+  }
 
-  const countActive = () =>
-    (state.airing !== "all" ? 1 : 0) +
-    (state.length !== "all" ? 1 : 0) +
-    (state.genre !== "all" ? 1 : 0) +
-    (state.year !== "all" ? 1 : 0);
+  function countActive() {
+    return (state.airing !== "all" ? 1 : 0) +
+      (state.length !== "all" ? 1 : 0) +
+      (state.genre !== "all" ? 1 : 0) +
+      (state.year !== "all" ? 1 : 0);
+  }
 
-  function syncButtonLabel() {
+  function itemMatches(item) {
+    if (!item) return true;
+    const ak = getEntryAiringKind(item);
+    if (state.airing === "binge") {
+      const st = typeof normalizeStatusForCategory === "function" ? normalizeStatusForCategory(item.status, item.category) : item.status;
+      if (ak !== "finished" || st === "Completed" || st === "Dropped") return false;
+    } else if (state.airing !== "all" && ak !== state.airing) {
+      return false;
+    }
+    if (state.length !== "all") {
+      const tot = Number(item.totalEpisodes) || 0;
+      if (state.length === "short" && !(tot > 0 && tot <= 13)) return false;
+      if (state.length === "medium" && !(tot >= 14 && tot <= 26)) return false;
+      if (state.length === "long" && !(tot >= 27)) return false;
+    }
+    if (state.genre !== "all" && !getEntryGenres(item).includes(state.genre)) return false;
+    if (state.year !== "all" && getEntryYear(item) !== state.year) return false;
+    return true;
+  }
+
+  window.__libFiltersMatch = itemMatches;
+
+  function computeMatchCounts() {
+    const list = typeof entries !== "undefined" ? entries : [];
+    let matched = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (itemMatches(list[i])) matched++;
+    }
+    return { matched, total: list.length };
+  }
+
+  function syncUI() {
     const n = countActive();
     if (labelEl) labelEl.textContent = n ? `Filters (${n})` : "Filters";
     btn.classList.toggle("has-active", n > 0);
+    if (activePill) {
+      activePill.textContent = `${n} active`;
+      activePill.classList.toggle("hidden", n === 0);
+    }
+    const { matched, total } = computeMatchCounts();
+    if (matchBar) {
+      matchBar.textContent = n === 0 ? `Showing all ${total} titles` : `Showing ${matched} of ${total} matching titles`;
+    }
+    if (applyBtn) {
+      applyBtn.textContent = n === 0 ? "Done" : `Apply (${matched} titles)`;
+    }
+    renderActiveStrip();
+  }
+
+  function renderActiveStrip() {
+    if (!activeStrip) return;
+    const chips = [];
+    const airingLabels = { binge: "Binge-ready", finished: "Finished", airing: "Airing", upcoming: "Upcoming" };
+    const lengthLabels = { short: "Short (≤13)", medium: "Medium (14–26)", long: "Long (27+)" };
+    if (state.airing !== "all") chips.push({ key: "airing", label: airingLabels[state.airing] || state.airing });
+    if (state.length !== "all") chips.push({ key: "length", label: lengthLabels[state.length] || state.length });
+    if (state.genre !== "all") chips.push({ key: "genre", label: state.genre });
+    if (state.year !== "all") chips.push({ key: "year", label: state.year });
+
+    activeStrip.innerHTML = "";
+    if (!chips.length) {
+      activeStrip.classList.add("hidden");
+      return;
+    }
+    activeStrip.classList.remove("hidden");
+    chips.forEach((c) => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "af-chip";
+      el.innerHTML = `<span></span><span class="af-x" aria-hidden="true">&times;</span>`;
+      el.querySelector("span").textContent = c.label;
+      el.addEventListener("click", () => {
+        state[c.key] = "all";
+        syncChipSelections();
+        syncUI();
+        if (typeof renderLibraryGrid === "function") renderLibraryGrid();
+      });
+      activeStrip.appendChild(el);
+    });
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "af-clear-btn";
+    clearBtn.textContent = "Clear";
+    clearBtn.addEventListener("click", resetAll);
+    activeStrip.appendChild(clearBtn);
+  }
+
+  function syncChipSelections() {
+    modal.querySelectorAll("[data-lf-airing]").forEach((el) => el.classList.toggle("active", el.dataset.lfAiring === state.airing));
+    modal.querySelectorAll("[data-lf-length]").forEach((el) => el.classList.toggle("active", el.dataset.lfLength === state.length));
+    if (genreWrap) genreWrap.querySelectorAll("[data-lf-genre]").forEach((el) => el.classList.toggle("active", el.dataset.lfGenre === state.genre));
+    if (yearWrap) yearWrap.querySelectorAll("[data-lf-year]").forEach((el) => el.classList.toggle("active", el.dataset.lfYear === state.year));
   }
 
   function populateDynamicChips() {
@@ -11546,11 +11660,11 @@ if (_origRenderWh) {
     const yearSet = new Set();
     let missingMeta = 0;
     (typeof entries !== "undefined" ? entries : []).forEach((item) => {
-      const gs = getGenres(item);
+      const gs = getEntryGenres(item);
       gs.forEach((g) => genreSet.add(g));
-      const y = getYear(item);
+      const y = getEntryYear(item);
       if (y) yearSet.add(y);
-      if (getAiringKind(item) === "unknown" || !gs.length || !y) missingMeta++;
+      if (getEntryAiringKind(item) === "unknown" || !gs.length || !y) missingMeta++;
     });
 
     if (hintEl) hintEl.classList.toggle("hidden", missingMeta === 0);
@@ -11566,8 +11680,9 @@ if (_origRenderWh) {
         c.textContent = g === "all" ? "All" : g;
         c.addEventListener("click", () => {
           state.genre = g;
-          genreWrap.querySelectorAll(".lf-chip").forEach((el) => el.classList.toggle("active", el.dataset.lfGenre === g));
-          applyDomFilters();
+          syncChipSelections();
+          syncUI();
+          if (typeof renderLibraryGrid === "function") renderLibraryGrid();
         });
         genreWrap.appendChild(c);
       });
@@ -11584,50 +11699,27 @@ if (_origRenderWh) {
         c.textContent = y === "all" ? "All" : y;
         c.addEventListener("click", () => {
           state.year = y;
-          yearWrap.querySelectorAll(".lf-chip").forEach((el) => el.classList.toggle("active", el.dataset.lfYear === y));
-          applyDomFilters();
+          syncChipSelections();
+          syncUI();
+          if (typeof renderLibraryGrid === "function") renderLibraryGrid();
         });
         yearWrap.appendChild(c);
       });
     }
   }
 
-  function itemMatches(item) {
-    if (!item) return true;
-    const ak = getAiringKind(item);
-    if (state.airing === "binge") {
-      const st = typeof normalizeStatusForCategory === "function" ? normalizeStatusForCategory(item.status, item.category) : item.status;
-      if (ak !== "finished" || st === "Completed" || st === "Dropped") return false;
-    } else if (state.airing !== "all" && ak !== state.airing) {
-      return false;
-    }
-    if (state.length !== "all") {
-      const tot = Number(item.totalEpisodes) || 0;
-      if (state.length === "short" && !(tot > 0 && tot <= 13)) return false;
-      if (state.length === "medium" && !(tot >= 14 && tot <= 26)) return false;
-      if (state.length === "long" && !(tot >= 27)) return false;
-    }
-    if (state.genre !== "all" && !getGenres(item).includes(state.genre)) return false;
-    if (state.year !== "all" && getYear(item) !== state.year) return false;
-    return true;
-  }
-
-  function applyDomFilters() {
-    syncButtonLabel();
-    const active = countActive() > 0;
-    const list = typeof entries !== "undefined" ? entries : [];
-    const byId = new Map(list.map((e) => [String(e.id), e]));
-    grid.querySelectorAll("[data-id], .poster-card").forEach((card) => {
-      if (!active) { card.style.display = ""; return; }
-      const id = card.getAttribute("data-id") || card.dataset.id;
-      const item = id ? byId.get(String(id)) : null;
-      if (!item) return;
-      card.style.display = itemMatches(item) ? "" : "none";
-    });
+  function resetAll() {
+    state.airing = "all"; state.length = "all"; state.genre = "all"; state.year = "all";
+    syncChipSelections();
+    syncUI();
+    if (typeof renderLibraryGrid === "function") renderLibraryGrid();
+    if (typeof showToast === "function") showToast("Filters reset");
   }
 
   const openSheet = () => {
     populateDynamicChips();
+    syncChipSelections();
+    syncUI();
     modal.classList.remove("hidden");
     btn.setAttribute("aria-expanded", "true");
     if (typeof syncModalScrollState === "function") syncModalScrollState();
@@ -11641,32 +11733,32 @@ if (_origRenderWh) {
   btn.addEventListener("click", openSheet);
   closeBtn?.addEventListener("click", closeSheet);
   applyBtn?.addEventListener("click", () => {
-    applyDomFilters();
+    if (typeof renderLibraryGrid === "function") renderLibraryGrid();
     closeSheet();
-    if (typeof showToast === "function" && countActive() > 0) showToast("Filters applied");
+    if (typeof showToast === "function" && countActive() > 0) {
+      const { matched } = computeMatchCounts();
+      showToast(`${matched} matching ${matched === 1 ? "title" : "titles"}`);
+    }
   });
-  resetBtn?.addEventListener("click", () => {
-    state.airing = "all"; state.length = "all"; state.genre = "all"; state.year = "all";
-    modal.querySelectorAll("[data-lf-airing]").forEach((el) => el.classList.toggle("active", el.dataset.lfAiring === "all"));
-    modal.querySelectorAll("[data-lf-length]").forEach((el) => el.classList.toggle("active", el.dataset.lfLength === "all"));
-    populateDynamicChips();
-    applyDomFilters();
-    if (typeof showToast === "function") showToast("Filters reset");
-  });
+  resetBtn?.addEventListener("click", resetAll);
   modal.addEventListener("click", (e) => { if (e.target === modal) closeSheet(); });
 
   modal.querySelectorAll("[data-lf-airing]").forEach((el) => {
     el.addEventListener("click", () => {
       state.airing = el.dataset.lfAiring;
-      modal.querySelectorAll("[data-lf-airing]").forEach((c) => c.classList.toggle("active", c === el));
-      applyDomFilters();
+      syncChipSelections();
+      syncUI();
+      if (typeof renderLibraryGrid === "function") renderLibraryGrid();
     });
   });
   modal.querySelectorAll("[data-lf-length]").forEach((el) => {
     el.addEventListener("click", () => {
       state.length = el.dataset.lfLength;
-      modal.querySelectorAll("[data-lf-length]").forEach((c) => c.classList.toggle("active", c === el));
-      applyDomFilters();
+      syncChipSelections();
+      syncUI();
+      if (typeof renderLibraryGrid === "function") renderLibraryGrid();
     });
   });
+
+  syncUI();
 })();
