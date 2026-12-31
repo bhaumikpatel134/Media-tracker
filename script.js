@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.45";
+const APP_DISPLAY_VERSION = "0.9.46";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -5951,7 +5951,7 @@ function resetStatusFilterToAll() {
 }
 
 
-// ===== v0.9.45: Duration parser & form metadata draft =====
+// ===== v0.9.46: Duration parser & form metadata draft =====
 function parseDurationMinutes(raw) {
   if (raw == null || raw === "") return null;
   if (typeof raw === "number") {
@@ -8575,6 +8575,8 @@ function createCalendarRow(r) {
     badge.className = "calendar-badge";
     badge.textContent = formatAirCountdown(r.airMs);
     row.append(meta, badge);
+  } else {
+    row.append(meta);
   }
   row.addEventListener("click", () => {
     const found = entries.find((e) => e.id === r.id);
@@ -11456,7 +11458,7 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.45: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
+/* ===== v0.9.46: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
 (() => {
   // More button: open immediately on touch/pointerdown instead of release
   const details = document.getElementById("toolsMenuDetails");

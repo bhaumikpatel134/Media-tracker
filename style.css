@@ -1572,9 +1572,9 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
 }
 
 .calendar-meta {
-  flex: 1 1 0 !important;
-  width: 0 !important;
+  flex: 1 1 auto !important;
   min-width: 0 !important;
+  overflow: hidden;
 }
 
 .calendar-badge {
