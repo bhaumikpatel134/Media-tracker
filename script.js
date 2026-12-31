@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.33";
+const APP_DISPLAY_VERSION = "0.9.34";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -11427,78 +11427,36 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.33: Empty-Container Scroll Guard (Prevents Two-Tap Bounce on iOS) ===== */
+/* ===== v0.9.34: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
 (() => {
-  const SELECTORS = ".activity-hub-body, .calendar-body, .wh-body, .recap-body, .tier-list-body, .stats-body";
-  function syncScrollableContainers() {
-    document.querySelectorAll(SELECTORS).forEach((el) => {
-      const noScroll = el.scrollHeight <= el.clientHeight + 1;
-      el.classList.toggle("no-scroll-needed", noScroll);
-    });
-  }
-  window.syncScrollableContainers = syncScrollableContainers;
+  let startX = 0;
+  let startY = 0;
 
   document.addEventListener("touchstart", (ev) => {
-    const body = ev.target && ev.target.closest ? ev.target.closest(SELECTORS) : null;
-    if (!body) return;
-    const noScroll = body.scrollHeight <= body.clientHeight + 1;
-    body.classList.toggle("no-scroll-needed", noScroll);
-  }, { passive: true });
+    startX = ev.touches[0].clientX;
+    startY = ev.touches[0].clientY;
+  }, { passive: true, capture: true });
 
-  window.addEventListener("resize", () => requestAnimationFrame(syncScrollableContainers), { passive: true });
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", syncScrollableContainers);
-  } else {
-    syncScrollableContainers();
-  }
-})();
+  document.addEventListener("touchmove", (ev) => {
+    if (ev.touches.length !== 1 || !ev.cancelable) return;
+    const target = ev.target instanceof Element ? ev.target : ev.target.parentElement;
+    if (!target || target.closest('input[type="range"]')) return;
+    const inOverlay = document.body.classList.contains("modal-open") ||
+      target.closest(".modal-backdrop, .sheet-backdrop, .picker-backdrop, .wh-page");
+    if (!inOverlay) return;
 
-/* ===== v0.9.33: Single-Tap Recovery After iOS Bounce/Swipe on Back & Header Controls ===== */
-(() => {
-  const TAP_TARGETS = "#closeActivityHubBtn, #activityHubBackBtn, #calendarRefreshBtn, .activity-hub-topbar button, .wh-topbar button, .recap-topbar button, .modal-header .icon-close";
-  let lastTouch = null;
-  let lastSynthesizedClickAt = 0;
+    const dx = ev.touches[0].clientX - startX;
+    const dy = ev.touches[0].clientY - startY;
+    const sideways = Math.abs(dx) > Math.abs(dy);
 
-  document.addEventListener("touchstart", (ev) => {
-    const t = ev.touches && ev.touches[0];
-    if (!t) return;
-    const btn = ev.target && ev.target.closest ? ev.target.closest(TAP_TARGETS) : null;
-    if (!btn) { lastTouch = null; return; }
-    lastTouch = { btn, x: t.clientX, y: t.clientY, ts: Date.now() };
-  }, { passive: true });
-
-  document.addEventListener("touchend", (ev) => {
-    if (!lastTouch) return;
-    const { btn, x, y, ts } = lastTouch;
-    lastTouch = null;
-    if (!btn || !btn.isConnected) return;
-    const t = ev.changedTouches && ev.changedTouches[0];
-    if (!t) return;
-    const dx = Math.abs(t.clientX - x);
-    const dy = Math.abs(t.clientY - y);
-    const dt = Date.now() - ts;
-    if (dx <= 10 && dy <= 10 && dt <= 450) {
-      // If Safari ate the click after a bounce, ensure the button still activates once.
-      const btnKey = btn.id || btn.className || "";
-      if (btn._v33HandledTs && Date.now() - btn._v33HandledTs < 500) return;
-      requestAnimationFrame(() => {
-        if (Date.now() - lastSynthesizedClickAt < 350) return;
-        if (btn._v33NativeClicked) {
-          btn._v33NativeClicked = false;
-          return;
-        }
-        lastSynthesizedClickAt = Date.now();
-        btn._v33HandledTs = Date.now();
-        btn.click();
-      });
+    for (let el = target; el && el !== document.body; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (!/(auto|scroll)/.test(sideways ? style.overflowX : style.overflowY)) continue;
+      const max = sideways ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+      if (max <= 1) continue;
+      const pos = sideways ? el.scrollLeft : el.scrollTop;
+      if ((sideways ? dx : dy) > 0 ? pos > 0 : pos < max - 1) return;
     }
-  }, { passive: true });
-
-  document.addEventListener("click", (ev) => {
-    const btn = ev.target && ev.target.closest ? ev.target.closest(TAP_TARGETS) : null;
-    if (!btn) return;
-    btn._v33NativeClicked = true;
-    btn._v33HandledTs = Date.now();
-    setTimeout(() => { btn._v33NativeClicked = false; }, 120);
-  }, true);
+    ev.preventDefault();
+  }, { passive: false, capture: true });
 })();
