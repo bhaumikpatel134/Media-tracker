@@ -5714,3 +5714,59 @@ body.library-empty #mediaList {
   color: #eef1f6 !important;
   text-align: center !important;
 }
+
+/* ===== v0.9.17: Airing Calendar Filter Chips ===== */
+.calendar-filters {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 10px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.calendar-filters::-webkit-scrollbar { display: none; }
+.calendar-filters .wh-chip { flex: 0 0 auto; white-space: nowrap; }
+
+/* ===== v0.9.18: First-Time NUX Welcome Card ===== */
+.nux-card {
+  max-width: 440px;
+}
+.nux-starter-box {
+  margin: 12px 0 16px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.nux-starter-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.nux-pack-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nux-pack-chip {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.nux-pack-chip.is-selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface));
+  color: var(--primary);
+}
+.nux-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

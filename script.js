@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.16";
+const APP_DISPLAY_VERSION = "0.9.18";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -8044,7 +8044,43 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
   }
 }
 
+let activeCalendarFilter = "all";
+let lastCalendarResults = [];
+let lastCalendarUpdatedTs = 0;
+
+function isCalendarItemUnlinked(item) {
+  if (!item) return false;
+  const srcId = String(item.sourceId || item.id || "");
+  if (item.category === "Anime") return !item.anilistId && !item.malId && !srcId.startsWith("anilist_") && !srcId.startsWith("mal_") && !srcId.startsWith("jikan_");
+  if (item.category === "Series" || item.category === "K-Drama") return !item.tvmazeId && !srcId.startsWith("tvmaze_");
+  return false;
+}
+
+function renderCalendarFilters() {
+  const el = document.getElementById("calendarFilters");
+  if (!el) return;
+  const chips = [
+    ["all", "All"],
+    ["watching", "Watching"],
+    ["dated", "Confirmed dates"],
+    ["unlinked", "No ID"]
+  ];
+  el.innerHTML = chips.map(([key, label]) => {
+    const active = activeCalendarFilter === key ? "is-active" : "";
+    return `<button type="button" class="wh-chip ${active}" data-cal-filter="${key}">${label}</button>`;
+  }).join("");
+  el.querySelectorAll("[data-cal-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeCalendarFilter = btn.dataset.calFilter || "all";
+      renderCalendarResults(lastCalendarResults, lastCalendarUpdatedTs);
+    });
+  });
+}
+
 function renderCalendarResults(results, updatedTs) {
+  lastCalendarResults = Array.isArray(results) ? results : [];
+  lastCalendarUpdatedTs = updatedTs || Date.now();
+  renderCalendarFilters();
   const body = document.getElementById("calendarBody");
   const label = document.getElementById("calendarUpdatedLabel");
   if (!body) return;
@@ -8056,7 +8092,20 @@ function renderCalendarResults(results, updatedTs) {
   const todayKey = new Date().toLocaleDateString("en-CA");
   const dated = new Map();
   const unscheduled = [];
-  results.forEach((r) => {
+  const filtered = lastCalendarResults.filter((r) => {
+    const entry = entries.find((e) => e.id === r.id);
+    if (activeCalendarFilter === "watching") {
+      return entry && (entry.status === "Watching" || entry.status === "Reading");
+    }
+    if (activeCalendarFilter === "dated") {
+      return Boolean(r.airMs && Number.isFinite(Number(r.airMs)));
+    }
+    if (activeCalendarFilter === "unlinked") {
+      return isCalendarItemUnlinked(entry || r);
+    }
+    return true;
+  });
+  filtered.forEach((r) => {
     if (!r.airMs || !Number.isFinite(Number(r.airMs))) {
       unscheduled.push(r);
       return;
@@ -11051,4 +11100,101 @@ if (_origRenderWh) {
       }, 450);
     }
   } catch {}
+})();
+
+/* ===== v0.9.18: Lightweight First-Time NUX Flow ===== */
+(() => {
+  const NUX_KEY = "mt_nux_done_v1";
+  let selectedPack = null;
+
+  const PACKS = {
+    anime: [
+      { category: "Anime", title: "Frieren: Beyond Journey's End", status: "Watching", currentEpisode: 12, totalEpisodes: 28 },
+      { category: "Anime", title: "Dungeon Meshi", status: "Plan to Watch", currentEpisode: 0, totalEpisodes: 24 }
+    ],
+    series: [
+      { category: "Series", title: "Severance", status: "Watching", currentEpisode: 3, totalEpisodes: 9 },
+      { category: "K-Drama", title: "Twinkling Watermelon", status: "Plan to Watch", currentEpisode: 0, totalEpisodes: 16 }
+    ],
+    starter: [
+      { category: "Anime", title: "Dan Da Dan", status: "Watching", currentEpisode: 4, totalEpisodes: 12 },
+      { category: "Series", title: "Harry Potter", status: "Plan to Watch", currentEpisode: 0, totalEpisodes: 8 }
+    ]
+  };
+
+  function closeNux(markDone = true) {
+    const modal = document.getElementById("nuxWelcomeModal");
+    if (modal) modal.classList.add("hidden");
+    if (markDone) {
+      try { localStorage.setItem(NUX_KEY, "1"); } catch {}
+    }
+    if (typeof syncModalScrollState === "function") syncModalScrollState();
+  }
+
+  function applySelectedPack() {
+    if (!selectedPack || !PACKS[selectedPack] || !Array.isArray(entries)) return;
+    const existingTitles = new Set(entries.map((e) => `${(e.category || "").toLowerCase()}::${(e.title || "").toLowerCase()}`));
+    let added = 0;
+    PACKS[selectedPack].forEach((item, idx) => {
+      const key = `${item.category.toLowerCase()}::${item.title.toLowerCase()}`;
+      if (existingTitles.has(key)) return;
+      entries.unshift({
+        id: `nux_${Date.now()}_${idx}`,
+        category: item.category,
+        title: item.title,
+        status: item.status,
+        currentEpisode: item.currentEpisode,
+        totalEpisodes: item.totalEpisodes,
+        rating: null,
+        notes: "",
+        lists: [],
+        updatedAt: Date.now()
+      });
+      added++;
+    });
+    if (added > 0) {
+      if (typeof saveEntries === "function") saveEntries();
+      if (typeof renderAll === "function") renderAll();
+      if (typeof showToast === "function") showToast(`Added ${added} starter title(s)`);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    let done = false;
+    try { done = localStorage.getItem(NUX_KEY) === "1"; } catch {}
+    const hasEntries = Array.isArray(entries) && entries.length > 0;
+    const modal = document.getElementById("nuxWelcomeModal");
+    if (modal && !done && !hasEntries) {
+      modal.classList.remove("hidden");
+      if (typeof syncModalScrollState === "function") syncModalScrollState();
+    }
+
+    modal?.querySelectorAll("[data-nux-pack]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pack = btn.dataset.nuxPack;
+        selectedPack = selectedPack === pack ? null : pack;
+        modal.querySelectorAll("[data-nux-pack]").forEach((b) => {
+          b.classList.toggle("is-selected", b.dataset.nuxPack === selectedPack);
+        });
+      });
+    });
+
+    document.getElementById("nuxDiscoverBtn")?.addEventListener("click", () => {
+      applySelectedPack();
+      closeNux(true);
+      document.getElementById("desktopDiscoverNavBtn")?.click();
+    });
+
+    document.getElementById("nuxImportBtn")?.addEventListener("click", () => {
+      closeNux(true);
+      document.getElementById("importFileInput")?.click();
+    });
+
+    document.getElementById("nuxContinueBtn")?.addEventListener("click", () => {
+      applySelectedPack();
+      closeNux(true);
+    });
+
+    document.getElementById("nuxSkipBtn")?.addEventListener("click", () => closeNux(true));
+  });
 })();
