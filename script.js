@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.39";
+const APP_DISPLAY_VERSION = "0.9.40";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -11472,7 +11472,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.39: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
+/* ===== v0.9.40: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
 (() => {
   let startX = 0;
   let startY = 0;
@@ -11509,54 +11509,67 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.39: Filter Library Controller (Original Mock Refined, No "All" Pills) ===== */
+
+/* ===== v0.9.40: Filters Controller (Binge/Airing, Episode Count, Length, Genres, Year Range) ===== */
 (() => {
   const btn = document.getElementById("libraryFiltersBtn");
   const badgeEl = document.getElementById("libraryFiltersBadge");
   const modal = document.getElementById("libraryFiltersModal");
+  const activePill = document.getElementById("flActivePill");
   const closeBtn = document.getElementById("closeLibraryFiltersBtn");
   const clearAllBtn = document.getElementById("flClearAllBtn");
   const applyBtn = document.getElementById("flApplyBtn");
   const genreBox = document.getElementById("flGenreBox");
   const genreChipsEl = document.getElementById("flGenreChips");
   const genreDropdown = document.getElementById("flGenreDropdown");
+  const genreQuickEl = document.getElementById("flGenreQuick");
   const yearFromInput = document.getElementById("flYearFrom");
   const yearToInput = document.getElementById("flYearTo");
   if (!btn || !modal) return;
 
   const state = {
-    airing: "",       // empty = all (nothing selected means all)
-    length: "",       // empty = all
-    genres: [],       // empty = all
+    airing: "",       // "" | "binge" | "finished" | "airing" | "upcoming"
+    count: "",        // "" | "short" | "medium" | "long"
+    length: "",       // "" | "short" | "medium" | "long"
+    genres: [],       // multi-select array
     yearFrom: "",
     yearTo: ""
   };
 
-  function readAllCachedPayloads() {
+  let memoCacheSize = -1;
+  let memoCacheMap = null;
+  let memoGenres = null;
+
+  function getCacheIndex() {
+    const curSize = (typeof detailsCache !== "undefined" && detailsCache && typeof detailsCache.size === "number")
+      ? detailsCache.size : 0;
+    if (memoCacheMap && memoCacheSize === curSize) return memoCacheMap;
     const map = new Map();
     try {
-      if (typeof detailsCache !== "undefined" && detailsCache && typeof detailsCache.forEach === "function") {
+      if (curSize > 0) {
         detailsCache.forEach((val, key) => {
           const data = (val && typeof val === "object" && "data" in val) ? val.data : val;
           if (data && typeof data === "object") map.set(String(key), data);
         });
       }
     } catch (_) {}
+    memoCacheSize = curSize;
+    memoCacheMap = map;
+    memoGenres = null;
     return map;
   }
 
-  let cachedIndex = null;
   function getItemCachedPayload(item) {
-    if (!cachedIndex) cachedIndex = readAllCachedPayloads();
+    const map = getCacheIndex();
     try {
       if (typeof getDetailsCacheKey === "function") {
         const key = String(getDetailsCacheKey(item));
-        if (cachedIndex.has(key)) return cachedIndex.get(key);
+        if (map.has(key)) return map.get(key);
       }
     } catch (_) {}
     const titleLc = String(item.title || "").trim().toLowerCase();
     if (!titleLc) return null;
-    for (const [k, v] of cachedIndex.entries()) {
+    for (const [k, v] of map.entries()) {
       if (k.toLowerCase().includes(titleLc)) return v;
     }
     return null;
@@ -11582,7 +11595,10 @@ if (_origRenderWh) {
       (cached && (cached.airingStatus || cached.status || cached.statusBadge || "")) ||
       ""
     ).toLowerCase();
-    if (raw.includes("finish") || raw.includes("complete") || raw.includes("ended")) return "finished";
+    if (raw.includes("finish") || raw.includes("complete") || raw.includes("ended")) {
+      if (item.status !== "Completed" && item.status !== "Dropped") return "binge";
+      return "finished";
+    }
     if (raw.includes("air") || raw.includes("ongoing") || raw.includes("releasing") || raw.includes("current")) return "airing";
     if (raw.includes("upcom") || raw.includes("not yet") || raw.includes("announce") || raw.includes("future")) return "upcoming";
     return "";
@@ -11607,6 +11623,7 @@ if (_origRenderWh) {
   function countActive() {
     let n = 0;
     if (state.airing) n++;
+    if (state.count) n++;
     if (state.length) n++;
     if (state.genres.length) n++;
     if (state.yearFrom || state.yearTo) n++;
@@ -11615,21 +11632,27 @@ if (_origRenderWh) {
 
   function itemMatches(item) {
     if (!item) return true;
-    if (state.airing && getEntryAiringKind(item) !== state.airing) return false;
-    if (state.length) {
-      const rt = getEntryRuntimeMinutes(item);
-      const tot = Number(item.totalEpisodes) || 0;
-      if (rt > 0) {
-        if (state.length === "short" && !(rt < 20)) return false;
-        if (state.length === "medium" && !(rt >= 20 && rt <= 40)) return false;
-        if (state.length === "long" && !(rt > 40)) return false;
-      } else if (tot > 0) {
-        if (state.length === "short" && !(tot <= 13)) return false;
-        if (state.length === "medium" && !(tot >= 14 && tot <= 26)) return false;
-        if (state.length === "long" && !(tot >= 27)) return false;
-      } else {
+    if (state.airing) {
+      const kind = getEntryAiringKind(item);
+      if (state.airing === "binge") {
+        if (kind !== "binge" && kind !== "finished") return false;
+      } else if (kind !== state.airing) {
         return false;
       }
+    }
+    if (state.count) {
+      const tot = Number(item.totalEpisodes) || 0;
+      if (!tot) return false;
+      if (state.count === "short" && !(tot <= 13)) return false;
+      if (state.count === "medium" && !(tot >= 14 && tot <= 26)) return false;
+      if (state.count === "long" && !(tot >= 27)) return false;
+    }
+    if (state.length) {
+      const rt = getEntryRuntimeMinutes(item);
+      if (!rt) return false;
+      if (state.length === "short" && !(rt < 20)) return false;
+      if (state.length === "medium" && !(rt >= 20 && rt <= 40)) return false;
+      if (state.length === "long" && !(rt > 40)) return false;
     }
     if (state.genres.length) {
       const gs = getEntryGenres(item);
@@ -11652,69 +11675,102 @@ if (_origRenderWh) {
       badgeEl.textContent = String(n);
       badgeEl.classList.toggle("hidden", n === 0);
     }
+    if (activePill) {
+      activePill.textContent = `${n} active`;
+      activePill.classList.toggle("hidden", n === 0);
+    }
   }
 
   function syncPills() {
     modal.querySelectorAll("[data-fl-airing]").forEach((el) => {
       el.classList.toggle("active", el.dataset.flAiring === state.airing);
     });
+    modal.querySelectorAll("[data-fl-count]").forEach((el) => {
+      el.classList.toggle("active", el.dataset.flCount === state.count);
+    });
     modal.querySelectorAll("[data-fl-length]").forEach((el) => {
       el.classList.toggle("active", el.dataset.flLength === state.length);
     });
   }
 
-  function renderGenreBoxAndDropdown() {
-    if (!genreChipsEl || !genreDropdown) return;
-    genreChipsEl.innerHTML = "";
-    if (!state.genres.length) {
-      const ph = document.createElement("span");
-      ph.className = "fl-genre-placeholder";
-      ph.textContent = "Select genres...";
-      genreChipsEl.appendChild(ph);
-    } else {
-      state.genres.forEach((g) => {
-        const chip = document.createElement("span");
-        chip.className = "fl-genre-chip";
-        chip.innerHTML = `<span></span><button type="button" class="fl-chip-rm" aria-label="Remove genre">&times;</button>`;
-        chip.querySelector("span").textContent = g;
-        chip.querySelector("button").addEventListener("click", (e) => {
-          e.stopPropagation();
-          state.genres = state.genres.filter((x) => x !== g);
-          renderGenreBoxAndDropdown();
-        });
-        genreChipsEl.appendChild(chip);
-      });
-    }
-
-    cachedIndex = readAllCachedPayloads();
-    const set = new Set(["Action", "Adventure", "Fantasy", "Comedy", "Drama", "Sci-Fi", "Romance", "Mystery", "Slice of Life"]);
+  function getGenreList() {
+    getCacheIndex();
+    if (memoGenres) return memoGenres;
+    const set = new Set(["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Mystery", "Romance", "Sci-Fi", "Slice of Life"]);
     (typeof entries !== "undefined" ? entries : []).forEach((item) => {
       getEntryGenres(item).forEach((g) => set.add(g));
     });
-    const list = Array.from(set).sort();
-    genreDropdown.innerHTML = "";
-    list.forEach((g) => {
-      const opt = document.createElement("button");
-      opt.type = "button";
-      const selected = state.genres.includes(g);
-      opt.className = "fl-genre-option" + (selected ? " selected" : "");
-      opt.textContent = g;
-      opt.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (state.genres.includes(g)) {
-          state.genres = state.genres.filter((x) => x !== g);
-        } else {
-          state.genres.push(g);
-        }
-        renderGenreBoxAndDropdown();
+    memoGenres = Array.from(set).sort();
+    return memoGenres;
+  }
+
+  function toggleGenre(g) {
+    if (state.genres.includes(g)) {
+      state.genres = state.genres.filter((x) => x !== g);
+    } else {
+      state.genres.push(g);
+    }
+    renderGenreUI();
+  }
+
+  function renderGenreUI() {
+    if (genreChipsEl) {
+      genreChipsEl.innerHTML = "";
+      if (!state.genres.length) {
+        const ph = document.createElement("span");
+        ph.className = "fl-genre-placeholder";
+        ph.textContent = "Select genres...";
+        genreChipsEl.appendChild(ph);
+      } else {
+        state.genres.forEach((g) => {
+          const chip = document.createElement("span");
+          chip.className = "fl-genre-chip";
+          chip.innerHTML = `<span></span><button type="button" class="fl-chip-rm" aria-label="Remove genre">&times;</button>`;
+          chip.querySelector("span").textContent = g;
+          chip.querySelector("button").addEventListener("click", (e) => {
+            e.stopPropagation();
+            toggleGenre(g);
+          });
+          genreChipsEl.appendChild(chip);
+        });
+      }
+    }
+
+    const list = getGenreList();
+    if (genreDropdown) {
+      genreDropdown.innerHTML = "";
+      list.forEach((g) => {
+        const opt = document.createElement("button");
+        opt.type = "button";
+        const selected = state.genres.includes(g);
+        opt.className = "fl-genre-option" + (selected ? " selected" : "");
+        opt.textContent = g;
+        opt.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleGenre(g);
+        });
+        genreDropdown.appendChild(opt);
       });
-      genreDropdown.appendChild(opt);
-    });
+    }
+
+    if (genreQuickEl) {
+      const quick = list.slice(0, 8);
+      genreQuickEl.innerHTML = "";
+      quick.forEach((g) => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        const selected = state.genres.includes(g);
+        pill.className = "fl-quick-pill" + (selected ? " active" : "");
+        pill.textContent = g;
+        pill.addEventListener("click", () => toggleGenre(g));
+        genreQuickEl.appendChild(pill);
+      });
+    }
   }
 
   function openSheet() {
     syncPills();
-    renderGenreBoxAndDropdown();
+    renderGenreUI();
     if (yearFromInput) yearFromInput.value = state.yearFrom;
     if (yearToInput) yearToInput.value = state.yearTo;
     modal.classList.remove("hidden");
@@ -11748,6 +11804,14 @@ if (_origRenderWh) {
     });
   });
 
+  modal.querySelectorAll("[data-fl-count]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const v = el.dataset.flCount;
+      state.count = state.count === v ? "" : v;
+      syncPills();
+    });
+  });
+
   modal.querySelectorAll("[data-fl-length]").forEach((el) => {
     el.addEventListener("click", () => {
       const v = el.dataset.flLength;
@@ -11758,6 +11822,7 @@ if (_origRenderWh) {
 
   clearAllBtn?.addEventListener("click", () => {
     state.airing = "";
+    state.count = "";
     state.length = "";
     state.genres = [];
     state.yearFrom = "";
@@ -11765,10 +11830,10 @@ if (_origRenderWh) {
     if (yearFromInput) yearFromInput.value = "";
     if (yearToInput) yearToInput.value = "";
     syncPills();
-    renderGenreBoxAndDropdown();
+    renderGenreUI();
     syncBadge();
     if (typeof renderLibraryGrid === "function") renderLibraryGrid();
-    if (typeof showToast === "function") showToast("Filters cleared");
+    if (typeof showToast === "function") showToast("Filters reset");
   });
 
   applyBtn?.addEventListener("click", () => {

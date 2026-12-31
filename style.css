@@ -6224,7 +6224,16 @@ body.modal-open {
 }
 
 
-/* ===== v0.9.39: Refined Original-Mock Filter Bar & Filter Library Sheet ===== */
+
+/* ===== v0.9.40: More Menu Responsiveness & Complete Filters Sheet ===== */
+.tools-menu-trigger,
+.tool-menu-item {
+  touch-action: manipulation;
+}
+.tools-popover {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+  transition: none;
+}
 .library-filter-bar {
   display: flex;
   flex-direction: row;
@@ -6277,7 +6286,7 @@ body.modal-open {
 .fl-sheet {
   width: 100%;
   max-width: 520px;
-  max-height: 86dvh;
+  max-height: 88dvh;
   background: var(--surface, #141720);
   color: var(--text, #f1f5f9);
   border: 1px solid var(--border, rgba(255,255,255,0.1));
@@ -6316,6 +6325,14 @@ body.modal-open {
   font-size: 1.12rem;
   font-weight: 700;
 }
+.fl-active-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 185, 66, 0.14);
+  color: var(--primary, #f5b942);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
 .fl-close-btn {
   width: 36px;
   height: 36px;
@@ -6328,37 +6345,37 @@ body.modal-open {
   cursor: pointer;
 }
 .fl-body {
-  padding: 16px 18px;
+  padding: 14px 18px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 .fl-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  position: relative;
+  gap: 8px;
 }
 .fl-label {
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: var(--text, #f1f5f9);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-muted, #94a3b8);
 }
 .fl-pill-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
-.fl-pill {
+.fl-pill,
+.fl-quick-pill {
   flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 9px 11px;
+  padding: 8px 11px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: var(--surface-2, #1a1f2b);
@@ -6369,17 +6386,18 @@ body.modal-open {
   cursor: pointer;
   touch-action: manipulation;
 }
-.fl-pill.active {
+.fl-pill.active,
+.fl-quick-pill.active {
   border-color: var(--primary, #f5b942);
-  color: var(--primary, #f5b942);
-  background: rgba(245, 185, 66, 0.08);
+  color: #111318;
+  background: var(--primary, #f5b942);
 }
 .fl-genre-box {
-  min-height: 48px;
+  min-height: 44px;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: var(--surface-2, #1a1f2b);
-  padding: 8px 12px;
+  padding: 7px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6394,17 +6412,18 @@ body.modal-open {
 }
 .fl-genre-placeholder {
   color: var(--text-muted, #94a3b8);
-  font-size: 0.85rem;
+  font-size: 0.84rem;
 }
 .fl-genre-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text, #f1f5f9);
-  font-size: 0.78rem;
+  background: rgba(245, 185, 66, 0.16);
+  border: 1px solid var(--primary, #f5b942);
+  color: var(--primary, #f5b942);
+  font-size: 0.76rem;
   font-weight: 600;
 }
 .fl-chip-rm {
@@ -6422,29 +6441,34 @@ body.modal-open {
   flex-shrink: 0;
 }
 .fl-genre-dropdown {
-  max-height: 170px;
+  max-height: 150px;
   overflow-y: auto;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: var(--surface-2, #1a1f2b);
-  padding: 8px;
+  padding: 6px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 .fl-genre-option {
-  padding: 6px 11px;
+  padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: transparent;
   color: var(--text, #e2e8f0);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   cursor: pointer;
 }
 .fl-genre-option.selected {
   border-color: var(--primary, #f5b942);
   color: var(--primary, #f5b942);
-  background: rgba(245, 185, 66, 0.08);
+  background: rgba(245, 185, 66, 0.12);
+}
+.fl-genre-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .fl-year-row {
   display: grid;
@@ -6454,14 +6478,14 @@ body.modal-open {
 .fl-year-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: var(--surface-2, #1a1f2b);
-  padding: 8px 12px;
+  padding: 7px 12px;
 }
 .fl-year-sub {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--text-muted, #94a3b8);
 }
 .fl-year-input-wrap {
@@ -6475,7 +6499,7 @@ body.modal-open {
   border: 0;
   background: transparent;
   color: var(--text, #f1f5f9);
-  font-size: 0.96rem;
+  font-size: 0.94rem;
   font-weight: 600;
   outline: none;
 }
@@ -6487,28 +6511,29 @@ body.modal-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 18px calc(16px + env(safe-area-inset-bottom));
+  gap: 12px;
+  padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border, rgba(255,255,255,0.08));
 }
-.fl-clear-link {
-  border: 0;
-  background: transparent;
-  color: var(--text-muted, #cbd5e1);
-  font-size: 0.92rem;
+.fl-reset-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--surface-2, #1a1f2b);
+  color: var(--text, #e2e8f0);
+  border-radius: 999px;
+  padding: 10px 18px;
+  font-size: 0.88rem;
   font-weight: 600;
-  padding: 8px 4px;
   cursor: pointer;
 }
 .fl-apply-btn {
   flex: 1;
   max-width: 240px;
-  min-height: 46px;
+  min-height: 44px;
   border-radius: 999px;
   border: 0;
   background: var(--primary, #f5b942);
   color: #111318;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 700;
   cursor: pointer;
 }
