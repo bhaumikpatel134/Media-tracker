@@ -5770,3 +5770,14 @@ body.library-empty #mediaList {
   flex-direction: column;
   gap: 8px;
 }
+
+/* ===== v0.9.19: NUX Start Blank Dark-Theme Styling ===== */
+#nuxContinueBtn {
+  background: transparent !important;
+  color: var(--text-muted) !important;
+  border: 1px solid var(--border) !important;
+}
+#nuxContinueBtn:hover {
+  color: var(--text) !important;
+  border-color: var(--border-strong) !important;
+}

@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.18";
+const APP_DISPLAY_VERSION = "0.9.20";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -4077,6 +4077,12 @@ function closeEntrySheet() {
 openAddSheetBtn?.addEventListener("click", openAddSheet);
 if (desktopAddBtn) desktopAddBtn.addEventListener("click", openAddSheet);
 if (mobileLibraryNavBtn) mobileLibraryNavBtn.addEventListener("click", () => {
+  const discoverOpen = !document.getElementById("discoverView")?.classList.contains("hidden");
+  const alreadyClean = !discoverOpen && activeListFilter === "" && libraryCategoryFilter === "All";
+  if (alreadyClean) {
+    document.querySelector(".library-header")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
   activeListFilter = ""; libraryCategoryFilter = "All";
   categoryFilterPills.querySelectorAll("[data-category]").forEach((x) => x.classList.toggle("active", x.dataset.category === "All"));
   if (libraryHeading) libraryHeading.textContent = "Your Library";
@@ -11102,7 +11108,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.18: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.20: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11131,42 +11137,35 @@ if (_origRenderWh) {
     if (typeof syncModalScrollState === "function") syncModalScrollState();
   }
 
-  function applySelectedPack() {
-    if (!selectedPack || !PACKS[selectedPack] || !Array.isArray(entries)) return;
-    const existingTitles = new Set(entries.map((e) => `${(e.category || "").toLowerCase()}::${(e.title || "").toLowerCase()}`));
-    let added = 0;
-    PACKS[selectedPack].forEach((item, idx) => {
-      const key = `${item.category.toLowerCase()}::${item.title.toLowerCase()}`;
-      if (existingTitles.has(key)) return;
-      entries.unshift({
-        id: `nux_${Date.now()}_${idx}`,
-        category: item.category,
-        title: item.title,
-        status: item.status,
-        currentEpisode: item.currentEpisode,
-        totalEpisodes: item.totalEpisodes,
-        rating: null,
-        notes: "",
-        lists: [],
-        updatedAt: Date.now()
-      });
-      added++;
-    });
-    if (added > 0) {
-      if (typeof saveEntries === "function") saveEntries();
-      if (typeof renderAll === "function") renderAll();
-      if (typeof showToast === "function") showToast(`Added ${added} starter title(s)`);
-    }
-  }
+  function applySelectedPack() { /* disabled: no blank placeholder packs */ }
 
   document.addEventListener("DOMContentLoaded", () => {
     let done = false;
     try { done = localStorage.getItem(NUX_KEY) === "1"; } catch {}
-    const hasEntries = Array.isArray(entries) && entries.length > 0;
     const modal = document.getElementById("nuxWelcomeModal");
-    if (modal && !done && !hasEntries) {
-      modal.classList.remove("hidden");
-      if (typeof syncModalScrollState === "function") syncModalScrollState();
+    if (done || hasAnyLocalLibraryData()) {
+      try { localStorage.setItem(NUX_KEY, "1"); } catch {}
+      modal?.classList.add("hidden");
+    } else if (modal) {
+      // Wait briefly so Firebase Auth / Firestore sync can populate entries first
+      const timer = setTimeout(() => {
+        if (hasAnyLocalLibraryData() || (Array.isArray(entries) && entries.length > 0)) {
+          try { localStorage.setItem(NUX_KEY, "1"); } catch {}
+          modal.classList.add("hidden");
+          return;
+        }
+        modal.classList.remove("hidden");
+        if (typeof syncModalScrollState === "function") syncModalScrollState();
+      }, 2200);
+      // Also auto-dismiss immediately if entries arrive after the modal opens
+      const watch = setInterval(() => {
+        if (Array.isArray(entries) && entries.length > 0) {
+          clearTimeout(timer);
+          clearInterval(watch);
+          closeNux(true);
+        }
+      }, 400);
+      setTimeout(() => clearInterval(watch), 15000);
     }
 
     modal?.querySelectorAll("[data-nux-pack]").forEach((btn) => {
