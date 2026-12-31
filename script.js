@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.43";
+const APP_DISPLAY_VERSION = "0.9.44";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -5929,7 +5929,7 @@ function resetStatusFilterToAll() {
 }
 
 
-// ===== v0.9.43: Duration parser & form metadata draft =====
+// ===== v0.9.44: Duration parser & form metadata draft =====
 function parseDurationMinutes(raw) {
   if (raw == null || raw === "") return null;
   if (typeof raw === "number") {
@@ -8396,6 +8396,8 @@ function renderCalendarResults(results, updatedTs) {
 
   body.innerHTML = "";
   const dateKeys = [...dated.keys()].sort();
+  let hasUpcomingSections = false;
+
   dateKeys.forEach((key) => {
     const items = dated.get(key).sort((a, b) => a.airMs - b.airMs);
     const date = new Date(`${key}T12:00:00`);
@@ -8411,15 +8413,25 @@ function renderCalendarResults(results, updatedTs) {
     sec.appendChild(head);
     items.forEach((r) => sec.appendChild(createCalendarRow(r)));
     body.appendChild(sec);
+    hasUpcomingSections = true;
   });
 
-  if (unscheduled.length) {
+  const pendingUndated = [];
+  const finishedItems = [];
+  unscheduled.forEach((r) => {
+    const entryRef = entries.find((e) => e.id === r.id);
+    const isFin = String(r.statusLabel || "").toLowerCase() === "finished" || (entryRef && (entryRef.status === "Completed" || entryRef.status === "Dropped"));
+    if (isFin) finishedItems.push(r);
+    else pendingUndated.push(r);
+  });
+
+  if (pendingUndated.length) {
     const sec = document.createElement("section");
     sec.className = "calendar-group";
     const head = document.createElement("div");
     head.className = "calendar-group-head";
     const title = document.createElement("span");
-    title.textContent = `No confirmed date · ${unscheduled.length}`;
+    title.textContent = `No confirmed date · ${pendingUndated.length}`;
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
     toggleBtn.className = "btn btn-secondary btn-sm calendar-toggle-btn";
@@ -8432,7 +8444,39 @@ function renderCalendarResults(results, updatedTs) {
       toggleBtn.textContent = calendarUnscheduledExpanded ? "Hide" : "Show";
     });
     head.append(title, toggleBtn);
-    unscheduled.forEach((r) => rowsWrap.appendChild(createCalendarRow(r)));
+    pendingUndated.forEach((r) => rowsWrap.appendChild(createCalendarRow(r)));
+    sec.append(head, rowsWrap);
+    body.appendChild(sec);
+    hasUpcomingSections = true;
+  }
+
+  if (finishedItems.length) {
+    if (!hasUpcomingSections) {
+      const note = document.createElement("div");
+      note.className = "calendar-empty-note";
+      note.textContent = "No upcoming episodes scheduled.";
+      body.appendChild(note);
+    }
+    const sec = document.createElement("section");
+    sec.className = "calendar-group calendar-group-finished";
+    const head = document.createElement("div");
+    head.className = "calendar-group-head";
+    const title = document.createElement("span");
+    title.textContent = `Finished · ${finishedItems.length}`;
+    let finishedExpanded = false;
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "btn btn-secondary btn-sm calendar-toggle-btn";
+    toggleBtn.textContent = "Show";
+    const rowsWrap = document.createElement("div");
+    rowsWrap.className = "calendar-group-rows hidden";
+    toggleBtn.addEventListener("click", () => {
+      finishedExpanded = !finishedExpanded;
+      rowsWrap.classList.toggle("hidden", !finishedExpanded);
+      toggleBtn.textContent = finishedExpanded ? "Hide" : "Show";
+    });
+    head.append(title, toggleBtn);
+    finishedItems.forEach((r) => rowsWrap.appendChild(createCalendarRow(r)));
     sec.append(head, rowsWrap);
     body.appendChild(sec);
   }
@@ -8470,11 +8514,17 @@ function createCalendarRow(r) {
     ep.textContent = r.epLabel;
     sub.appendChild(ep);
   }
+  const statusText = r.statusLabel || "No date available";
+  const isFinishedChip = !r.airMs && /^finished$/i.test(statusText);
   const date = document.createElement("span");
-  date.className = r.airMs ? "cal-chip cal-chip-date" : "cal-chip cal-chip-muted";
+  date.className = r.airMs
+    ? "cal-chip cal-chip-date"
+    : isFinishedChip
+    ? "cal-chip cal-chip-finished"
+    : "cal-chip cal-chip-muted";
   date.textContent = r.airMs
     ? new Date(r.airMs).toLocaleString([], { hour: "2-digit", minute: "2-digit" })
-    : (r.statusLabel || "No date available");
+    : statusText;
   sub.appendChild(date);
   if (r.dateConfidence === "Estimated") {
     const confidence = document.createElement("span");
@@ -8498,10 +8548,10 @@ function createCalendarRow(r) {
       openQuickLinkIdPrompt(entryRef);
     });
     row.append(meta, linkBtn);
-  } else {
+  } else if (r.airMs) {
     const badge = document.createElement("span");
     badge.className = "calendar-badge";
-    badge.textContent = r.airMs ? formatAirCountdown(r.airMs) : "—";
+    badge.textContent = formatAirCountdown(r.airMs);
     row.append(meta, badge);
   }
   row.addEventListener("click", () => {
@@ -11384,7 +11434,7 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.43: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
+/* ===== v0.9.44: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
 (() => {
   // More button: open immediately on touch/pointerdown instead of release
   const details = document.getElementById("toolsMenuDetails");
