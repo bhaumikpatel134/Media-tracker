@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.20";
+const APP_DISPLAY_VERSION = "0.9.21";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -11108,7 +11108,7 @@ if (_origRenderWh) {
   } catch {}
 })();
 
-/* ===== v0.9.20: Lightweight First-Time NUX Flow ===== */
+/* ===== v0.9.21: Lightweight First-Time NUX Flow ===== */
 (() => {
   const NUX_KEY = "mt_nux_done_v1";
   let selectedPack = null;
@@ -11139,36 +11139,10 @@ if (_origRenderWh) {
 
   function applySelectedPack() { /* disabled: no blank placeholder packs */ }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    let done = false;
-    try { done = localStorage.getItem(NUX_KEY) === "1"; } catch {}
+  function bindNuxButtons() {
     const modal = document.getElementById("nuxWelcomeModal");
-    if (done || hasAnyLocalLibraryData()) {
-      try { localStorage.setItem(NUX_KEY, "1"); } catch {}
-      modal?.classList.add("hidden");
-    } else if (modal) {
-      // Wait briefly so Firebase Auth / Firestore sync can populate entries first
-      const timer = setTimeout(() => {
-        if (hasAnyLocalLibraryData() || (Array.isArray(entries) && entries.length > 0)) {
-          try { localStorage.setItem(NUX_KEY, "1"); } catch {}
-          modal.classList.add("hidden");
-          return;
-        }
-        modal.classList.remove("hidden");
-        if (typeof syncModalScrollState === "function") syncModalScrollState();
-      }, 2200);
-      // Also auto-dismiss immediately if entries arrive after the modal opens
-      const watch = setInterval(() => {
-        if (Array.isArray(entries) && entries.length > 0) {
-          clearTimeout(timer);
-          clearInterval(watch);
-          closeNux(true);
-        }
-      }, 400);
-      setTimeout(() => clearInterval(watch), 15000);
-    }
-
-    modal?.querySelectorAll("[data-nux-pack]").forEach((btn) => {
+    if (!modal) return;
+    modal.querySelectorAll("[data-nux-pack]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const pack = btn.dataset.nuxPack;
         selectedPack = selectedPack === pack ? null : pack;
@@ -11179,7 +11153,6 @@ if (_origRenderWh) {
     });
 
     document.getElementById("nuxDiscoverBtn")?.addEventListener("click", () => {
-      applySelectedPack();
       closeNux(true);
       document.getElementById("desktopDiscoverNavBtn")?.click();
     });
@@ -11190,10 +11163,60 @@ if (_origRenderWh) {
     });
 
     document.getElementById("nuxContinueBtn")?.addEventListener("click", () => {
-      applySelectedPack();
       closeNux(true);
     });
 
     document.getElementById("nuxSkipBtn")?.addEventListener("click", () => closeNux(true));
-  });
+  }
+
+  function hasAnyRealLibraryEntries() {
+    if (Array.isArray(entries) && entries.length > 0) return true;
+    try {
+      const raw = localStorage.getItem("personal_media_tracker_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return true;
+        if (parsed && Array.isArray(parsed.entries) && parsed.entries.length > 0) return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function initNuxWelcome() {
+    bindNuxButtons();
+    let done = false;
+    try { done = localStorage.getItem(NUX_KEY) === "1"; } catch {}
+    const modal = document.getElementById("nuxWelcomeModal");
+    if (!modal) return;
+    if (done || hasAnyRealLibraryEntries()) {
+      try { localStorage.setItem(NUX_KEY, "1"); } catch {}
+      modal.classList.add("hidden");
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (hasAnyRealLibraryEntries()) {
+        try { localStorage.setItem(NUX_KEY, "1"); } catch {}
+        modal.classList.add("hidden");
+        return;
+      }
+      modal.classList.remove("hidden");
+      if (typeof syncModalScrollState === "function") syncModalScrollState();
+    }, 1200);
+
+    const watch = setInterval(() => {
+      if (hasAnyRealLibraryEntries()) {
+        clearTimeout(timer);
+        clearInterval(watch);
+        closeNux(true);
+      }
+    }, 350);
+    setTimeout(() => clearInterval(watch), 15000);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initNuxWelcome);
+  } else {
+    initNuxWelcome();
+  }
 })();
