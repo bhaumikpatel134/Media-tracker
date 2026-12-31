@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.38";
+const APP_DISPLAY_VERSION = "0.9.39";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -11472,7 +11472,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.38: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
+/* ===== v0.9.39: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
 (() => {
   let startX = 0;
   let startY = 0;
@@ -11508,7 +11508,8 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.38: Filter Library Controller (Original Mock + Cache/Entry Metadata) ===== */
+
+/* ===== v0.9.39: Filter Library Controller (Original Mock Refined, No "All" Pills) ===== */
 (() => {
   const btn = document.getElementById("libraryFiltersBtn");
   const badgeEl = document.getElementById("libraryFiltersBadge");
@@ -11524,9 +11525,9 @@ if (_origRenderWh) {
   if (!btn || !modal) return;
 
   const state = {
-    airing: "",
-    length: "",
-    genres: [],
+    airing: "",       // empty = all (nothing selected means all)
+    length: "",       // empty = all
+    genres: [],       // empty = all
     yearFrom: "",
     yearTo: ""
   };
@@ -11697,7 +11698,7 @@ if (_origRenderWh) {
       opt.type = "button";
       const selected = state.genres.includes(g);
       opt.className = "fl-genre-option" + (selected ? " selected" : "");
-      opt.textContent = (selected ? "✓ " : "") + g;
+      opt.textContent = g;
       opt.addEventListener("click", (e) => {
         e.stopPropagation();
         if (state.genres.includes(g)) {
