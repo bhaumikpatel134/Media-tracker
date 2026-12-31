@@ -6413,12 +6413,18 @@ body.modal-open {
   height: 34px;
   border-radius: 999px;
   border: 0;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text, #f1f5f9);
-  font-size: 1.25rem;
-  line-height: 1;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   cursor: pointer;
   touch-action: manipulation;
+}
+.fl-close-btn:active {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text, #f1f5f9);
 }
 .fl-body {
   overflow-y: auto;

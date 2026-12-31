@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.42";
+const APP_DISPLAY_VERSION = "0.9.43";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -5929,7 +5929,7 @@ function resetStatusFilterToAll() {
 }
 
 
-// ===== v0.9.42: Duration parser & form metadata draft =====
+// ===== v0.9.43: Duration parser & form metadata draft =====
 function parseDurationMinutes(raw) {
   if (raw == null || raw === "") return null;
   if (typeof raw === "number") {
@@ -11384,7 +11384,7 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.42: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
+/* ===== v0.9.43: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
 (() => {
   // More button: open immediately on touch/pointerdown instead of release
   const details = document.getElementById("toolsMenuDetails");
