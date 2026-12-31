@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.34";
+const APP_DISPLAY_VERSION = "0.9.35";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -7701,7 +7701,10 @@ function renderUpNextQueue() {
     upNextSection.classList.add("hidden");
     return;
   }
-  const active = entries.filter((x) => { const st = normalizeStatusForCategory(x.status, x.category); return st === "Watching" || st === "Reading"; });
+  const active = entries.filter((x) => {
+    const st = normalizeStatusForCategory(x.status, x.category);
+    return st === "Watching" || st === "Reading";
+  });
   upNextSection.classList.remove("hidden");
   if (upNextCount) upNextCount.textContent = `${active.length} queued`;
   upNextList.innerHTML = "";
@@ -7710,25 +7713,52 @@ function renderUpNextQueue() {
     return;
   }
   active.forEach((item) => {
-    const row = document.createElement("div");
-    row.className = "up-next-row";
-    const meta = document.createElement("div");
-    meta.className = "up-next-meta";
-    const unit = item.category === "Comic" ? "Ch" : "Ep";
-    meta.innerHTML = `<div class="up-next-title"></div><div class="up-next-sub">${item.category} • ${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}</div>`;
-    meta.querySelector(".up-next-title").textContent = item.title;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn btn-primary btn-sm";
-    btn.textContent = "+1";
-    btn.addEventListener("click", (e) => {
+    const card = document.createElement("div");
+    card.className = "up-next-poster-card";
+
+    const mediaWrap = document.createElement("div");
+    mediaWrap.className = "up-next-poster-wrap";
+
+    const imgUrl = item.poster || item.cover || item.image || "";
+    if (imgUrl) {
+      const img = document.createElement("img");
+      img.className = "up-next-poster-img";
+      img.src = imgUrl;
+      img.alt = item.title || "";
+      img.loading = "lazy";
+      mediaWrap.appendChild(img);
+    } else {
+      const ph = document.createElement("div");
+      ph.className = "up-next-poster-ph";
+      ph.textContent = (item.title || "?").slice(0, 1).toUpperCase();
+      mediaWrap.appendChild(ph);
+    }
+
+    const plusBtn = document.createElement("button");
+    plusBtn.type = "button";
+    plusBtn.className = "up-next-plus-btn";
+    plusBtn.setAttribute("aria-label", `Increment ${item.title}`);
+    plusBtn.textContent = "+1";
+    plusBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       quickIncrementCard(item.id);
       renderUpNextQueue();
     });
-    row.addEventListener("click", () => openDetailsSheet(item));
-    row.append(meta, btn);
-    upNextList.appendChild(row);
+    mediaWrap.appendChild(plusBtn);
+
+    const unit = item.category === "Comic" ? "Ch" : "Ep";
+    const epBadge = document.createElement("span");
+    epBadge.className = "up-next-ep-badge";
+    epBadge.textContent = `${unit} ${item.episode || 1}${item.totalEpisodes ? ` / ${item.totalEpisodes}` : ""}`;
+    mediaWrap.appendChild(epBadge);
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "up-next-poster-title";
+    titleEl.textContent = item.title || "";
+
+    card.addEventListener("click", () => openDetailsSheet(item));
+    card.append(mediaWrap, titleEl);
+    upNextList.appendChild(card);
   });
 }
 
@@ -11427,7 +11457,7 @@ if (_origRenderWh) {
   }
 })();
 
-/* ===== v0.9.34: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
+/* ===== v0.9.35: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
 (() => {
   let startX = 0;
   let startY = 0;
@@ -11459,4 +11489,184 @@ if (_origRenderWh) {
     }
     ev.preventDefault();
   }, { passive: false, capture: true });
+})();
+
+
+/* ===== v0.9.35: Library Filters Controller (Airing, Binge-ready, Length, Genre, Year) ===== */
+(() => {
+  const btn = document.getElementById("libraryFiltersBtn");
+  const labelEl = document.getElementById("libraryFiltersLabel");
+  const modal = document.getElementById("libraryFiltersModal");
+  const closeBtn = document.getElementById("closeLibraryFiltersBtn");
+  const resetBtn = document.getElementById("lfResetBtn");
+  const applyBtn = document.getElementById("lfApplyBtn");
+  const genreWrap = document.getElementById("lfGenreChips");
+  const yearWrap = document.getElementById("lfYearChips");
+  const hintEl = document.getElementById("lfSparseHint");
+  const grid = document.getElementById("mediaList");
+  if (!btn || !modal || !grid) return;
+
+  const state = { airing: "all", length: "all", genre: "all", year: "all" };
+
+  const getAiringKind = (item) => {
+    const raw = String(item.airingStatus || item.releaseStatus || item.statusLabel || item.airing || "").toLowerCase();
+    if (raw.includes("finish") || raw.includes("complete") || raw.includes("ended")) return "finished";
+    if (raw.includes("air") || raw.includes("ongoing") || raw.includes("releasing") || raw.includes("current")) return "airing";
+    if (raw.includes("upcom") || raw.includes("not yet") || raw.includes("announce") || raw.includes("future")) return "upcoming";
+    return "unknown";
+  };
+
+  const getGenres = (item) => {
+    const g = item.genres || item.genre;
+    if (Array.isArray(g)) return g.map((x) => String(x || "").trim()).filter(Boolean);
+    if (typeof g === "string" && g.trim()) return g.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
+    return [];
+  };
+
+  const getYear = (item) => {
+    const y = item.releaseYear || item.year || "";
+    const m = String(y).match(/\b(19\d{2}|20\d{2})\b/);
+    return m ? m[1] : "";
+  };
+
+  const countActive = () =>
+    (state.airing !== "all" ? 1 : 0) +
+    (state.length !== "all" ? 1 : 0) +
+    (state.genre !== "all" ? 1 : 0) +
+    (state.year !== "all" ? 1 : 0);
+
+  function syncButtonLabel() {
+    const n = countActive();
+    if (labelEl) labelEl.textContent = n ? `Filters (${n})` : "Filters";
+    btn.classList.toggle("has-active", n > 0);
+  }
+
+  function populateDynamicChips() {
+    const genreSet = new Set();
+    const yearSet = new Set();
+    let missingMeta = 0;
+    (typeof entries !== "undefined" ? entries : []).forEach((item) => {
+      const gs = getGenres(item);
+      gs.forEach((g) => genreSet.add(g));
+      const y = getYear(item);
+      if (y) yearSet.add(y);
+      if (getAiringKind(item) === "unknown" || !gs.length || !y) missingMeta++;
+    });
+
+    if (hintEl) hintEl.classList.toggle("hidden", missingMeta === 0);
+
+    if (genreWrap) {
+      const sorted = Array.from(genreSet).sort();
+      genreWrap.innerHTML = "";
+      ["all", ...sorted].forEach((g) => {
+        const c = document.createElement("button");
+        c.type = "button";
+        c.className = "lf-chip" + (state.genre === g ? " active" : "");
+        c.dataset.lfGenre = g;
+        c.textContent = g === "all" ? "All" : g;
+        c.addEventListener("click", () => {
+          state.genre = g;
+          genreWrap.querySelectorAll(".lf-chip").forEach((el) => el.classList.toggle("active", el.dataset.lfGenre === g));
+          applyDomFilters();
+        });
+        genreWrap.appendChild(c);
+      });
+    }
+
+    if (yearWrap) {
+      const sortedY = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+      yearWrap.innerHTML = "";
+      ["all", ...sortedY].forEach((y) => {
+        const c = document.createElement("button");
+        c.type = "button";
+        c.className = "lf-chip" + (state.year === y ? " active" : "");
+        c.dataset.lfYear = y;
+        c.textContent = y === "all" ? "All" : y;
+        c.addEventListener("click", () => {
+          state.year = y;
+          yearWrap.querySelectorAll(".lf-chip").forEach((el) => el.classList.toggle("active", el.dataset.lfYear === y));
+          applyDomFilters();
+        });
+        yearWrap.appendChild(c);
+      });
+    }
+  }
+
+  function itemMatches(item) {
+    if (!item) return true;
+    const ak = getAiringKind(item);
+    if (state.airing === "binge") {
+      const st = typeof normalizeStatusForCategory === "function" ? normalizeStatusForCategory(item.status, item.category) : item.status;
+      if (ak !== "finished" || st === "Completed" || st === "Dropped") return false;
+    } else if (state.airing !== "all" && ak !== state.airing) {
+      return false;
+    }
+    if (state.length !== "all") {
+      const tot = Number(item.totalEpisodes) || 0;
+      if (state.length === "short" && !(tot > 0 && tot <= 13)) return false;
+      if (state.length === "medium" && !(tot >= 14 && tot <= 26)) return false;
+      if (state.length === "long" && !(tot >= 27)) return false;
+    }
+    if (state.genre !== "all" && !getGenres(item).includes(state.genre)) return false;
+    if (state.year !== "all" && getYear(item) !== state.year) return false;
+    return true;
+  }
+
+  function applyDomFilters() {
+    syncButtonLabel();
+    const active = countActive() > 0;
+    const list = typeof entries !== "undefined" ? entries : [];
+    const byId = new Map(list.map((e) => [String(e.id), e]));
+    grid.querySelectorAll("[data-id], .poster-card").forEach((card) => {
+      if (!active) { card.style.display = ""; return; }
+      const id = card.getAttribute("data-id") || card.dataset.id;
+      const item = id ? byId.get(String(id)) : null;
+      if (!item) return;
+      card.style.display = itemMatches(item) ? "" : "none";
+    });
+  }
+
+  const openSheet = () => {
+    populateDynamicChips();
+    modal.classList.remove("hidden");
+    btn.setAttribute("aria-expanded", "true");
+    if (typeof syncModalScrollState === "function") syncModalScrollState();
+  };
+  const closeSheet = () => {
+    modal.classList.add("hidden");
+    btn.setAttribute("aria-expanded", "false");
+    if (typeof syncModalScrollState === "function") syncModalScrollState();
+  };
+
+  btn.addEventListener("click", openSheet);
+  closeBtn?.addEventListener("click", closeSheet);
+  applyBtn?.addEventListener("click", () => {
+    applyDomFilters();
+    closeSheet();
+    if (typeof showToast === "function" && countActive() > 0) showToast("Filters applied");
+  });
+  resetBtn?.addEventListener("click", () => {
+    state.airing = "all"; state.length = "all"; state.genre = "all"; state.year = "all";
+    modal.querySelectorAll("[data-lf-airing]").forEach((el) => el.classList.toggle("active", el.dataset.lfAiring === "all"));
+    modal.querySelectorAll("[data-lf-length]").forEach((el) => el.classList.toggle("active", el.dataset.lfLength === "all"));
+    populateDynamicChips();
+    applyDomFilters();
+    if (typeof showToast === "function") showToast("Filters reset");
+  });
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeSheet(); });
+
+  modal.querySelectorAll("[data-lf-airing]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.airing = el.dataset.lfAiring;
+      modal.querySelectorAll("[data-lf-airing]").forEach((c) => c.classList.toggle("active", c === el));
+      applyDomFilters();
+    });
+  });
+  modal.querySelectorAll("[data-lf-length]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.length = el.dataset.lfLength;
+      modal.querySelectorAll("[data-lf-length]").forEach((c) => c.classList.toggle("active", c === el));
+      applyDomFilters();
+    });
+  });
 })();

@@ -6035,3 +6035,190 @@ body.modal-open {
   -webkit-overflow-scrolling: auto !important;
   touch-action: manipulation !important;
 }
+
+/* ===== v0.9.35: Horizontal Up Next Poster Shelf (Zero Nested Boxes) ===== */
+.up-next-section {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin-bottom: 14px;
+}
+.up-next-section .section-header {
+  padding: 0 2px;
+  margin-bottom: 10px;
+}
+.up-next-list {
+  display: flex !important;
+  flex-direction: row !important;
+  gap: 10px !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 6px;
+}
+.up-next-list::-webkit-scrollbar {
+  display: none;
+}
+.up-next-poster-card {
+  flex: 0 0 104px;
+  width: 104px;
+  scroll-snap-align: start;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  touch-action: manipulation;
+}
+.up-next-poster-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-2, #1b202d);
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+}
+.up-next-poster-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.up-next-poster-ph {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-muted, #94a3b8);
+}
+.up-next-plus-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 30px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 19, 28, 0.82);
+  color: var(--primary, #f5b942);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.up-next-plus-btn:active {
+  transform: scale(0.94);
+  background: var(--primary, #f5b942);
+  color: #111318;
+}
+.up-next-ep-badge {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(15, 19, 28, 0.82);
+  color: #f8fafc;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.up-next-poster-title {
+  margin-top: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text, #f1f5f9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ===== v0.9.35: Library Filters Bottom Sheet (Dark/Gold Theme) ===== */
+.library-filters-btn.has-active {
+  border-color: var(--primary, #f5b942) !important;
+  color: var(--primary, #f5b942) !important;
+}
+.library-filters-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 82dvh;
+  background: var(--surface, #151923);
+  color: var(--text, #f1f5f9);
+  border: 1px solid var(--border, rgba(255,255,255,0.1));
+  border-radius: 18px 18px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.library-filters-body {
+  padding: 12px 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lf-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lf-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted, #94a3b8);
+}
+.lf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lf-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(255,255,255,0.12));
+  background: var(--surface-2, #1b202d);
+  color: var(--text, #f1f5f9);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.lf-chip.active {
+  background: var(--primary, #f5b942);
+  border-color: var(--primary, #f5b942);
+  color: #111318;
+}
+.lf-hint {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-muted, #94a3b8);
+  background: var(--surface-2, #1b202d);
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.lf-footer {
+  display: flex;
+  gap: 10px;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border, rgba(255,255,255,0.08));
+}
+.lf-footer .btn {
+  flex: 1;
+}
