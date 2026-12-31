@@ -1572,7 +1572,8 @@ body.discover-active #rotationSection, body.discover-active #categoryFilterPills
 }
 
 .calendar-meta {
-  flex: 1 1 auto !important;
+  flex: 1 1 0 !important;
+  width: 0 !important;
   min-width: 0 !important;
 }
 
@@ -6680,4 +6681,13 @@ body.modal-open {
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: var(--text-muted, #94a3b8);
   font-size: 0.84rem;
+}
+
+/* ===== v0.9.45: Calendar Text Flex Fix & Clickable Related Cards ===== */
+.relation-pill-card.is-clickable {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.relation-pill-card.is-clickable:active {
+  transform: scale(0.99);
 }

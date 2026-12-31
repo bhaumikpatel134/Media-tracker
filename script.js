@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.44";
+const APP_DISPLAY_VERSION = "0.9.45";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -3872,6 +3872,28 @@ function renderRichDetailsPayload(rich, item) {
       info.appendChild(titleEl);
       relCard.appendChild(info);
       relCard.appendChild(btn);
+
+      relCard.classList.add("is-clickable");
+      relCard.addEventListener("click", async () => {
+        if (existingMatch) {
+          openDetailsSheet(existingMatch);
+          return;
+        }
+        const previewItem = {
+          id: `rel_preview_${rel.externalId || normalizeTitle(rel.title)}`,
+          title: rel.title,
+          category: rel.category || "Anime",
+          poster: rel.poster || "",
+          externalId: rel.externalId || "",
+          totalEpisodes: rel.totalEpisodes || null,
+          status: rel.category === "Comic" ? "Plan to Read" : "Plan to Watch",
+          episode: 1,
+          season: 1,
+          notes: ""
+        };
+        openAddSheetWithPrefill(previewItem);
+      });
+
       detailsRelationsStrip.appendChild(relCard);
     });
     detailsRelationsSection.classList.remove("hidden");
@@ -5929,7 +5951,7 @@ function resetStatusFilterToAll() {
 }
 
 
-// ===== v0.9.44: Duration parser & form metadata draft =====
+// ===== v0.9.45: Duration parser & form metadata draft =====
 function parseDurationMinutes(raw) {
   if (raw == null || raw === "") return null;
   if (typeof raw === "number") {
@@ -11434,7 +11456,7 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.44: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
+/* ===== v0.9.45: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
 (() => {
   // More button: open immediately on touch/pointerdown instead of release
   const details = document.getElementById("toolsMenuDetails");
