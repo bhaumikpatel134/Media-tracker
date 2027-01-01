@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.56";
+const APP_DISPLAY_VERSION = "0.9.57";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -8212,7 +8212,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0956";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0957";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -8298,12 +8298,10 @@ function parseAniListScheduleMedia(media) {
   const rawStatus = String(media.status || "").toUpperCase();
   const friendlyStatus = mapFriendlyAirStatus(rawStatus);
   const ep = media.nextAiringEpisode;
-  const totalEps = Number(media.episodes) > 0 ? Number(media.episodes) : null;
+  const isAiring = rawStatus === "RELEASING";
   const latestAiredEp =
-    ep?.episode && Number(ep.episode) > 1
+    isAiring && ep?.episode && Number(ep.episode) > 1
       ? Number(ep.episode) - 1
-      : rawStatus === "FINISHED" && totalEps
-      ? totalEps
       : null;
 
   if (ep?.airingAt) {
@@ -8315,6 +8313,7 @@ function parseAniListScheduleMedia(media) {
       dateSource: "AniList",
       idMal: media.idMal || null,
       rawStatus,
+      isAiring,
       latestAiredEp
     };
   }
@@ -8330,6 +8329,7 @@ function parseAniListScheduleMedia(media) {
         dateSource: "AniList startDate",
         idMal: media.idMal || null,
         rawStatus,
+        isAiring,
         latestAiredEp
       };
     }
@@ -8342,6 +8342,7 @@ function parseAniListScheduleMedia(media) {
     dateSource: "",
     idMal: media.idMal || null,
     rawStatus,
+    isAiring,
     latestAiredEp
   };
 }
@@ -8525,6 +8526,7 @@ async function fetchAnimeNextAiring(item, attempt = 0, batchCache = null) {
       statusLabel: parsed.statusLabel,
       dateConfidence: parsed.dateConfidence,
       dateSource: parsed.dateSource,
+      isAiring: Boolean(parsed.isAiring),
       latestAiredEp: parsed.latestAiredEp ?? null
     };
   }
@@ -8539,7 +8541,7 @@ async function fetchAnimeNextAiring(item, attempt = 0, batchCache = null) {
   }
 
   return parsed.statusLabel || parsed.latestAiredEp
-    ? { airMs: null, label: "", statusLabel: parsed.statusLabel || "", latestAiredEp: parsed.latestAiredEp ?? null }
+    ? { airMs: null, label: "", statusLabel: parsed.statusLabel || "", isAiring: Boolean(parsed.isAiring), latestAiredEp: parsed.latestAiredEp ?? null }
     : null;
 }
 
@@ -8621,10 +8623,11 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
     }
     if (!show) return null;
     const friendlyStatus = mapFriendlyAirStatus(show?.status);
+    const isAiring = String(show?.status || "").toLowerCase() === "running";
     const nextEp = show?._embedded?.nextepisode;
     const prevEp = show?._embedded?.previousepisode;
-    const prevSeason = Number(prevEp?.season) > 0 ? Number(prevEp.season) : null;
-    const prevEpisode = Number(prevEp?.number) > 0 ? Number(prevEp.number) : null;
+    const prevSeason = isAiring && Number(prevEp?.season) > 0 ? Number(prevEp.season) : null;
+    const prevEpisode = isAiring && Number(prevEp?.number) > 0 ? Number(prevEp.number) : null;
     if (nextEp?.airstamp) {
       const airMs = Date.parse(nextEp.airstamp);
       if (Number.isFinite(airMs)) {
@@ -8634,13 +8637,14 @@ async function fetchTVMazeNextAiring(item, attempt = 0) {
           statusLabel: friendlyStatus,
           dateConfidence: "Confirmed",
           dateSource: "TVmaze",
+          isAiring,
           prevSeason,
           prevEpisode
         };
       }
     }
     return friendlyStatus || prevEpisode
-      ? { airMs: null, label: "", statusLabel: friendlyStatus || "", prevSeason, prevEpisode }
+      ? { airMs: null, label: "", statusLabel: friendlyStatus || "", isAiring, prevSeason, prevEpisode }
       : null;
   } catch {
     return null;
@@ -10097,7 +10101,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
   seed();
 
   // 3 + 4. Next episode, "Out now" unwatched episodes, movie release & New Season alert badges
-  const NEXT_KEY = "media_tracker_next_ep_v2";
+  const NEXT_KEY = "media_tracker_next_ep_v3";
   const NEW_SEASON_KEY = "media_tracker_new_season_v1";
   const NEW_SEASON_TTL_MS = 7 * 864e5;
   const next = store.get(NEXT_KEY, {});
@@ -10135,18 +10139,18 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
       const n = next[item.id];
       if (n) {
         const curEp = Math.max(0, parseInt(item.episode, 10) || 0);
-        if (item.category === "Anime" && Number(n.latestAiredEp) > curEp) {
+        if (n.isAiring && item.category === "Anime" && Number(n.latestAiredEp) > curEp) {
           const diff = Number(n.latestAiredEp) - curEp;
-          return { text: diff === 1 ? `Ep ${n.latestAiredEp} out` : `${diff} new eps`, kind: "out" };
+          return { text: diff === 1 ? `Ep ${n.latestAiredEp} out` : `+${diff} new`, kind: "out" };
         }
-        if ((item.category === "Series" || item.category === "K-Drama") && Number(n.prevSeason) > 0 && Number(n.prevEpisode) > 0) {
+        if (n.isAiring && (item.category === "Series" || item.category === "K-Drama") && Number(n.prevSeason) > 0 && Number(n.prevEpisode) > 0) {
           const curSeason = Math.max(1, parseInt(item.season, 10) || 1);
           if (Number(n.prevSeason) > curSeason) {
             return { text: `S${n.prevSeason} out`, kind: "out" };
           }
           if (Number(n.prevSeason) === curSeason && Number(n.prevEpisode) > curEp) {
             const diff = Number(n.prevEpisode) - curEp;
-            return { text: diff === 1 ? `Ep ${n.prevEpisode} out` : `${diff} new eps`, kind: "out" };
+            return { text: diff === 1 ? `Ep ${n.prevEpisode} out` : `+${diff} new`, kind: "out" };
           }
         }
         if (n.airMs && n.airMs >= now) {
@@ -10167,7 +10171,10 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     }
     if (normStatus === "Completed") {
       const alert = getActiveNewSeasonAlert(item);
-      if (alert) return { text: "New season", kind: "season" };
+      if (alert) {
+        const label = alert.kind === "tv_season" && alert.seasonNumber ? `New S${alert.seasonNumber}` : "New season";
+        return { text: label, kind: "season" };
+      }
     }
     return null;
   };
@@ -10339,6 +10346,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
               at: Date.now(),
               airMs: r?.airMs || null,
               label: r?.label || "",
+              isAiring: Boolean(r?.isAiring),
               latestAiredEp: r?.latestAiredEp ?? null,
               prevSeason: r?.prevSeason ?? null,
               prevEpisode: r?.prevEpisode ?? null

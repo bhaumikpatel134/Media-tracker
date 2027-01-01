@@ -6900,19 +6900,72 @@ body.modal-open {
   border-style: solid;
 }
 
-/* ===== v0.9.56: "Out now" & "New season" Card Badges + Details New Season Banner ===== */
+/* ===== v0.9.57: Compact Dark-Glass Card Badges + Details New Season Banner ===== */
+.mt-badge {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  bottom: auto;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 10px);
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(12, 13, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: var(--primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.grid-poster-wrap:has(.grid-plus-btn) .mt-badge {
+  max-width: calc(100% - 40px);
+}
+.grid-card.is-select-mode .mt-badge {
+  display: none !important;
+}
 .mt-badge.mt-badge-out {
+  background: rgba(12, 13, 18, 0.9);
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
+}
+.mt-badge.mt-badge-out::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
   background: var(--primary);
-  color: #0c0d12;
-  border: 1px solid rgba(0, 0, 0, 0.14);
+  flex: 0 0 5px;
 }
 .mt-badge.mt-badge-season {
   background: rgba(12, 13, 18, 0.9);
   color: var(--primary);
-  border: 1px solid var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 65%, transparent);
 }
+:root[data-theme="light"] .mt-badge,
+:root[data-theme="light"] .mt-badge.mt-badge-out,
 :root[data-theme="light"] .mt-badge.mt-badge-season {
   background: rgba(24, 32, 51, 0.92);
+}
+@media (min-width: 700px) {
+  .mt-badge {
+    top: auto;
+    bottom: 8px;
+    left: 6px;
+    font-size: 0.62rem;
+    padding: 2px 6px;
+    max-width: calc(100% - 52px);
+  }
+  .grid-poster-wrap:has(.grid-plus-btn) .mt-badge {
+    max-width: calc(100% - 52px);
+  }
 }
 
 .details-new-season-banner {
