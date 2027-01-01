@@ -6899,3 +6899,68 @@ body.modal-open {
 .wh-toggle-chip.is-active {
   border-style: solid;
 }
+
+/* ===== v0.9.56: "Out now" & "New season" Card Badges + Details New Season Banner ===== */
+.mt-badge.mt-badge-out {
+  background: var(--primary);
+  color: #0c0d12;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+}
+.mt-badge.mt-badge-season {
+  background: rgba(12, 13, 18, 0.9);
+  color: var(--primary);
+  border: 1px solid var(--primary);
+}
+:root[data-theme="light"] .mt-badge.mt-badge-season {
+  background: rgba(24, 32, 51, 0.92);
+}
+
+.details-new-season-banner {
+  background: var(--surface-2);
+  border: 1px solid var(--primary);
+  border-radius: 14px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.details-ns-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.details-ns-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.details-ns-eyebrow {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.details-ns-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.28;
+  word-break: break-word;
+}
+.details-ns-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.details-ns-actions {
+  display: flex;
+  gap: 8px;
+}
+.details-ns-btn {
+  flex: 1;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: none !important;
+}
