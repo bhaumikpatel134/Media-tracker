@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.60";
+const APP_DISPLAY_VERSION = "0.9.61";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -559,6 +559,7 @@ function syncModalScrollState() {
   const renameOpen = document.getElementById("renameListModal") && !document.getElementById("renameListModal").classList.contains("hidden");
   const bulkOpen = document.getElementById("listTitlesModal") && !document.getElementById("listTitlesModal").classList.contains("hidden");
   const tierOpen = document.getElementById("tierListModal") && !document.getElementById("tierListModal").classList.contains("hidden");
+  const tierSharePreviewOpen = document.getElementById("tierSharePreviewModal") && !document.getElementById("tierSharePreviewModal").classList.contains("hidden");
   const statsOpen = document.getElementById("statsModal") && !document.getElementById("statsModal").classList.contains("hidden");
   const calOpen = document.getElementById("calendarModal") && !document.getElementById("calendarModal").classList.contains("hidden");
   const historyOpen = document.getElementById("watchHistoryModal") && !document.getElementById("watchHistoryModal").classList.contains("hidden");
@@ -584,6 +585,7 @@ function syncModalScrollState() {
     renameOpen ||
     bulkOpen ||
     tierOpen ||
+    tierSharePreviewOpen ||
     statsOpen ||
     calOpen ||
     historyOpen ||
@@ -8212,7 +8214,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0960_2";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0961";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -10033,7 +10035,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     ["libraryFiltersModal", "closeLibraryFiltersBtn"], ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
     ["whNoteModal", "closeWhNoteBtn"], ["watchHistoryModal", "closeWatchHistoryBtn"],
     ["recapModal", "closeRecapBtn"], ["activityHubModal", "activityHubBackBtn"],
-    ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
+    ["tierSharePreviewModal", "closeTierSharePreviewBtn"], ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
     ["listsModal", "closeListsBtn"], ["authModal", "closeAuthBtn"],
     ["discoverView", "mobileLibraryNavBtn"], ["bulkCancelBtn", "bulkCancelBtn"]
   ];
@@ -11609,10 +11611,147 @@ if (typeof syncDetailsProgressCard === "function") {
 // ==========================================================
 // v4.1.2 — Custom Dark Dialogs, Tier List Share & Account Shortcut
 // ==========================================================
-async function shareTierListCardImage() {
+let activeTierShareBlob = null;
+let activeTierSharePreviewUrl = "";
+let activeTierShareFilename = "media-tracker-tier-list.png";
+let activeTierShareCategory = "All";
+let tierShareRenderSeq = 0;
+
+function closeTierSharePreviewModal() {
+  tierShareRenderSeq++;
+  const modal = document.getElementById("tierSharePreviewModal");
+  if (modal) modal.classList.add("hidden");
+  if (activeTierSharePreviewUrl) {
+    try { URL.revokeObjectURL(activeTierSharePreviewUrl); } catch {}
+    activeTierSharePreviewUrl = "";
+  }
+  activeTierShareBlob = null;
+  syncModalScrollState();
+}
+
+function triggerTierListPngDownload(blob, filename) {
+  if (!blob) {
+    showToast("Unable to save image");
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename || "media-tracker-tier-list.png";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showToast("Tier List PNG saved");
+}
+
+async function buildTierListCanvasBlob(category) {
+  const cat = category || "All";
+  const rated = Array.isArray(entries)
+    ? entries.filter((x) => Number(x.rating) > 0 && (cat === "All" || x.category === cat))
+    : [];
+  if (!rated.length) return null;
+
+  const tiers = [
+    { key: "S", hint: "9.5–10", color: "#f87171", match: (r) => r >= 9.5, items: [] },
+    { key: "A", hint: "8.5–9", color: "#fb923c", match: (r) => r >= 8.5 && r < 9.5, items: [] },
+    { key: "B", hint: "7–8", color: "#facc15", match: (r) => r >= 7 && r < 8.5, items: [] },
+    { key: "C", hint: "5–6.5", color: "#4ade80", match: (r) => r >= 5 && r < 7, items: [] },
+    { key: "D", hint: "< 5", color: "#60a5fa", match: (r) => r < 5, items: [] }
+  ];
+
+  tiers.forEach((t) => {
+    t.items = rated
+      .filter((x) => t.match(Number(x.rating)))
+      .sort((a, b) => Number(b.rating) - Number(a.rating));
+  });
+
+  // Layout geometry matching the on-screen Tier List (crisp 1080px wide PNG)
+  const canvasW = 1080;
+  const padX = 44;
+  const rowW = canvasW - padX * 2; // 992
+  const rowInnerPad = 16;
+  const labelW = 96;
+  const labelGap = 18;
+  const posterW = 128;
+  const posterH = 192; // exact 2:3
+  const posterGap = 14;
+  const postersAreaW = rowW - rowInnerPad * 2 - labelW - labelGap; // 846
+  const perRow = Math.max(1, Math.floor((postersAreaW + posterGap) / (posterW + posterGap))); // 6
+  const rowGap = 18;
+  const headerH = 188;
+  const footerH = 82;
+
+  const rowLayouts = tiers.map((t) => {
+    const lines = Math.max(1, Math.ceil(t.items.length / perRow));
+    const h = rowInnerPad * 2 + lines * posterH + (lines - 1) * posterGap;
+    return { tier: t, lines, h };
+  });
+
+  const rowsTotalH = rowLayouts.reduce((sum, r) => sum + r.h, 0) + rowGap * (rowLayouts.length - 1);
+  const canvasH = headerH + rowsTotalH + footerH;
+
+  // 2-step CORS-safe image loader: direct CORS first, wsrv.nl proxy fallback for blocked CDNs
+  const tryLoadCorsImg = (url, timeoutMs = 4000) =>
+    new Promise((resolve) => {
+      if (!url) return resolve(null);
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      };
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.referrerPolicy = "no-referrer";
+      const timer = setTimeout(() => done(null), timeoutMs);
+      img.onload = () => done(img.naturalWidth > 0 ? img : null);
+      img.onerror = () => done(null);
+      img.src = url;
+    });
+
+  const loadPosterCors = async (rawUrl) => {
+    const clean = typeof upgradePosterUrl === "function" ? upgradePosterUrl(rawUrl) : String(rawUrl || "").trim();
+    if (!clean) return null;
+    if (clean.startsWith("data:") || clean.startsWith("blob:")) {
+      return await tryLoadCorsImg(clean, 2500);
+    }
+    const direct = await tryLoadCorsImg(clean, 3200);
+    if (direct) return direct;
+    const proxyUrl = `https://wsrv.nl/?url=${encodeURIComponent(clean)}&w=260&h=390&fit=cover&output=png`;
+    const proxied = await tryLoadCorsImg(proxyUrl, 5500);
+    if (proxied) return proxied;
+    return null;
+  };
+
+  // Deduplicate & load posters with controlled concurrency (6 at a time)
+  const uniqueUrls = [];
+  const loadedMap = new Map();
+  tiers.forEach((t) => {
+    t.items.forEach((item) => {
+      const raw = item.poster || item.image || item.cover || "";
+      if (raw && !loadedMap.has(raw)) {
+        loadedMap.set(raw, null);
+        uniqueUrls.push(raw);
+      }
+    });
+  });
+
+  let cursor = 0;
+  const workerCount = Math.min(6, uniqueUrls.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < uniqueUrls.length) {
+        const u = uniqueUrls[cursor++];
+        loadedMap.set(u, await loadPosterCors(u));
+      }
+    })
+  );
+
   const canvas = document.createElement("canvas");
-  canvas.width = 1080;
-  canvas.height = 1350;
+  canvas.width = canvasW;
+  canvas.height = canvasH;
   const ctx = canvas.getContext("2d");
 
   const drawRoundedRect = (x, y, w, h, r) => {
@@ -11625,23 +11764,6 @@ async function shareTierListCardImage() {
     ctx.arcTo(x, y, x + w, y, rr);
     ctx.closePath();
   };
-
-  const loadImg = (url) =>
-    new Promise((resolve) => {
-      if (!url) return resolve(null);
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      const timer = setTimeout(() => resolve(null), 4000);
-      img.onload = () => {
-        clearTimeout(timer);
-        resolve(img);
-      };
-      img.onerror = () => {
-        clearTimeout(timer);
-        resolve(null);
-      };
-      img.src = url;
-    });
 
   const drawWrappedTitle = (text, x, y, maxW, maxLines) => {
     const words = String(text || "").trim().split(/\s+/).filter(Boolean);
@@ -11659,206 +11781,236 @@ async function shareTierListCardImage() {
       }
     }
     if (current && lines.length < maxLines) lines.push(current);
-    const lineH = 17;
+    const lineH = 20;
     const startY = y - ((lines.length - 1) * lineH) / 2;
     lines.forEach((line, i) => {
-      const clipped = line.length > 16 ? `${line.slice(0, 15)}…` : line;
+      const clipped = line.length > 15 ? `${line.slice(0, 14)}…` : line;
       ctx.fillText(clipped, x, startY + i * lineH);
     });
   };
 
-  ctx.fillStyle = "#0d0f14";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Base dark background matching app --bg (#0c0d12)
+  ctx.fillStyle = "#0c0d12";
+  ctx.fillRect(0, 0, canvasW, canvasH);
 
-  const logoImg = await loadImg("./logo.png");
-  const headerGlow = ctx.createRadialGradient(140, 100, 10, 140, 100, 420);
-  headerGlow.addColorStop(0, "rgba(245, 185, 66, 0.22)");
-  headerGlow.addColorStop(1, "rgba(13, 15, 20, 0)");
-  ctx.fillStyle = headerGlow;
-  ctx.fillRect(0, 0, canvas.width, 280);
+  // Subtle warm top glow
+  const glow = ctx.createRadialGradient(180, 70, 10, 180, 70, 440);
+  glow.addColorStop(0, "rgba(245, 185, 66, 0.14)");
+  glow.addColorStop(1, "rgba(12, 13, 18, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, canvasW, 260);
 
-  let textX = 56;
-  if (logoImg) {
-    ctx.save();
-    drawRoundedRect(56, 52, 92, 92, 22);
-    ctx.clip();
-    ctx.drawImage(logoImg, 56, 52, 92, 92);
-    ctx.restore();
-    ctx.strokeStyle = "rgba(245, 185, 66, 0.45)";
-    ctx.lineWidth = 2;
-    drawRoundedRect(56, 52, 92, 92, 22);
-    ctx.stroke();
-    textX = 170;
-  }
-
+  // Header matching live Tier List screen
   ctx.fillStyle = "#f5b942";
-  ctx.font = "700 24px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("MEDIA TRACKER · RANKINGS", textX, 86);
+  ctx.font = "800 22px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("FAVORITES & RANKINGS", padX, 74);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "800 56px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("My Tier List", textX, 144);
+  ctx.fillText("Tier List", padX, 138);
 
-  const tiers = [
-    { key: "S", color: "#ff7f7f", items: [] },
-    { key: "A", color: "#ffbf7f", items: [] },
-    { key: "B", color: "#ffdf7f", items: [] },
-    { key: "C", color: "#7fff9f", items: [] },
-    { key: "D", color: "#7fbfff", items: [] }
-  ];
-  const rated = Array.isArray(entries) ? entries.filter((e) => Number(e.rating) > 0) : [];
-  rated.forEach((e) => {
-    const r = Number(e.rating);
-    if (r >= 9.5) tiers[0].items.push(e);
-    else if (r >= 8.5) tiers[1].items.push(e);
-    else if (r >= 7) tiers[2].items.push(e);
-    else if (r >= 5) tiers[3].items.push(e);
-    else tiers[4].items.push(e);
-  });
+  // Active category pill badge on the top-right (matches active pill tab)
+  const pillText = cat === "All" ? `All · ${rated.length}` : `${cat} · ${rated.length}`;
+  ctx.font = "700 24px -apple-system, BlinkMacSystemFont, sans-serif";
+  const pillTextW = ctx.measureText(pillText).width;
+  const pillW = pillTextW + 40;
+  const pillH = 48;
+  const pillX = canvasW - padX - pillW;
+  const pillY = 92;
+  drawRoundedRect(pillX, pillY, pillW, pillH, 24);
+  ctx.fillStyle = "#f5b942";
+  ctx.fill();
+  ctx.fillStyle = "#0c0d12";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(pillText, pillX + pillW / 2, pillY + pillH / 2 + 1);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
 
-  const maxPosters = 7;
-  const posterW = 98;
-  const posterH = 146;
-  const posterGap = 14;
+  // Render S–D rows matching on-screen .tier-row cards
+  let curY = headerH;
+  rowLayouts.forEach(({ tier, h }) => {
+    const rowX = padX;
 
-  const loadedMap = new Map();
-  const toLoad = [];
-  tiers.forEach((t) => {
-    t.items.slice(0, maxPosters).forEach((item) => {
-      const url = item.poster || item.image || item.cover || "";
-      if (url && !loadedMap.has(url)) {
-        loadedMap.set(url, null);
-        toLoad.push(loadImg(url).then((img) => loadedMap.set(url, img)));
-      }
-    });
-  });
-  await Promise.all(toLoad);
-
-  tiers.forEach((t, idx) => {
-    const y = 198 + idx * 206;
-    const rowX = 56;
-    const rowW = 968;
-    const rowH = 182;
-
-    drawRoundedRect(rowX, y, rowW, rowH, 16);
-    ctx.fillStyle = "#151924";
+    // Row card (--surface-2)
+    drawRoundedRect(rowX, curY, rowW, h, 26);
+    ctx.fillStyle = "#161923";
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.09)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    drawRoundedRect(rowX, y, 122, rowH, 16);
-    ctx.fillStyle = t.color;
+    // Inset rounded tier badge (.tier-label)
+    const badgeX = rowX + rowInnerPad;
+    const badgeY = curY + rowInnerPad;
+    const badgeH = h - rowInnerPad * 2;
+    drawRoundedRect(badgeX, badgeY, labelW, badgeH, 18);
+    ctx.fillStyle = tier.color;
     ctx.fill();
-    ctx.fillRect(rowX + 100, y, 22, rowH);
 
     ctx.fillStyle = "#0c0d12";
-    ctx.font = "800 58px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.font = "900 44px -apple-system, BlinkMacSystemFont, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(t.key, rowX + 61, y + 112);
+    ctx.textBaseline = "middle";
+    ctx.fillText(tier.key, badgeX + labelW / 2, badgeY + badgeH / 2 + 2);
     ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
 
-    if (t.items.length === 0) {
-      ctx.fillStyle = "#6c7585";
+    const itemsStartX = badgeX + labelW + labelGap;
+
+    if (!tier.items.length) {
+      ctx.fillStyle = "#7c8598";
       ctx.font = "600 26px -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText("—", rowX + 152, y + 100);
-      return;
-    }
+      ctx.textBaseline = "middle";
+      ctx.fillText(tier.hint, itemsStartX + 10, curY + h / 2);
+      ctx.textBaseline = "alphabetic";
+    } else {
+      tier.items.forEach((item, idx) => {
+        const col = idx % perRow;
+        const line = Math.floor(idx / perRow);
+        const px = itemsStartX + col * (posterW + posterGap);
+        const py = curY + rowInnerPad + line * (posterH + posterGap);
+        const rawUrl = item.poster || item.image || item.cover || "";
+        const img = rawUrl ? loadedMap.get(rawUrl) : null;
 
-    t.items.slice(0, maxPosters).forEach((item, pi) => {
-      const px = rowX + 142 + pi * (posterW + posterGap);
-      const py = y + 18;
-      const url = item.poster || item.image || item.cover || "";
-      const img = url ? loadedMap.get(url) : null;
+        ctx.save();
+        drawRoundedRect(px, py, posterW, posterH, 16);
+        ctx.clip();
 
-      ctx.save();
-      drawRoundedRect(px, py, posterW, posterH, 10);
-      ctx.clip();
-
-      let drewImg = false;
-      if (img) {
-        try {
-          const scale = Math.max(posterW / img.width, posterH / img.height);
-          const dw = img.width * scale;
-          const dh = img.height * scale;
-          ctx.drawImage(img, px + (posterW - dw) / 2, py + (posterH - dh) / 2, dw, dh);
-          drewImg = true;
-        } catch {
-          drewImg = false;
+        let drewImg = false;
+        if (img) {
+          try {
+            const scale = Math.max(posterW / img.width, posterH / img.height);
+            const dw = img.width * scale;
+            const dh = img.height * scale;
+            ctx.drawImage(img, px + (posterW - dw) / 2, py + (posterH - dh) / 2, dw, dh);
+            drewImg = true;
+          } catch {
+            drewImg = false;
+          }
         }
-      }
 
-      if (!drewImg) {
-        const grad = ctx.createLinearGradient(px, py, px, py + posterH);
-        grad.addColorStop(0, "#1d2230");
-        grad.addColorStop(1, "#12151f");
-        ctx.fillStyle = grad;
-        ctx.fillRect(px, py, posterW, posterH);
+        if (!drewImg) {
+          const grad = ctx.createLinearGradient(px, py, px, py + posterH);
+          grad.addColorStop(0, "#232838");
+          grad.addColorStop(1, "#131620");
+          ctx.fillStyle = grad;
+          ctx.fillRect(px, py, posterW, posterH);
 
-        ctx.fillStyle = "#e6ebf5";
-        ctx.font = "700 13px -apple-system, BlinkMacSystemFont, sans-serif";
-        ctx.textAlign = "center";
-        drawWrappedTitle(item.title || "Untitled", px + posterW / 2, py + posterH / 2 - 6, posterW - 14, 4);
-        ctx.textAlign = "left";
-
-        if (Number(item.rating) > 0) {
-          drawRoundedRect(px + 8, py + posterH - 28, posterW - 16, 20, 6);
-          ctx.fillStyle = "rgba(245, 185, 66, 0.18)";
-          ctx.fill();
-          ctx.fillStyle = "#f5b942";
-          ctx.font = "700 11px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillStyle = "#e6ebf5";
+          ctx.font = "700 16px -apple-system, BlinkMacSystemFont, sans-serif";
           ctx.textAlign = "center";
-          ctx.fillText(`★ ${item.rating}`, px + posterW / 2, py + posterH - 14);
+          drawWrappedTitle(item.title || "Untitled", px + posterW / 2, py + posterH / 2 - 10, posterW - 18, 4);
           ctx.textAlign = "left";
+
+          if (Number(item.rating) > 0) {
+            drawRoundedRect(px + 14, py + posterH - 36, posterW - 28, 24, 8);
+            ctx.fillStyle = "rgba(245, 185, 66, 0.2)";
+            ctx.fill();
+            ctx.fillStyle = "#f5b942";
+            ctx.font = "700 14px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`★ ${item.rating}`, px + posterW / 2, py + posterH - 19);
+            ctx.textAlign = "left";
+          }
         }
-      }
-      ctx.restore();
+        ctx.restore();
 
-      drawRoundedRect(px, py, posterW, posterH, 10);
-      ctx.strokeStyle = "rgba(255,255,255,0.14)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    });
-
-    if (t.items.length > maxPosters) {
-      ctx.fillStyle = "#f5b942";
-      ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText(`+${t.items.length - maxPosters}`, rowX + rowW - 44, y + 100);
+        // Crisp hairline border on every poster
+        drawRoundedRect(px, py, posterW, posterH, 16);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
     }
+
+    curY += h + rowGap;
   });
 
+  // Footer
+  const footerY = canvasH - 32;
   ctx.fillStyle = "#7b8494";
-  ctx.font = "600 24px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText(`Generated ${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`, 56, 1285);
+  ctx.font = "600 22px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("Media Tracker · Built from 1–10 ratings", padX, footerY);
 
-  const exportBlob = (blob) => {
-    if (!blob) {
-      showToast("Unable to export image");
-      return;
-    }
-    const file = new File([blob], "media-tracker-tier-list.png", { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: "My Tier List" }).catch((err) => {
-        if (err && (err.name === "AbortError" || /cancel|abort/i.test(String(err.message || "")))) {
-          return;
-        }
-      });
-      return;
-    }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "media-tracker-tier-list.png";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    showToast("Tier List card saved");
-  };
+  ctx.textAlign = "right";
+  ctx.fillText(
+    new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }),
+    canvasW - padX,
+    footerY
+  );
+  ctx.textAlign = "left";
 
-  try {
-    canvas.toBlob(exportBlob, "image/png");
-  } catch {
-    showToast("Unable to export image");
+  return await new Promise((resolve) => {
+    try {
+      canvas.toBlob((blob) => resolve(blob || null), "image/png");
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function openTierSharePreviewModal() {
+  const cat = typeof activeTierCategory === "string" && activeTierCategory ? activeTierCategory : "All";
+  const ratedCount = Array.isArray(entries)
+    ? entries.filter((x) => Number(x.rating) > 0 && (cat === "All" || x.category === cat)).length
+    : 0;
+  if (!ratedCount) {
+    showToast("Add a 1–10 rating in this category first");
+    return;
   }
+
+  const modal = document.getElementById("tierSharePreviewModal");
+  const titleEl = document.getElementById("tierSharePreviewTitle");
+  const loadingEl = document.getElementById("tierSharePreviewLoading");
+  const imgEl = document.getElementById("tierSharePreviewImg");
+  const shareBtn = document.getElementById("tierShareNowBtn");
+  const saveBtn = document.getElementById("tierSavePngBtn");
+  if (!modal || !loadingEl || !imgEl || !shareBtn || !saveBtn) return;
+
+  const seq = ++tierShareRenderSeq;
+  activeTierShareCategory = cat;
+  const slug = cat.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "all";
+  activeTierShareFilename = `media-tracker-tier-list-${slug}.png`;
+
+  if (activeTierSharePreviewUrl) {
+    try { URL.revokeObjectURL(activeTierSharePreviewUrl); } catch {}
+    activeTierSharePreviewUrl = "";
+  }
+  activeTierShareBlob = null;
+
+  if (titleEl) titleEl.textContent = cat === "All" ? "Tier List Card" : `${cat} Tier List`;
+  loadingEl.textContent = "Rendering posters…";
+  loadingEl.classList.remove("hidden");
+  imgEl.classList.add("hidden");
+  imgEl.removeAttribute("src");
+  shareBtn.disabled = true;
+  saveBtn.disabled = true;
+
+  modal.classList.remove("hidden");
+  syncModalScrollState();
+
+  const blob = await buildTierListCanvasBlob(cat);
+  if (seq !== tierShareRenderSeq) return; // Modal was closed or re-opened
+
+  if (!blob) {
+    loadingEl.textContent = "Could not generate image. Please try again.";
+    return;
+  }
+
+  activeTierShareBlob = blob;
+  activeTierSharePreviewUrl = URL.createObjectURL(blob);
+  imgEl.src = activeTierSharePreviewUrl;
+  imgEl.classList.remove("hidden");
+  loadingEl.classList.add("hidden");
+  shareBtn.disabled = false;
+  saveBtn.disabled = false;
+}
+
+async function shareTierListCardImage() {
+  return openTierSharePreviewModal();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -11899,7 +12051,33 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Tier List Share button
+  // Tier List Share button + Quick Preview controls (v0.9.61)
+  document.getElementById("shareTierListBtn")?.addEventListener("click", () => {
+    openTierSharePreviewModal();
+  });
+  document.getElementById("closeTierSharePreviewBtn")?.addEventListener("click", closeTierSharePreviewModal);
+  document.getElementById("tierSharePreviewModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "tierSharePreviewModal") closeTierSharePreviewModal();
+  });
+  document.getElementById("tierShareNowBtn")?.addEventListener("click", async () => {
+    if (!activeTierShareBlob) return;
+    const file = new File([activeTierShareBlob], activeTierShareFilename, { type: "image/png" });
+    const title = activeTierShareCategory === "All" ? "My Tier List" : `My ${activeTierShareCategory} Tier List`;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title });
+        return;
+      } catch (err) {
+        if (err && (err.name === "AbortError" || /cancel|abort/i.test(String(err.message || "")))) {
+          return;
+        }
+      }
+    }
+    triggerTierListPngDownload(activeTierShareBlob, activeTierShareFilename);
+  });
+  document.getElementById("tierSavePngBtn")?.addEventListener("click", () => {
+    triggerTierListPngDownload(activeTierShareBlob, activeTierShareFilename);
+  });
 
   // Account Quick Shortcut -> Recaps & Goals
   document.getElementById("accountRecapBtn")?.addEventListener("click", () => {

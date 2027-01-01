@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=0.9.60" />
+  <link rel="stylesheet" href="style.css?v=0.9.61" />
 </head>
 <body>
   <div class="app-shell">
@@ -811,7 +811,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
-      <div class="settings-version-line">Version 0.9.60</div>
+      <div class="settings-version-line">Version 0.9.61</div>
     </section>
   </div>
 
@@ -914,6 +914,10 @@
           </div>
         </div>
         <div class="tier-header-actions">
+          <button type="button" id="shareTierListBtn" class="btn btn-secondary btn-sm tier-share-btn" aria-label="Share tier list">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            <span>Share</span>
+          </button>
           <button type="button" id="closeTierListBtn" class="icon-close" aria-label="Close tier list">&times;</button>
         </div>
       </div>
@@ -929,6 +933,28 @@
       <div class="appearance-footer">
         <span class="modal-subtext">Built from your 1–10 ratings. Tap a poster for details.</span>
         <button type="button" id="doneTierListBtn" class="btn btn-primary btn-sm">Done</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Tier List Share Preview Modal (v0.9.61) -->
+  <div id="tierSharePreviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tierSharePreviewTitle">
+    <section class="modal-card tier-share-preview-card">
+      <div class="modal-header">
+        <div>
+          <span class="appearance-eyebrow">SHARE PREVIEW</span>
+          <h2 id="tierSharePreviewTitle">Tier List Card</h2>
+        </div>
+        <button type="button" id="closeTierSharePreviewBtn" class="icon-close" aria-label="Close share preview">&times;</button>
+      </div>
+      <div id="tierSharePreviewStage" class="tier-share-preview-stage">
+        <div id="tierSharePreviewLoading" class="tier-share-preview-loading">Rendering posters…</div>
+        <img id="tierSharePreviewImg" class="tier-share-preview-img hidden" alt="Tier List preview" />
+      </div>
+      <p id="tierSharePreviewHint" class="modal-subtext tier-share-preview-hint">Tip: You can also press &amp; hold the image to save it.</p>
+      <div class="tier-share-preview-actions">
+        <button type="button" id="tierShareNowBtn" class="btn btn-primary" disabled>Share Image</button>
+        <button type="button" id="tierSavePngBtn" class="btn btn-secondary" disabled>Save PNG</button>
       </div>
     </section>
   </div>
@@ -1089,9 +1115,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=0.9.60"></script>
+  <script src="appearance.js?v=0.9.61"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=0.9.60"></script>
+  <script type="module" src="script.js?v=0.9.61"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">

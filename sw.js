@@ -1,4 +1,4 @@
-const CACHE_NAME = "media-tracker-v0.9.60";
+const CACHE_NAME = "media-tracker-v0.9.61";
 const IMAGE_CACHE_NAME = "media-tracker-images-v1";
 const FIREBASE_SDK = ["app", "auth", "firestore"].map(
   (name) => `https://www.gstatic.com/firebasejs/10.12.2/firebase-${name}.js`
@@ -6,9 +6,9 @@ const FIREBASE_SDK = ["app", "auth", "firestore"].map(
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css?v=0.9.60",
-  "./script.js?v=0.9.60",
-  "./appearance.js?v=0.9.60",
+  "./style.css?v=0.9.61",
+  "./script.js?v=0.9.61",
+  "./appearance.js?v=0.9.61",
   "./manifest.json",
   "./logo.png",
   "./icon-192.png",
@@ -49,6 +49,8 @@ self.addEventListener("fetch", (event) => {
 
   if (url.origin !== location.origin) {
     if (event.request.destination === "image") {
+      // Never serve cached opaque responses to CORS canvas image requests
+      if (event.request.mode === "cors") return;
       event.respondWith(caches.open(IMAGE_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(event.request);
         if (cached) return cached;
