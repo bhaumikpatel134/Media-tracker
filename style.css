@@ -6979,11 +6979,12 @@ body.modal-open {
 }
 .details-ns-top {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
 }
 .details-ns-copy {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -7033,9 +7034,6 @@ body.modal-open {
   height: 100%;
   object-fit: cover;
   display: block;
-}
-.details-remove-row {
-  margin-top: 8px;
 }
 
 /* ===== v0.9.59: Compact 1-Tap Remove Button on Watch History Rows ===== */

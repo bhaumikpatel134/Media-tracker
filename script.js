@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.59";
+const APP_DISPLAY_VERSION = "0.9.60";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -4352,15 +4352,6 @@ if (detailsCloseFooterBtn) {
   detailsCloseFooterBtn.addEventListener("click", () => closeEntrySheet());
 }
 
-const detailsRemoveFooterBtn = document.getElementById("detailsRemoveFooterBtn");
-if (detailsRemoveFooterBtn) {
-  detailsRemoveFooterBtn.addEventListener("click", async () => {
-    const item = entries.find((x) => x.id === activeDetailsItemId);
-    if (!item) return;
-    await deleteEntry(item);
-  });
-}
-
 if (detailsQuickPlusBtn) {
   detailsQuickPlusBtn.addEventListener("click", async () => {
     const item = entries.find((x) => x.id === activeDetailsItemId);
@@ -8221,7 +8212,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0959";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0960";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
