@@ -6679,8 +6679,21 @@ body.modal-open {
 
 /* v0.9.48 Watch History filter wrap & toast clearance */
 #watchHistoryFilters {
-  flex-wrap: wrap !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  flex-shrink: 0;
   gap: 6px !important;
+}
+#watchHistoryFilters::-webkit-scrollbar {
+  display: none;
+}
+#watchHistoryFilters .wh-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 #watchHistoryModal .toast-banner,
 #watchHistoryModal .undo-toast {
