@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.52";
+const APP_DISPLAY_VERSION = "0.9.53";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -3302,6 +3302,9 @@ async function fetchMovieRichDetails(item, signal) {
   let relations = [];
   let releaseDate = "";
   let releaseYear = "";
+  let imdbId = String(item.externalId || "").startsWith("imdb_")
+    ? String(item.externalId).slice(5)
+    : "";
   let movieRuntime = null;
   let movieGenres = [];
 
@@ -3322,6 +3325,9 @@ async function fetchMovieRichDetails(item, signal) {
           normalizeTitle(r.l) === normalizeTitle(item.title)
       );
       if (hit) {
+        if (!imdbId && hit.id && /^tt\d+$/i.test(String(hit.id))) {
+          imdbId = String(hit.id);
+        }
         if (hit.y) {
           releaseYear = String(hit.y);
         }
@@ -3444,6 +3450,31 @@ async function fetchMovieRichDetails(item, signal) {
       sublineParts.push(bestPage.description);
     }
   } catch {}
+
+  // 4. Wikidata exact release date (P577, day precision >= 11) via IMDb ID (P345)
+  if (!releaseDate && /^tt\d+$/i.test(imdbId)) {
+    try {
+      const sparql = `SELECT ?date WHERE { ?item wdt:P345 "${imdbId}" ; p:P577/psv:P577 [ wikibase:timeValue ?date ; wikibase:timePrecision ?prec ] . FILTER(?prec >= 11) } ORDER BY ?date LIMIT 5`;
+      const wdUrl = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`;
+      const wdJson = await fetchJSON(
+        wdUrl,
+        signal,
+        { headers: { Accept: "application/sparql-results+json" } },
+        2800
+      );
+      const bindings = Array.isArray(wdJson?.results?.bindings) ? wdJson.results.bindings : [];
+      const isoMatch = bindings
+        .map((b) => {
+          const m = String(b?.date?.value || "").match(/^(\d{4}-\d{2}-\d{2})/);
+          return m ? m[1] : "";
+        })
+        .find(Boolean);
+      if (isoMatch) {
+        releaseDate = isoMatch;
+        if (!releaseYear) releaseYear = isoMatch.slice(0, 4);
+      }
+    } catch {}
+  }
 
   const formattedDate = formatShortReleaseDate(releaseDate);
   const firstDesc = String(sublineParts[0] || "").trim();
@@ -8160,7 +8191,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0914";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0953";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -8482,7 +8513,7 @@ function renderCalendarResults(results, updatedTs) {
     const entryRef = entries.find((e) => e.id === r.id);
     const statusLower = String(r.statusLabel || "").toLowerCase();
     const isFin = statusLower === "finished" || (entryRef && (entryRef.status === "Completed" || entryRef.status === "Dropped"));
-    const isRel = !isFin && (r.category === "Movie" || statusLower === "released");
+    const isRel = !isFin && statusLower === "released";
     if (isFin) finishedItems.push(r);
     else if (isRel) releasedItems.push(r);
     else pendingUndated.push(r);
@@ -8712,16 +8743,20 @@ async function loadCalendarSchedule(force = false) {
         info = await fetchTVMazeNextAiring(item);
       } else if (item.category === "Movie") {
         let releaseDate = item.releaseDate || cachedDetail?.releaseDate || "";
+        let releaseYear = item.releaseYear || cachedDetail?.releaseYear || "";
         let synopsis = cachedDetail?.synopsis || "";
+        let fetchedAirStatus = cachedDetail?.airStatus || "";
         if (!releaseDate && item.status === "Plan to Watch") {
           try {
-            const details = await withTimeout(fetchMovieRichDetails(item), 6000);
-            releaseDate = details?.releaseDate || "";
+            const details = await withTimeout(fetchMovieRichDetails(item), 8500);
+            releaseDate = details?.releaseDate || releaseDate;
+            releaseYear = details?.releaseYear || releaseYear;
             synopsis = details?.synopsis || synopsis;
+            fetchedAirStatus = details?.airStatus || fetchedAirStatus;
           } catch {}
         }
         const relMs = parseReleaseDateMs(releaseDate);
-        const relStatus = computeMovieReleaseStatus({ releaseDate, year: item.releaseYear || "", synopsis, fallbackStatus: knownStatus || "Released" });
+        const relStatus = computeMovieReleaseStatus({ releaseDate, year: releaseYear, synopsis, fallbackStatus: knownStatus || fetchedAirStatus || "" });
         info = { airMs: relMs && relMs > Date.now() ? relMs : null, label: "", statusLabel: relStatus.status, dateConfidence: relMs ? "Confirmed" : "", dateSource: relMs ? "Movie metadata" : "" };
       } else if (item.category === "Comic") {
         const releaseDate = item.nextReleaseDate || item.releaseDate || cachedDetail?.releaseDate || "";
