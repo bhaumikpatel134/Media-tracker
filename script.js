@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.49";
+const APP_DISPLAY_VERSION = "0.9.50";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -7894,11 +7894,11 @@ let pendingModalReturn = null;
 function rememberModalReturn(modalId, reopen) {
   const modal = document.getElementById(modalId);
   if (!modal) return;
-  const boxes = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body, .wh-body")];
+  const boxes = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body, .wh-body, .activity-hub-body")];
   const scrolls = boxes.map((el) => el.scrollTop);
   pendingModalReturn = () => {
     reopen();
-    const fresh = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body, .wh-body")];
+    const fresh = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body, .wh-body, .activity-hub-body")];
     fresh.forEach((el, i) => { el.scrollTop = scrolls[i] || 0; });
   };
 }
@@ -9713,6 +9713,7 @@ const WATCH_HISTORY_KEY = "media_tracker_watch_history_v1";
 const WATCH_HISTORY_MAX = 1000;
 let activeWatchHistoryFilter = "All";
 let activeWatchHistoryNotesOnly = false;
+let activeWatchHistoryShowAdded = false;
 let activeWatchHistorySearch = "";
 
 function loadWatchHistory() {
@@ -9818,7 +9819,7 @@ function formatHistoryRowLabel(ev) {
   const isMovie = ev.category === "Movie";
   const unit = isReadingCategory(ev.category) ? "Ch" : "Ep";
   const rawNote = String(ev.note || "").trim();
-  const sameEpArrow = rawNote.match(/^(?:Ep|Ch)\s+(\d+)\s*→\s*$/i);
+  const sameEpArrow = rawNote.match(/^(?:Ep|Ch)\s+(\d+)\s*→\s*\1$/i);
   if (ev.kind === "completed") {
     if (isMovie) return "Completed";
     return ev.episodeAfter ? `Completed · ${unit} ${ev.episodeAfter}` : "Completed";
@@ -9915,23 +9916,26 @@ function renderWatchHistoryModal() {
   const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const list = loadWatchHistory();
   const cats = ["All", ...Array.from(new Set(list.map((x) => x.category).filter(Boolean)))];
-  if (activeWatchHistoryFilter !== "Activity" && !cats.includes(activeWatchHistoryFilter)) {
+  if (!cats.includes(activeWatchHistoryFilter)) {
     activeWatchHistoryFilter = "All";
   }
 
-  const showAddedActive = activeWatchHistoryFilter === "Activity";
-  const actBtnHtml = `<button type="button" class="wh-chip ${showAddedActive ? "is-active" : ""}" data-wh-cat="Activity">Activity</button>`;
-  const notesBtnHtml = `<button type="button" class="wh-chip wh-notes-only-chip ${activeWatchHistoryNotesOnly ? "is-active" : ""}" id="whNotesOnlyToggle">Notes only</button>`;
+  const showAddedBtnHtml = `<button type="button" class="wh-chip wh-toggle-chip ${activeWatchHistoryShowAdded ? "is-active" : ""}" id="whShowAddedToggle" aria-pressed="${String(activeWatchHistoryShowAdded)}">Show added</button>`;
+  const notesBtnHtml = `<button type="button" class="wh-chip wh-toggle-chip wh-notes-only-chip ${activeWatchHistoryNotesOnly ? "is-active" : ""}" id="whNotesOnlyToggle" aria-pressed="${String(activeWatchHistoryNotesOnly)}">Notes only</button>`;
   filtersEl.innerHTML = cats.map((c) => {
     const active = c === activeWatchHistoryFilter;
     return `<button type="button" class="wh-chip ${active ? "is-active" : ""}" data-wh-cat="${esc(c)}">${esc(c)}</button>`;
-  }).join("") + actBtnHtml + notesBtnHtml;
+  }).join("") + showAddedBtnHtml + notesBtnHtml;
 
   filtersEl.querySelectorAll("[data-wh-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
       activeWatchHistoryFilter = btn.dataset.whCat || "All";
       renderWatchHistoryModal();
     });
+  });
+  filtersEl.querySelector("#whShowAddedToggle")?.addEventListener("click", () => {
+    activeWatchHistoryShowAdded = !activeWatchHistoryShowAdded;
+    renderWatchHistoryModal();
   });
   filtersEl.querySelector("#whNotesOnlyToggle")?.addEventListener("click", () => {
     activeWatchHistoryNotesOnly = !activeWatchHistoryNotesOnly;
@@ -9940,10 +9944,11 @@ function renderWatchHistoryModal() {
 
   const q = activeWatchHistorySearch.trim().toLowerCase();
   let filtered = list;
-  if (activeWatchHistoryFilter === "All") {
-    filtered = list.filter((x) => x.kind !== "added");
-  } else if (activeWatchHistoryFilter !== "Activity") {
-    filtered = list.filter((x) => x.category === activeWatchHistoryFilter && x.kind !== "added");
+  if (!activeWatchHistoryShowAdded) {
+    filtered = filtered.filter((x) => x.kind !== "added");
+  }
+  if (activeWatchHistoryFilter !== "All") {
+    filtered = filtered.filter((x) => x.category === activeWatchHistoryFilter);
   }
   if (activeWatchHistoryNotesOnly) {
     filtered = filtered.filter((x) => (x.userNote && x.userNote.trim()) || x.miniRating != null);
@@ -9960,8 +9965,8 @@ function renderWatchHistoryModal() {
       bodyEl.innerHTML = `<div class="wh-empty">No history entries match “${esc(activeWatchHistorySearch.trim())}”.</div>`;
     } else if (activeWatchHistoryNotesOnly) {
       bodyEl.innerHTML = `<div class="wh-empty">No journal notes yet. Tap <strong>Note</strong> on any session to save a thought or mini-rating.</div>`;
-    } else if (list.length && activeWatchHistoryFilter !== "Activity") {
-      bodyEl.innerHTML = `<div class="wh-empty">No watch sessions yet. Tap <strong>+1</strong> on any title to log progress, or tap <strong>Activity</strong> to view additions.</div>`;
+    } else if (list.length && !activeWatchHistoryShowAdded) {
+      bodyEl.innerHTML = `<div class="wh-empty">No watch sessions yet. Tap <strong>+1</strong> on any title to log progress, or toggle <strong>Show added</strong> to view additions.</div>`;
     } else {
       bodyEl.innerHTML = `<div class="wh-empty">No watch activity logged yet. Tap <strong>+1</strong> on any card to start your timeline.</div>`;
     }
@@ -11663,13 +11668,19 @@ if (_origRenderWh) {
     if (elWeek) elWeek.textContent = String(weekCount);
     if (elTitles) elTitles.textContent = String(allEntries.length);
 
+    const watchList = list.filter((x) => x.kind !== "added");
+
     // Live subtitles
     const subHistory = document.getElementById("actSubHistory");
     if (subHistory) {
-      if (list.length) {
-        const latest = list[0];
-        const unit = typeof isReadingCategory === "function" && isReadingCategory(latest.category) ? "Ch" : "Ep";
-        subHistory.textContent = `Latest: ${unit} ${latest.episodeAfter} · ${timeAgo(latest.at)}`;
+      if (watchList.length) {
+        const latest = watchList[0];
+        const latestLabel = typeof formatHistoryRowLabel === "function"
+          ? formatHistoryRowLabel(latest)
+          : `${typeof isReadingCategory === "function" && isReadingCategory(latest.category) ? "Ch" : "Ep"} ${latest.episodeAfter}`;
+        subHistory.textContent = `Latest: ${latestLabel} · ${timeAgo(latest.at)}`;
+      } else if (list.length) {
+        subHistory.textContent = `${list.length} library log${list.length === 1 ? "" : "s"} · tap to view`;
       } else {
         subHistory.textContent = "Episode timeline, notes & streak";
       }
@@ -11693,34 +11704,77 @@ if (_origRenderWh) {
       viewAllBtn.classList.toggle("hidden", !list.length);
     }
 
-    // Recent activity preview (last 3)
+    // Recent activity preview (last 3 watch/progress logs — excludes Added noise)
     const recentEl = document.getElementById("activityRecentList");
     if (recentEl) {
-      if (!list.length) {
-        recentEl.innerHTML = `<p class="activity-recent-empty">No recent logs yet. Tick an episode in your Library to start tracking.</p>`;
+      recentEl.innerHTML = "";
+      if (!watchList.length) {
+        recentEl.innerHTML = `<p class="activity-recent-empty">No recent watch sessions yet. Tick an episode in your Library to start tracking.</p>`;
       } else {
-        recentEl.innerHTML = list.slice(0, 3).map((ev) => {
-          const unit = typeof isReadingCategory === "function" && isReadingCategory(ev.category) ? "Ch" : "Ep";
-          return `
-            <div class="activity-recent-row">
-              <div class="activity-recent-main">
-                <strong>${esc(ev.title)}</strong>
-                <span>${esc(ev.category)} · ${unit} ${esc(ev.episodeAfter)}</span>
-              </div>
-              <span class="activity-recent-time">${timeAgo(ev.at)}</span>
-            </div>
-          `;
-        }).join("");
+        watchList.slice(0, 3).forEach((ev) => {
+          const entryMatch = typeof findEntryForHistory === "function" ? findEntryForHistory(ev) : null;
+          const labelText = typeof formatHistoryRowLabel === "function"
+            ? formatHistoryRowLabel(ev)
+            : `${typeof isReadingCategory === "function" && isReadingCategory(ev.category) ? "Ch" : "Ep"} ${ev.episodeAfter}`;
+          const rewatchTag = ev.kind === "rewatch" ? " · Rewatch" : "";
+          const ratingTag = ev.miniRating != null ? ` · ★ ${ev.miniRating}` : "";
+
+          const row = document.createElement("div");
+          row.className = "activity-recent-row";
+
+          if (typeof createWhThumbEl === "function") {
+            const thumb = createWhThumbEl(entryMatch, ev.category, ev.title);
+            thumb.classList.add("activity-recent-thumb");
+            row.appendChild(thumb);
+          }
+
+          const main = document.createElement("div");
+          main.className = "activity-recent-main";
+          const titleEl = document.createElement("strong");
+          titleEl.textContent = ev.title || "Untitled";
+          const subEl = document.createElement("span");
+          subEl.textContent = `${ev.category} · ${labelText}${rewatchTag}${ratingTag}`;
+          main.append(titleEl, subEl);
+
+          const timeEl = document.createElement("span");
+          timeEl.className = "activity-recent-time";
+          timeEl.textContent = timeAgo(ev.at);
+
+          row.append(main, timeEl);
+
+          if (entryMatch) {
+            row.classList.add("is-clickable");
+            row.setAttribute("role", "button");
+            row.setAttribute("tabindex", "0");
+            const openItem = () => {
+              if (typeof rememberModalReturn === "function") {
+                rememberModalReturn("activityHubModal", () => openActivityHub(true));
+              }
+              modal.classList.add("hidden");
+              if (typeof syncModalScrollState === "function") syncModalScrollState();
+              openDetailsSheet(entryMatch);
+            };
+            row.addEventListener("click", openItem);
+            row.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openItem();
+              }
+            });
+          }
+
+          recentEl.appendChild(row);
+        });
       }
     }
   }
 
-  const openActivityHub = () => {
+  const openActivityHub = (preserveScroll = false) => {
     if (typeof closeToolsMenu === "function") closeToolsMenu();
     hydrateActivityHub();
     modal.classList.remove("hidden");
     const body = modal.querySelector(".activity-hub-body");
-    if (body) body.scrollTop = 0;
+    if (body && !preserveScroll) body.scrollTop = 0;
     if (typeof syncModalScrollState === "function") syncModalScrollState();
   };
 
@@ -11729,7 +11783,7 @@ if (_origRenderWh) {
     if (typeof syncModalScrollState === "function") syncModalScrollState();
   };
 
-  openBtn.addEventListener("click", openActivityHub);
+  openBtn.addEventListener("click", () => openActivityHub(false));
   closeBtn?.addEventListener("click", closeActivityHub);
   backBtn?.addEventListener("click", closeActivityHub);
   viewAllBtn?.addEventListener("click", () => {
@@ -12381,4 +12435,38 @@ if (_origRenderWh) {
   });
 
   syncBadge();
+})();
+
+/* ===== v0.9.34: Block swipes that have nothing to scroll (prevents two-tap Back on iOS) ===== */
+(() => {
+  let startX = 0;
+  let startY = 0;
+
+  document.addEventListener("touchstart", (ev) => {
+    startX = ev.touches[0].clientX;
+    startY = ev.touches[0].clientY;
+  }, { passive: true, capture: true });
+
+  document.addEventListener("touchmove", (ev) => {
+    if (ev.touches.length !== 1 || !ev.cancelable) return;
+    const target = ev.target instanceof Element ? ev.target : ev.target.parentElement;
+    if (!target || target.closest('input[type="range"]')) return;
+    const inOverlay = document.body.classList.contains("modal-open") ||
+      target.closest(".modal-backdrop, .sheet-backdrop, .picker-backdrop, .wh-page");
+    if (!inOverlay) return;
+
+    const dx = ev.touches[0].clientX - startX;
+    const dy = ev.touches[0].clientY - startY;
+    const sideways = Math.abs(dx) > Math.abs(dy);
+
+    for (let el = target; el && el !== document.body; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (!/(auto|scroll)/.test(sideways ? style.overflowX : style.overflowY)) continue;
+      const max = sideways ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+      if (max <= 1) continue;
+      const pos = sideways ? el.scrollLeft : el.scrollTop;
+      if ((sideways ? dx : dy) > 0 ? pos > 0 : pos < max - 1) return;
+    }
+    ev.preventDefault();
+  }, { passive: false, capture: true });
 })();

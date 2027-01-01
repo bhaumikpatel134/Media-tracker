@@ -2,7 +2,7 @@
 
 A mobile-first, client-side Progressive Web App (PWA) for tracking **Anime**, **Series**, **K-Dramas**, **Movies**, and **Comics** on iOS, Android, tablet, and desktop.
 
-> **Version:** `v0.9.49` · **Works Offline** · **Guest Mode + Optional Cloud Sync**
+> **Version:** `v0.9.50` · **Works Offline** · **Guest Mode + Optional Cloud Sync**
 
 ---
 
@@ -13,7 +13,7 @@ A mobile-first, client-side Progressive Web App (PWA) for tracking **Anime**, **
 - **Rich Metadata & Refresh:** Automatically fetches posters, genres, release years, airing statuses, and runtimes (episode lengths for Anime, Series, and K-Dramas; real runtimes for Movies where provided) via AniList, Jikan, Kitsu, TVMaze, IMDb, iTunes, and MangaDex—and backfills missing details on existing titles with **Refresh metadata**.
 - **In Rotation & Up Next:** Quick-increment (`+1 Ep` / `+1 Ch`) active titles directly from the carousel, Up Next queue, or library cards with instant **Undo**.
 - **Discover & Quick Add:** Browse trending, airing, upcoming, and completed titles by category, add directly to your plan list (`+ Plan`), or add related titles from Details.
-- **Activity Hub (Watch History, Recaps & Stats):** Journal-style Watch History with poster thumbnails, tap-to-open Details, search, smart session grouping, inline notes/mini-ratings, and an **Activity** toggle; tracks streaks and weekly goals; generates shareable **9:16 Recap** and **Tier List** cards; and visualizes library stats.
+- **Activity Hub (Watch History, Recaps & Stats):** Journal-style Watch History with poster thumbnails, tap-to-open Details, search, smart session grouping, inline notes/mini-ratings, and a **Show added** toggle; tracks streaks and weekly goals; generates shareable **9:16 Recap** and **Tier List** cards; and visualizes library stats.
 - **Airing Calendar:** Checks upcoming episode schedules and movie release dates for active and planned titles, with finished titles separated into a collapsed **Finished** section and clean row chips.
 - **Tier List Maker:** Rank rated titles across **S / A / B / C / D** tiers with category filters.
 - **Where to Watch:** Region-aware **JustWatch** search links directly inside title details.
@@ -41,11 +41,11 @@ Host the files over HTTPS (for example, GitHub Pages), open the URL, and install
 
 ## Project Files
 
-- `index.html` — App layout, modals/sheets, and `?v=0.9.49` asset links
+- `index.html` — App layout, modals/sheets, and `?v=0.9.50` asset links
 - `style.css` — Responsive dark/light themes, safe-area alignment, and sheet layouts
 - `script.js` — App logic, API lookups, drill-down filters, Watch History, and Firebase sync
 - `appearance.js` — Theme and appearance controls
-- `sw.js` — Service worker (`media-tracker-v0.9.49`)
+- `sw.js` — Service worker (`media-tracker-v0.9.50`)
 - `manifest.json` — PWA manifest and icons
 - `README.md` — Documentation
 
@@ -54,4 +54,4 @@ Host the files over HTTPS (for example, GitHub Pages), open the URL, and install
 ## Updating
 
 1. Replace the files in your hosting folder with the new release.
-2. Reload or tap **Update** on the in-app banner (or force-close and reopen the PWA) so `media-tracker-v0.9.49` replaces older caches.
+2. Reload or tap **Update** on the in-app banner (or force-close and reopen the PWA) so `media-tracker-v0.9.50` replaces older caches.

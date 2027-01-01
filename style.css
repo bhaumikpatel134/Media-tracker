@@ -6000,11 +6000,7 @@ button,
   overscroll-behavior-y: none !important;
 }
 
-.no-scroll-needed {
-  overflow-y: hidden !important;
-  touch-action: manipulation !important;
-  overscroll-behavior: none !important;
-}
+/* Removed unused v0.9.32 .no-scroll-needed workaround (replaced by v0.9.34 swipe guard) */
 
 .activity-hub-topbar,
 .wh-topbar,
@@ -6024,18 +6020,7 @@ body.modal-open {
   overscroll-behavior: none !important;
 }
 
-.activity-hub-body.no-scroll-needed,
-.calendar-body.no-scroll-needed,
-.wh-body.no-scroll-needed,
-.recap-body.no-scroll-needed,
-.tier-list-body.no-scroll-needed,
-.stats-body.no-scroll-needed,
-.modal-card.no-scroll-needed {
-  overflow: hidden !important;
-  overflow-y: hidden !important;
-  -webkit-overflow-scrolling: auto !important;
-  touch-action: manipulation !important;
-}
+/* Removed unused v0.9.33 .no-scroll-needed workaround (replaced by v0.9.34 swipe guard) */
 
 /* ===== v0.9.35: Horizontal Up Next Poster Shelf (Zero Nested Boxes) ===== */
 .up-next-section {
@@ -6863,4 +6848,41 @@ body.modal-open {
   font-weight: 600;
   padding: 6px 10px;
   cursor: pointer;
+}
+
+/* v0.9.50 Activity Hub Recent Activity parity & Watch History filter polish */
+.activity-recent-row {
+  gap: 11px !important;
+}
+.activity-recent-row.is-clickable {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.activity-recent-row.is-clickable:active {
+  opacity: 0.85;
+}
+.activity-recent-thumb {
+  width: 34px !important;
+  height: 48px !important;
+  flex: 0 0 34px !important;
+  border-radius: 6px !important;
+}
+.activity-recent-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.activity-recent-main span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wh-notes-only-chip {
+  margin-left: 0 !important;
+}
+.wh-toggle-chip {
+  border-style: dashed;
+}
+.wh-toggle-chip.is-active {
+  border-style: solid;
 }
