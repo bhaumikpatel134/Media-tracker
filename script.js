@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.57";
+const APP_DISPLAY_VERSION = "0.9.59";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -4352,6 +4352,15 @@ if (detailsCloseFooterBtn) {
   detailsCloseFooterBtn.addEventListener("click", () => closeEntrySheet());
 }
 
+const detailsRemoveFooterBtn = document.getElementById("detailsRemoveFooterBtn");
+if (detailsRemoveFooterBtn) {
+  detailsRemoveFooterBtn.addEventListener("click", async () => {
+    const item = entries.find((x) => x.id === activeDetailsItemId);
+    if (!item) return;
+    await deleteEntry(item);
+  });
+}
+
 if (detailsQuickPlusBtn) {
   detailsQuickPlusBtn.addEventListener("click", async () => {
     const item = entries.find((x) => x.id === activeDetailsItemId);
@@ -8212,7 +8221,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0957";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0959";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -10211,6 +10220,20 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     const top = document.createElement("div");
     top.className = "details-ns-top";
 
+    const posterSrc = upgradePosterUrl(alert.poster || "");
+    if (posterSrc) {
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "details-ns-poster";
+      const img = document.createElement("img");
+      img.src = posterSrc;
+      img.alt = alert.title || "";
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.onerror = () => thumbWrap.remove();
+      thumbWrap.appendChild(img);
+      top.appendChild(thumbWrap);
+    }
+
     const copy = document.createElement("div");
     copy.className = "details-ns-copy";
 
@@ -10592,11 +10615,13 @@ function saveWatchHistory(list) {
 function appendWatchHistoryEvent(item, meta = {}) {
   if (!item) return null;
   const list = loadWatchHistory();
+  const snapPoster = upgradePosterUrl(meta.poster || item.poster || "");
   const entry = {
     id: `wh_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     entryId: String(item.id),
     title: String(item.title || "Untitled"),
     category: String(item.category || "Anime"),
+    poster: snapPoster,
     delta: Number(meta.delta) || 1,
     episodeAfter: Number(meta.episodeAfter) || 1,
     statusAfter: String(meta.statusAfter || item.status || ""),
@@ -10654,8 +10679,8 @@ function openHistoryItemDetails(ev) {
   openDetailsSheet(entry);
 }
 
-function createWhThumbEl(entry, category, title) {
-  const safePoster = entry?.poster ? upgradePosterUrl(entry.poster) : "";
+function createWhThumbEl(entry, category, title, fallbackPoster = "") {
+  const safePoster = entry?.poster ? upgradePosterUrl(entry.poster) : (fallbackPoster ? upgradePosterUrl(fallbackPoster) : "");
   const makeFallback = () => {
     const fb = document.createElement("div");
     fb.className = "wh-thumb wh-thumb-fallback";
@@ -10874,7 +10899,7 @@ function renderWatchHistoryModal() {
       const hasJournal = Boolean((ev.userNote && ev.userNote.trim()) || ev.miniRating != null);
 
       if (!isInsideBatch) {
-        const thumb = createWhThumbEl(entryMatch, ev.category, ev.title);
+        const thumb = createWhThumbEl(entryMatch, ev.category, ev.title, ev.poster || "");
         row.appendChild(thumb);
       }
 
@@ -10904,7 +10929,37 @@ function renderWatchHistoryModal() {
         openWhNoteModal(ev, labelText);
       });
 
-      actionsWrap.appendChild(noteBtn);
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "wh-row-remove-btn";
+      delBtn.setAttribute("aria-label", `Remove ${ev.title} log from history`);
+      delBtn.title = "Remove log";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const snapshot = { ...ev };
+        removeWatchHistoryEvent(ev.id);
+        renderWatchHistoryModal();
+        if (typeof renderActivityHubRecent === "function") {
+          try { renderActivityHubRecent(); } catch {}
+        }
+        if (typeof showUndoToast === "function") {
+          showUndoToast(`Removed "${ev.title}" log`, () => {
+            const cur = loadWatchHistory();
+            if (!cur.some((x) => String(x.id) === String(snapshot.id))) {
+              cur.push(snapshot);
+              cur.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+              saveWatchHistory(cur);
+              renderWatchHistoryModal();
+              if (typeof renderActivityHubRecent === "function") {
+                try { renderActivityHubRecent(); } catch {}
+              }
+            }
+          });
+        }
+      });
+
+      actionsWrap.append(noteBtn, delBtn);
       row.append(meta, actionsWrap);
 
       if (entryMatch) {
@@ -10929,7 +10984,7 @@ function renderWatchHistoryModal() {
         const summary = document.createElement("summary");
         summary.className = "wh-batch-summary";
 
-        const thumb = createWhThumbEl(entryMatch, chunk.category, chunk.title);
+        const thumb = createWhThumbEl(entryMatch, chunk.category, chunk.title, newest?.poster || "");
         if (entryMatch) {
           thumb.classList.add("wh-thumb-link");
           thumb.title = `Open ${chunk.title}`;
@@ -12575,7 +12630,7 @@ if (_origRenderWh) {
           row.className = "activity-recent-row";
 
           if (typeof createWhThumbEl === "function") {
-            const thumb = createWhThumbEl(entryMatch, ev.category, ev.title);
+            const thumb = createWhThumbEl(entryMatch, ev.category, ev.title, ev.poster || "");
             thumb.classList.add("activity-recent-thumb");
             row.appendChild(thumb);
           }

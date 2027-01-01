@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=0.9.57" />
+  <link rel="stylesheet" href="style.css?v=0.9.59" />
 </head>
 <body>
   <div class="app-shell">
@@ -312,6 +312,9 @@
         <div class="details-footer-actions">
           <button type="button" id="detailsEditFooterBtn" class="btn btn-primary btn-full"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg> <span>Edit Progress &amp; Info</span></button>
           <button type="button" id="detailsCloseFooterBtn" class="btn btn-secondary btn-full">Close</button>
+        </div>
+        <div class="details-remove-row">
+          <button type="button" id="detailsRemoveFooterBtn" class="btn btn-danger btn-full">Remove from Library</button>
         </div>
       </section>
 
@@ -811,7 +814,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
-      <div class="settings-version-line">Version 0.9.57</div>
+      <div class="settings-version-line">Version 0.9.59</div>
     </section>
   </div>
 
@@ -1089,9 +1092,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=0.9.57"></script>
+  <script src="appearance.js?v=0.9.59"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=0.9.57"></script>
+  <script type="module" src="script.js?v=0.9.59"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">

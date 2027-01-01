@@ -2,7 +2,7 @@
 
 A mobile-first, client-side Progressive Web App (PWA) for tracking **Anime**, **Series**, **K-Dramas**, **Movies**, and **Comics** on iOS, Android, tablet, and desktop.
 
-> **Version:** `v0.9.57` · **Works Offline** · **Guest Mode + Optional Cloud Sync**
+> **Version:** `v0.9.59` · **Works Offline** · **Guest Mode + Optional Cloud Sync**
 
 ---
 
@@ -41,11 +41,11 @@ Host the files over HTTPS (for example, GitHub Pages), open the URL, and install
 
 ## Project Files
 
-- `index.html` — App layout, modals/sheets, and `?v=0.9.57` asset links
+- `index.html` — App layout, modals/sheets, and `?v=0.9.59` asset links
 - `style.css` — Responsive dark/light themes, safe-area alignment, and sheet layouts
 - `script.js` — App logic, API lookups, drill-down filters, Watch History, and Firebase sync
 - `appearance.js` — Theme and appearance controls
-- `sw.js` — Service worker (`media-tracker-v0.9.57`)
+- `sw.js` — Service worker (`media-tracker-v0.9.59`)
 - `manifest.json` — PWA manifest and icons
 - `README.md` — Documentation
 
@@ -54,4 +54,4 @@ Host the files over HTTPS (for example, GitHub Pages), open the URL, and install
 ## Updating
 
 1. Replace the files in your hosting folder with the new release.
-2. Reload or tap **Update** on the in-app banner (or force-close and reopen the PWA) so `media-tracker-v0.9.57` replaces older caches.
+2. Reload or tap **Update** on the in-app banner (or force-close and reopen the PWA) so `media-tracker-v0.9.59` replaces older caches.
