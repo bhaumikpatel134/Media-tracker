@@ -8212,7 +8212,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0960";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0960_2";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -9207,10 +9207,31 @@ async function loadCalendarSchedule(force = false) {
       if (!skipFinished && episodic && info?.statusLabel) {
         saveFinishedCheck(finishedChecks, item.id, info.statusLabel === "Finished" && !info.airMs);
       }
+      let resolvedStatusLabel = info?.statusLabel || knownStatus || "";
+      if (!info?.airMs && !resolvedStatusLabel && episodic && normalizeStatusForCategory(item.status, item.category) === "Plan to Watch") {
+        const savedSeason = Math.max(0, parseInt(item.season, 10) || 0);
+        const savedEp = Math.max(0, parseInt(item.episode, 10) || 0);
+        const prevSeason = Math.max(0, Number(info?.prevSeason) || 0);
+        const relDateMs = parseReleaseDateMs(item.releaseDate || cachedDetail?.releaseDate || "");
+        const relYear = parseInt(item.releaseYear || cachedDetail?.releaseYear || item.year || "", 10) || 0;
+        const nowYear = new Date().getFullYear();
+        const hasReleasedEvidence = Boolean(
+          prevSeason > 0 ||
+          savedEp > 0 ||
+          savedSeason > 1 ||
+          (relDateMs && relDateMs <= Date.now()) ||
+          (relYear > 1900 && relYear < nowYear)
+        );
+        if (hasReleasedEvidence) {
+          const isTv = item.category === "Series" || item.category === "K-Drama";
+          const bestSeason = Math.max(prevSeason, savedSeason);
+          resolvedStatusLabel = isTv && bestSeason > 0 ? `Season ${bestSeason} out` : "Catch up";
+        }
+      }
       return {
         id: item.id, title: item.title, category: item.category, poster: item.poster || "",
         airMs: info?.airMs || null, epLabel: info?.label || "",
-        statusLabel: info?.statusLabel || knownStatus || "No date available",
+        statusLabel: resolvedStatusLabel || "No date available",
         dateConfidence: info?.dateConfidence || "", dateSource: info?.dateSource || ""
       };
     };
