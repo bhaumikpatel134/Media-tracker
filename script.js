@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.48";
+const APP_DISPLAY_VERSION = "0.9.49";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -3280,13 +3280,19 @@ function computeMovieReleaseStatus({ releaseDate, year, synopsis, fallbackStatus
   if (yr > curYr) {
     return { status: "Upcoming", isUpcoming: true };
   }
-  if (yr === curYr && /upcoming|scheduled to be released|not yet released|to be released/i.test(String(synopsis || ""))) {
-    return { status: "Upcoming", isUpcoming: true };
+  if (yr === curYr) {
+    if (/upcoming|scheduled to be released|not yet released|to be released/i.test(String(synopsis || ""))) {
+      return { status: "Upcoming", isUpcoming: true };
+    }
+    return { status: "", isUpcoming: false };
   }
   if (!yr && /upcoming|scheduled to be released|not yet released/i.test(String(synopsis || ""))) {
     return { status: "Upcoming", isUpcoming: true };
   }
-  return { status: fallbackStatus || (yr ? "Released" : ""), isUpcoming: false };
+  if (yr > 0 && yr < curYr) {
+    return { status: "Released", isUpcoming: false };
+  }
+  return { status: fallbackStatus || "", isUpcoming: false };
 }
 
 async function fetchMovieRichDetails(item, signal) {
@@ -3365,10 +3371,18 @@ async function fetchMovieRichDetails(item, signal) {
     const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(item.title)}&country=US&media=movie&entity=movie&limit=5`;
     const itunesJson = await fetchJSON(itunesUrl, signal, {}, 2600);
     const results = Array.isArray(itunesJson?.results) ? itunesJson.results : [];
+    const normItemForItunes = normalizeTitle(item.title);
     const matched =
       results.find((m) => item.externalId && `itunes_${m.trackId}` === item.externalId) ||
-      results.find((m) => normalizeTitle(m.trackName) === normalizeTitle(item.title)) ||
-      (releaseYear ? results.find((m) => String(m.releaseDate || "").startsWith(releaseYear)) : null);
+      results.find((m) => normalizeTitle(m.trackName) === normItemForItunes) ||
+      (releaseYear
+        ? results.find((m) => {
+            const nt = normalizeTitle(m.trackName);
+            return String(m.releaseDate || "").startsWith(releaseYear) &&
+              nt && normItemForItunes &&
+              (nt === normItemForItunes || nt.startsWith(normItemForItunes + " ") || normItemForItunes.startsWith(nt + " "));
+          })
+        : null);
     if (matched?.releaseDate) {
       releaseDate = String(matched.releaseDate).slice(0, 10);
       if (!releaseYear) releaseYear = releaseDate.slice(0, 4);
@@ -3401,10 +3415,24 @@ async function fetchMovieRichDetails(item, signal) {
       );
     };
     const validPages = pages.filter((p) => !isBadListPage(p));
+    const normItemTitle = normalizeTitle(item.title);
     const bestPage =
-      validPages.find((p) => /film|movie/i.test(`${p.title} ${p.description || ""}`)) ||
-      validPages[0] ||
-      null;
+      validPages.find((p) => {
+        const cleanWikiTitle = String(p.title || "")
+          .replace(/\s*\((?:\d{4}\s+)?(?:[a-z]+\s+)?film\)\s*$/i, "")
+          .replace(/\s*\(\d{4}\)\s*$/i, "")
+          .trim();
+        const normWikiTitle = normalizeTitle(cleanWikiTitle);
+        const titleMatches = Boolean(
+          normWikiTitle &&
+          normItemTitle &&
+          (normWikiTitle === normItemTitle ||
+            (normItemTitle.length >= 4 && normWikiTitle.startsWith(normItemTitle + " ")) ||
+            (normWikiTitle.length >= 4 && normItemTitle.startsWith(normWikiTitle + " ")))
+        );
+        const isFilm = /film|movie/i.test(`${p.title} ${p.description || ""}`);
+        return titleMatches && isFilm;
+      }) || null;
     if (bestPage?.extract) {
       synopsis = stripHtmlTags(bestPage.extract);
     }
@@ -3430,7 +3458,7 @@ async function fetchMovieRichDetails(item, signal) {
     releaseDate,
     year: releaseYear,
     synopsis,
-    fallbackStatus: "Released"
+    fallbackStatus: ""
   });
 
   await hydrateCastAvatars(cast, signal);
@@ -5951,7 +5979,7 @@ function resetStatusFilterToAll() {
 }
 
 
-// ===== v0.9.48: Duration parser & form metadata draft =====
+// ===== v0.9.49: Duration parser & form metadata draft =====
 function parseDurationMinutes(raw) {
   if (raw == null || raw === "") return null;
   if (typeof raw === "number") {
@@ -7866,11 +7894,11 @@ let pendingModalReturn = null;
 function rememberModalReturn(modalId, reopen) {
   const modal = document.getElementById(modalId);
   if (!modal) return;
-  const boxes = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body")];
+  const boxes = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body, .wh-body")];
   const scrolls = boxes.map((el) => el.scrollTop);
   pendingModalReturn = () => {
     reopen();
-    const fresh = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body")];
+    const fresh = [modal, ...modal.querySelectorAll(".modal-card, .tier-list-body, .stats-body, .wh-body")];
     fresh.forEach((el, i) => { el.scrollTop = scrolls[i] || 0; });
   };
 }
@@ -9685,6 +9713,7 @@ const WATCH_HISTORY_KEY = "media_tracker_watch_history_v1";
 const WATCH_HISTORY_MAX = 1000;
 let activeWatchHistoryFilter = "All";
 let activeWatchHistoryNotesOnly = false;
+let activeWatchHistorySearch = "";
 
 function loadWatchHistory() {
   try {
@@ -9742,22 +9771,160 @@ function formatHistoryDay(ms) {
   return d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 }
 
+function findEntryForHistory(ev) {
+  if (!ev || !Array.isArray(entries)) return null;
+  const byId = entries.find((e) => String(e.id) === String(ev.entryId));
+  if (byId) return byId;
+  const norm = normalizeTitle(ev.title);
+  return entries.find((e) => e.category === ev.category && normalizeTitle(e.title) === norm) || null;
+}
+
+function openHistoryItemDetails(ev) {
+  const entry = findEntryForHistory(ev);
+  if (!entry) {
+    showToast("Title is no longer in your library");
+    return;
+  }
+  const prevReturn = returnToAccountFromHistory;
+  if (typeof rememberModalReturn === "function") {
+    rememberModalReturn("watchHistoryModal", () => openWatchHistoryModal(prevReturn));
+  }
+  returnToAccountFromHistory = false;
+  document.getElementById("watchHistoryModal")?.classList.add("hidden");
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
+  openDetailsSheet(entry);
+}
+
+function createWhThumbEl(entry, category, title) {
+  const safePoster = entry?.poster ? upgradePosterUrl(entry.poster) : "";
+  const makeFallback = () => {
+    const fb = document.createElement("div");
+    fb.className = "wh-thumb wh-thumb-fallback";
+    fb.textContent = (String(title || category || "?").trim().charAt(0) || "?").toUpperCase();
+    return fb;
+  };
+  if (!safePoster) return makeFallback();
+  const img = document.createElement("img");
+  img.className = "wh-thumb";
+  img.src = safePoster;
+  img.alt = "";
+  img.loading = "lazy";
+  img.referrerPolicy = "no-referrer";
+  img.onerror = () => img.replaceWith(makeFallback());
+  return img;
+}
+
+function formatHistoryRowLabel(ev) {
+  const isMovie = ev.category === "Movie";
+  const unit = isReadingCategory(ev.category) ? "Ch" : "Ep";
+  const rawNote = String(ev.note || "").trim();
+  const sameEpArrow = rawNote.match(/^(?:Ep|Ch)\s+(\d+)\s*→\s*$/i);
+  if (ev.kind === "completed") {
+    if (isMovie) return "Completed";
+    return ev.episodeAfter ? `Completed · ${unit} ${ev.episodeAfter}` : "Completed";
+  }
+  if (ev.kind === "added") {
+    return rawNote || "Added to library";
+  }
+  if (ev.kind === "rated") {
+    return rawNote || "Rated";
+  }
+  if (ev.kind === "deleted") {
+    return rawNote || "Removed from library";
+  }
+  if (ev.kind === "restored") {
+    return rawNote || "Restored";
+  }
+  if (sameEpArrow) {
+    return `${unit} ${sameEpArrow[1]} · Updated`;
+  }
+  if (rawNote) {
+    const arrowMatch = rawNote.match(/^(Ep|Ch)\s+(\d+)\s*→\s*(\d+)$/i);
+    if (arrowMatch) {
+      const fromN = Number(arrowMatch[2]);
+      const toN = Number(arrowMatch[3]);
+      if (toN > fromN) {
+        const diff = toN - fromN;
+        return diff === 1 ? `${arrowMatch[1]} ${toN}` : `${arrowMatch[1]} ${fromN + 1}–${toN} (+${diff})`;
+      }
+      if (toN < fromN) {
+        return `Edited · ${arrowMatch[1]} ${fromN} → ${toN}`;
+      }
+    }
+    return rawNote;
+  }
+  return isMovie ? "Watched" : `${unit} ${ev.episodeAfter}`;
+}
+
+function formatHistoryBatchMeta(chunk) {
+  const newest = chunk.events[0];
+  const oldest = chunk.events[chunk.events.length - 1];
+  const isMovie = chunk.category === "Movie";
+  const unit = isReadingCategory(chunk.category) ? "Ch" : "Ep";
+  const unitWord = isReadingCategory(chunk.category) ? "ch" : "ep";
+  const hasCompleted = chunk.events.some((e) => e.kind === "completed");
+  const hasRewatch = chunk.events.some((e) => e.kind === "rewatch");
+  const deltaSum = chunk.events.reduce((s, e) => s + (Number(e.delta) > 0 ? Number(e.delta) : 0), 0);
+  const startEp = Number(oldest.episodeAfter) || 1;
+  const endEp = Number(newest.episodeAfter) || 1;
+
+  let pillText = `${chunk.events.length} updates`;
+  let pillClass = "wh-batch-pill";
+  let subDetail = "";
+
+  if (hasCompleted) {
+    pillText = "Completed";
+    pillClass = "wh-batch-pill is-completed";
+    subDetail = isMovie ? "Finished" : `Finished at ${unit} ${endEp}`;
+  } else if (!isMovie && endEp > startEp) {
+    const count = deltaSum > 0 ? deltaSum : (endEp - startEp);
+    pillText = `+${count} ${unitWord}${count === 1 ? "" : "s"}`;
+    const firstWatched = oldest.prevSnapshot && Number(oldest.prevSnapshot.episode) < startEp
+      ? Number(oldest.prevSnapshot.episode) + 1
+      : startEp;
+    subDetail = firstWatched < endEp ? `${unit} ${firstWatched}–${endEp}` : `${unit} ${endEp}`;
+  } else if (!isMovie && endEp < startEp) {
+    pillText = `${chunk.events.length} edits`;
+    subDetail = `Adjusted to ${unit} ${endEp}`;
+  } else if (!isMovie) {
+    const ratedEv = chunk.events.find((e) => e.kind === "rated" || /Rated ★/.test(String(e.note || "")));
+    const statusEv = chunk.events.find((e) => /→/.test(String(e.note || "")) && !/^(?:Ep|Ch)\s+\d+\s*→\s*\d+$/.test(String(e.note || "")));
+    if (ratedEv) {
+      subDetail = `${unit} ${endEp} · Rated`;
+    } else if (statusEv) {
+      subDetail = `${unit} ${endEp} · Status updated`;
+    } else {
+      subDetail = `${unit} ${endEp} · Updated`;
+    }
+  } else {
+    subDetail = "Updated";
+  }
+
+  if (hasRewatch && !hasCompleted) {
+    subDetail += " · Rewatch";
+  }
+  return { pillText, pillClass, subDetail };
+}
+
 function renderWatchHistoryModal() {
   const modal = document.getElementById("watchHistoryModal");
   const filtersEl = document.getElementById("watchHistoryFilters");
   const bodyEl = document.getElementById("watchHistoryBody");
   if (!modal || !filtersEl || !bodyEl) return;
 
+  const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const list = loadWatchHistory();
   const cats = ["All", ...Array.from(new Set(list.map((x) => x.category).filter(Boolean)))];
-  if (!cats.includes(activeWatchHistoryFilter)) activeWatchHistoryFilter = "All";
+  if (activeWatchHistoryFilter !== "Activity" && !cats.includes(activeWatchHistoryFilter)) {
+    activeWatchHistoryFilter = "All";
+  }
 
   const showAddedActive = activeWatchHistoryFilter === "Activity";
   const actBtnHtml = `<button type="button" class="wh-chip ${showAddedActive ? "is-active" : ""}" data-wh-cat="Activity">Activity</button>`;
   const notesBtnHtml = `<button type="button" class="wh-chip wh-notes-only-chip ${activeWatchHistoryNotesOnly ? "is-active" : ""}" id="whNotesOnlyToggle">Notes only</button>`;
   filtersEl.innerHTML = cats.map((c) => {
     const active = c === activeWatchHistoryFilter;
-    return `<button type="button" class="wh-chip ${active ? "is-active" : ""}" data-wh-cat="${c.replace(/"/g, "&quot;")}">${c}</button>`;
+    return `<button type="button" class="wh-chip ${active ? "is-active" : ""}" data-wh-cat="${esc(c)}">${esc(c)}</button>`;
   }).join("") + actBtnHtml + notesBtnHtml;
 
   filtersEl.querySelectorAll("[data-wh-cat]").forEach((btn) => {
@@ -9771,6 +9938,7 @@ function renderWatchHistoryModal() {
     renderWatchHistoryModal();
   });
 
+  const q = activeWatchHistorySearch.trim().toLowerCase();
   let filtered = list;
   if (activeWatchHistoryFilter === "All") {
     filtered = list.filter((x) => x.kind !== "added");
@@ -9780,9 +9948,23 @@ function renderWatchHistoryModal() {
   if (activeWatchHistoryNotesOnly) {
     filtered = filtered.filter((x) => (x.userNote && x.userNote.trim()) || x.miniRating != null);
   }
+  if (q) {
+    filtered = filtered.filter((x) => {
+      const hay = `${x.title || ""} ${x.category || ""} ${x.userNote || ""} ${x.note || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
 
   if (!filtered.length) {
-    bodyEl.innerHTML = `<div class="wh-empty">No watch activity logged yet. Tap <strong>+1</strong> on any card to start your timeline.</div>`;
+    if (q) {
+      bodyEl.innerHTML = `<div class="wh-empty">No history entries match “${esc(activeWatchHistorySearch.trim())}”.</div>`;
+    } else if (activeWatchHistoryNotesOnly) {
+      bodyEl.innerHTML = `<div class="wh-empty">No journal notes yet. Tap <strong>Note</strong> on any session to save a thought or mini-rating.</div>`;
+    } else if (list.length && activeWatchHistoryFilter !== "Activity") {
+      bodyEl.innerHTML = `<div class="wh-empty">No watch sessions yet. Tap <strong>+1</strong> on any title to log progress, or tap <strong>Activity</strong> to view additions.</div>`;
+    } else {
+      bodyEl.innerHTML = `<div class="wh-empty">No watch activity logged yet. Tap <strong>+1</strong> on any card to start your timeline.</div>`;
+    }
     return;
   }
 
@@ -9802,12 +9984,12 @@ function renderWatchHistoryModal() {
     heading.textContent = dayLabel;
     section.appendChild(heading);
 
-    // Group consecutive logs of the same title (only when not filtering notes-only)
     const chunks = [];
     items.forEach((ev) => {
       const prev = chunks[chunks.length - 1];
       if (
         !activeWatchHistoryNotesOnly &&
+        !q &&
         prev &&
         prev.entryId === String(ev.entryId) &&
         prev.category === ev.category
@@ -9818,24 +10000,33 @@ function renderWatchHistoryModal() {
       }
     });
 
-    const renderWhRow = (ev, container) => {
+    const renderWhRow = (ev, container, isInsideBatch = false) => {
       const row = document.createElement("div");
-      row.className = "wh-row";
+      row.className = isInsideBatch ? "wh-row wh-row-nested" : "wh-row wh-row-card";
+      const entryMatch = findEntryForHistory(ev);
       const timeStr = new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      const isMovie = ev.category === "Movie";
-      const unitLabel = ev.note
-        ? ev.note
-        : (isMovie ? "Completed" : (isReadingCategory(ev.category) ? `Ch ${ev.episodeAfter}` : `Ep ${ev.episodeAfter}`));
+      const labelText = formatHistoryRowLabel(ev);
       const badge = ev.kind === "rewatch" ? " · Rewatch" : "";
+      const isCompleted = ev.kind === "completed";
+      const hasJournal = Boolean((ev.userNote && ev.userNote.trim()) || ev.miniRating != null);
+
+      if (!isInsideBatch) {
+        const thumb = createWhThumbEl(entryMatch, ev.category, ev.title);
+        row.appendChild(thumb);
+      }
 
       const meta = document.createElement("div");
       meta.className = "wh-row-main";
-      const safeUserNote = String(ev.userNote || "").replace(/</g, "&lt;");
-      const ratingPill = ev.miniRating ? `<span class="wh-mini-rating">★ ${ev.miniRating}/10</span>` : "";
+      const safeUserNote = esc(ev.userNote || "");
+      const ratingPill = ev.miniRating != null ? `<span class="wh-mini-rating">★ ${esc(ev.miniRating)}/10</span>` : "";
+      const donePill = isCompleted ? `<span class="wh-status-pill is-completed">Completed</span>` : "";
       meta.innerHTML = `
-        <div class="wh-row-title">${String(ev.title).replace(/</g, "&lt;")} ${ratingPill}</div>
-        <div class="wh-row-sub">${ev.category} · ${unitLabel}${badge} · ${timeStr}</div>
-        ${safeUserNote ? `<div class="wh-row-note">${safeUserNote}</div>` : ""}
+        <div class="wh-row-title-line">
+          <span class="wh-row-title">${esc(ev.title)}</span>
+          ${donePill}${ratingPill}
+        </div>
+        <div class="wh-row-sub">${esc(ev.category)} · ${esc(labelText)}${badge} · ${timeStr}</div>
+        ${safeUserNote ? `<div class="wh-row-note">“${safeUserNote}”</div>` : ""}
       `;
 
       const actionsWrap = document.createElement("div");
@@ -9843,51 +10034,77 @@ function renderWatchHistoryModal() {
 
       const noteBtn = document.createElement("button");
       noteBtn.type = "button";
-      noteBtn.className = "btn btn-secondary btn-sm wh-note-btn";
-      noteBtn.textContent = (ev.userNote || ev.miniRating) ? "Edit" : "Note";
-      noteBtn.addEventListener("click", () => {
-        openWhNoteModal(ev, unitLabel);
+      noteBtn.className = `btn btn-secondary btn-sm wh-note-btn${hasJournal ? " has-note" : ""}`;
+      noteBtn.textContent = hasJournal ? "Edit" : "Note";
+      noteBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openWhNoteModal(ev, labelText);
       });
 
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "btn btn-secondary btn-sm wh-del-btn";
-      delBtn.textContent = "Remove";
-      delBtn.addEventListener("click", () => {
-        removeWatchHistoryEvent(ev.id);
-        renderWatchHistoryModal();
-        showToast("Removed from history");
-      });
-
-      actionsWrap.append(noteBtn, delBtn);
+      actionsWrap.appendChild(noteBtn);
       row.append(meta, actionsWrap);
+
+      if (entryMatch) {
+        row.classList.add("is-clickable");
+        row.addEventListener("click", () => openHistoryItemDetails(ev));
+      }
       container.appendChild(row);
     };
 
     chunks.forEach((chunk) => {
       if (chunk.events.length <= 1) {
-        renderWhRow(chunk.events[0], section);
+        renderWhRow(chunk.events[0], section, false);
       } else {
         const details = document.createElement("details");
         details.className = "wh-batch-group";
         const newest = chunk.events[0];
-        const oldest = chunk.events[chunk.events.length - 1];
-        const isReading = isReadingCategory(chunk.category);
-        const unit = isReading ? "Ch" : "Ep";
+        const entryMatch = findEntryForHistory(newest);
+        const batchMeta = formatHistoryBatchMeta(chunk);
+        const timeStr = new Date(newest.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const latestJournal = chunk.events.find((e) => (e.userNote && e.userNote.trim()) || e.miniRating != null);
+
         const summary = document.createElement("summary");
         summary.className = "wh-batch-summary";
-        const hasNote = chunk.events.some((e) => (e.userNote && e.userNote.trim()) || e.miniRating != null);
-        summary.innerHTML = `
-          <div class="wh-row-main">
-            <div class="wh-row-title">${String(chunk.title).replace(/</g, "&lt;")} <span class="wh-batch-pill">${chunk.events.length} logs${hasNote ? " · ★" : ""}</span></div>
-            <div class="wh-row-sub">${chunk.category} · ${unit} ${oldest.episodeAfter} → ${newest.episodeAfter}</div>
+
+        const thumb = createWhThumbEl(entryMatch, chunk.category, chunk.title);
+        if (entryMatch) {
+          thumb.classList.add("wh-thumb-link");
+          thumb.title = `Open ${chunk.title}`;
+          thumb.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openHistoryItemDetails(newest);
+          });
+        }
+
+        const main = document.createElement("div");
+        main.className = "wh-row-main";
+        const ratingPill = latestJournal?.miniRating != null
+          ? `<span class="wh-mini-rating">★ ${esc(latestJournal.miniRating)}/10</span>`
+          : "";
+        const notePreview = latestJournal?.userNote?.trim()
+          ? `<div class="wh-row-note">“${esc(latestJournal.userNote.trim())}”</div>`
+          : "";
+        main.innerHTML = `
+          <div class="wh-row-title-line">
+            <span class="wh-row-title">${esc(chunk.title)}</span>
+            <span class="${batchMeta.pillClass}">${esc(batchMeta.pillText)}</span>
+            ${ratingPill}
           </div>
-          <span class="wh-batch-chevron">▾</span>
+          <div class="wh-row-sub">${esc(chunk.category)} · ${esc(batchMeta.subDetail)} · ${timeStr}</div>
+          ${notePreview}
         `;
+
+        const chevron = document.createElement("span");
+        chevron.className = "wh-batch-chevron";
+        chevron.textContent = "▾";
+
+        summary.append(thumb, main, chevron);
         details.appendChild(summary);
+
         const inner = document.createElement("div");
         inner.className = "wh-batch-items";
-        chunk.events.forEach((ev) => renderWhRow(ev, inner));
+        chunk.events.forEach((ev) => renderWhRow(ev, inner, true));
         details.appendChild(inner);
         section.appendChild(details);
       }
@@ -9951,6 +10168,28 @@ function closeWatchHistoryModal() {
     saveWatchHistory([]);
     renderWatchHistoryModal();
     showToast("Watch history cleared");
+  });
+
+  const whSearchInput = document.getElementById("watchHistorySearchInput");
+  const whSearchClear = document.getElementById("watchHistorySearchClearBtn");
+  if (whSearchInput) {
+    whSearchInput.addEventListener("input", () => {
+      activeWatchHistorySearch = whSearchInput.value || "";
+      whSearchClear?.classList.toggle("hidden", !activeWatchHistorySearch.length);
+      renderWatchHistoryModal();
+    });
+    whSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        whSearchInput.blur();
+      }
+    });
+  }
+  whSearchClear?.addEventListener("click", () => {
+    activeWatchHistorySearch = "";
+    if (whSearchInput) whSearchInput.value = "";
+    whSearchClear.classList.add("hidden");
+    renderWatchHistoryModal();
   });
 })();
 
@@ -11063,6 +11302,13 @@ function closeWhNoteModal() {
     if (textInput) textInput.value = "";
     if (ratingInput) ratingInput.value = "";
   });
+  document.getElementById("deleteWhEventBtn")?.addEventListener("click", () => {
+    if (!activeWhNoteEventId) return;
+    removeWatchHistoryEvent(activeWhNoteEventId);
+    closeWhNoteModal();
+    renderWatchHistoryModal();
+    showToast("Removed from history");
+  });
   document.getElementById("whNoteForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
     if (!activeWhNoteEventId) return;
@@ -11314,15 +11560,15 @@ setTimeout(() => {
 
 /* ===== v4.1.34: Watch History Streak & Weekly Pace Banner ===== */
 function renderWatchHistoryStreakBanner() {
-  const filtersEl = document.getElementById("watchHistoryFilters");
-  if (!filtersEl) return;
+  const anchorEl = document.getElementById("watchHistorySearchWrap") || document.getElementById("watchHistoryFilters");
+  if (!anchorEl) return;
   const list = typeof loadWatchHistory === "function" ? loadWatchHistory() : [];
   let banner = document.getElementById("whStreakBanner");
   if (!banner) {
     banner = document.createElement("div");
     banner.id = "whStreakBanner";
     banner.className = "wh-streak-banner";
-    filtersEl.insertAdjacentElement("beforebegin", banner);
+    anchorEl.insertAdjacentElement("beforebegin", banner);
   }
   if (!list.length) {
     banner.classList.add("hidden");
@@ -11500,7 +11746,7 @@ if (_origRenderWh) {
 
 
 
-/* ===== v0.9.48: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
+/* ===== v0.9.49: More Button Open-on-Touch + Unified Drill-Down Filters Controller ===== */
 (() => {
   // More button: open immediately on touch/pointerdown instead of release
   const details = document.getElementById("toolsMenuDetails");
