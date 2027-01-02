@@ -1096,14 +1096,17 @@
 
   <div id="nuxWelcomeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nuxWelcomeTitle">
     <section class="modal-card nux-card">
-      <div class="modal-header">
-        <div>
-          <span class="appearance-eyebrow">QUICK START</span>
-          <h2 id="nuxWelcomeTitle">Welcome to Media Tracker</h2>
+      <div class="modal-header nux-header">
+        <div class="nux-brand">
+          <img src="logo.png" alt="Media Tracker" class="nux-logo" />
+          <div>
+            <span class="appearance-eyebrow">QUICK START</span>
+            <h2 id="nuxWelcomeTitle">Media Tracker</h2>
+          </div>
         </div>
         <button type="button" id="nuxSkipBtn" class="icon-close" aria-label="Skip welcome">&times;</button>
       </div>
-      <p class="modal-subtext nux-subtext">Track anime, series, K-dramas, movies, and comics locally on this device—with optional cloud sync when you sign in.</p>
+      <p class="modal-subtext nux-subtext">Track anime, series, K-dramas, movies, and comics locally on this device, with optional cloud sync when you sign in.</p>
       <div class="nux-feature-row" aria-hidden="true">
         <span class="nux-feature-chip">Airing Calendar</span>
         <span class="nux-feature-chip">Tier List</span>
@@ -1112,8 +1115,10 @@
       </div>
       <div class="nux-actions">
         <button type="button" id="nuxDiscoverBtn" class="btn btn-primary btn-full">Browse Discover</button>
-        <button type="button" id="nuxImportBtn" class="btn btn-secondary btn-full">Import Backup</button>
-        <button type="button" id="nuxContinueBtn" class="btn btn-ghost btn-full">Start Blank</button>
+        <div class="nux-actions-row">
+          <button type="button" id="nuxImportBtn" class="btn btn-secondary">Import Backup</button>
+          <button type="button" id="nuxContinueBtn" class="btn btn-ghost">Start Blank</button>
+        </div>
       </div>
     </section>
   </div>
