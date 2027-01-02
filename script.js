@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.65";
+const APP_DISPLAY_VERSION = "0.9.66";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -7550,8 +7550,9 @@ async function quickAddDiscoverItem(item, btnEl) {
   }
   showUndoToast(`Added “${item.title}” to ${planStatus}`, async () => {
     entries = entries.filter((e) => e.id !== newEntry.id);
+    if (typeof removeWatchHistoryEventsByIds === "function") removeWatchHistoryEventsByIds(createdIds);
     renderAll();
-    await persistEntries();
+    await persistEntries({ silent: true });
     if (btnEl) {
       btnEl.textContent = "+ Plan";
       btnEl.classList.remove("saved");
@@ -8461,7 +8462,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0965";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0966";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -10353,6 +10354,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
           if (!target) return;
           target.rating = prevRating;
           target.updatedAt = prevUpdatedAt || Date.now();
+          if (typeof removeWatchHistoryEventsByIds === "function") removeWatchHistoryEventsByIds(createdIds);
           renderAll();
           await persistEntries({ silent: true });
         });
@@ -10361,11 +10363,14 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     document.body.appendChild(wrap);
   };
   const basePersist = persistEntries;
-  persistEntries = async function () {
-    const done = entries.filter((e) => e.status === "Completed" && known.has(e.id) && known.get(e.id) !== "Completed" && !Number(e.rating));
+  persistEntries = async function (opts = {}) {
+    const suppressPrompt = Boolean(opts && (opts.silent || opts.reason === "restore"));
+    const done = suppressPrompt
+      ? []
+      : entries.filter((e) => e.status === "Completed" && known.has(e.id) && known.get(e.id) !== "Completed" && !Number(e.rating));
     entries.forEach((e) => known.set(e.id, e.status));
     if (done.length === 1) setTimeout(() => askRating(done[0].id), 500);
-    return basePersist();
+    return basePersist.apply(this, arguments);
   };
   const baseRender = renderAll;
   renderAll = function () { seed(); return baseRender.apply(this, arguments); };
@@ -10548,9 +10553,10 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
         syncDetailsProgressCard(item);
         renderAll();
         decorate();
-        await persistEntries();
+        const createdIds = await persistEntries();
         showUndoToast(`Started ${item.title} S${alert.seasonNumber}`, async () => {
           Object.assign(item, prev);
+          if (typeof removeWatchHistoryEventsByIds === "function") removeWatchHistoryEventsByIds(createdIds);
           syncDetailsProgressCard(item);
           renderNewSeasonBanner(item);
           renderAll();
@@ -10581,9 +10587,10 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
         box.classList.add("hidden");
         renderAll();
         decorate();
-        await persistEntries();
+        const createdIds = await persistEntries();
         showUndoToast(`Added "${newEntry.title}" to Plan to Watch`, async () => {
           entries = entries.filter((e) => e.id !== newEntry.id);
+          if (typeof removeWatchHistoryEventsByIds === "function") removeWatchHistoryEventsByIds(createdIds);
           renderNewSeasonBanner(item);
           renderAll();
           decorate();
@@ -11463,20 +11470,30 @@ function _whDiffAndLog(opts = {}) {
     }
 
     const notes = [];
+    const curSeason = Number(item.season) || 1;
+    const prevSeason = Number(prev.season) || 1;
     const statusChanged = String(item.status || "") !== prev.status;
+    const seasonChanged = item.category !== "Movie" && !isReadingCategory(item.category) && curSeason !== prevSeason;
     const epChanged = item.category !== "Movie" && curEp !== prev.episode;
     const ratingChanged = curRating !== prev.rating && curRating !== "";
     const tsChanged = curTs !== prev.timestamp && curTs !== "";
     const prevRewatch = Number(prev.rewatches || 0);
     const curRewatch = Number(item.rewatches || item.rewatchCount || 0);
-    const isRewatch = curRewatch > prevRewatch || (prev.status === "Completed" && (epChanged || statusChanged) && item.status !== "Plan to Watch");
+    const rewatchChanged = curRewatch > prevRewatch;
+    const isRewatch = rewatchChanged || (prev.status === "Completed" && (epChanged || seasonChanged || statusChanged) && item.status !== "Plan to Watch");
 
     if (statusChanged) {
       notes.push(`${prev.status || "None"} → ${item.status || "None"}`);
     }
+    if (seasonChanged) {
+      notes.push(`S${prevSeason} → S${curSeason}`);
+    }
     if (epChanged) {
       const unit = isReadingCategory(item.category) ? "Ch" : "Ep";
       notes.push(`${unit} ${prev.episode} → ${curEp}`);
+    }
+    if (rewatchChanged) {
+      notes.push(`Rewatch ×${curRewatch}`);
     }
     if (ratingChanged) {
       notes.push(`Rated ★ ${curRating}`);
@@ -11494,10 +11511,10 @@ function _whDiffAndLog(opts = {}) {
       } else if (isRewatch) {
         kind = "rewatch";
         delta = item.category === "Movie" ? 1 : Math.max(1, epChanged ? curEp - prev.episode : 1);
-      } else if (epChanged) {
+      } else if (epChanged || seasonChanged) {
         kind = "progress";
-        delta = Math.max(0, curEp - prev.episode);
-      } else if (ratingChanged && !statusChanged && !epChanged && !tsChanged) {
+        delta = epChanged ? Math.max(0, curEp - prev.episode) : 0;
+      } else if (ratingChanged && !statusChanged && !epChanged && !seasonChanged && !tsChanged && !rewatchChanged) {
         kind = "rated";
         delta = 0;
       }
@@ -12404,20 +12421,17 @@ function openQuickTimestampEditor(item) {
     e.target.value = normalizeTimestamp(e.target.value);
   });
 
-  const commit = (val) => {
+  const commit = async (val) => {
     const target = entries.find((entry) => entry.id === item.id);
     if (!target) return close();
     const cleaned = normalizeTimestamp(val);
     target.timestamp = cleaned;
     target.updatedAt = Date.now();
-    saveLocalEntries(entries);
-    if (typeof currentUser !== "undefined" && currentUser && typeof saveCloudCache === "function") {
-      saveCloudCache(currentUser.uid, entries);
-    }
-    if (typeof syncEntryToCloud === "function") {
-      syncEntryToCloud(target);
-    }
     renderAll();
+    if (typeof entryDetailsView !== "undefined" && entryDetailsView && !entryDetailsView.classList.contains("hidden") && activeDetailsItemId === target.id && typeof syncDetailsProgressCard === "function") {
+      syncDetailsProgressCard(target);
+    }
+    await persistEntries();
     if (typeof showToast === "function") {
       showToast(cleaned ? `Timestamp updated to ${cleaned}` : "Timestamp cleared");
     }
@@ -12559,11 +12573,18 @@ function openQuickTimestampEditor(item) {
           showToast("No valid entries found in file");
           return;
         }
-        const existingKeys = new Set(entries.map((e) => `${String(e.title).toLowerCase()}__${String(e.category).toLowerCase()}`));
-        const fresh = parsed.filter((p) => !existingKeys.has(`${String(p.title).toLowerCase()}__${String(p.category).toLowerCase()}`));
+        const existingKeys = new Set(entries.map((e) => `${normalizeTitle(e.title)}__${String(e.category).toLowerCase()}`));
+        const fresh = parsed.filter((p) => {
+          const cat = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(p.category) ? p.category : "Anime";
+          return !existingKeys.has(`${normalizeTitle(p.title)}__${cat.toLowerCase()}`);
+        });
         const dupes = parsed.length - fresh.length;
-        const ok = typeof openDialog === "function"
-          ? await openDialog({
+        if (!fresh.length) {
+          showToast(`All ${parsed.length} title(s) are already in your library`);
+          return;
+        }
+        const ok = typeof showDarkDialog === "function"
+          ? await showDarkDialog({
               title: "Import Titles?",
               message: `Found ${parsed.length} title(s): ${fresh.length} new, ${dupes} duplicate(s) skipped. Import now?`,
               buttons: [
@@ -12572,34 +12593,47 @@ function openQuickTimestampEditor(item) {
               ]
             })
           : true;
-        if (!ok || !fresh.length) return;
+        if (!ok) return;
+        const preImportSnapshot = JSON.stringify(entries);
         const now = Date.now();
         fresh.forEach((p, idx) => {
+          const category = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(p.category) ? p.category : "Anime";
+          const status = normalizeStatusForCategory(p.status || "Plan to Watch", category);
+          const rawEp = parseInt(p.episode ?? p.currentEpisode, 10);
+          const totalEp = parsePositiveIntOrNull(p.totalEpisodes);
+          const ratingNum = Number(p.rating);
           entries.push({
             id: `ext_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-            title: p.title,
-            category: p.category || "Anime",
-            status: p.status || "Plan to Watch",
-            currentEpisode: Number(p.currentEpisode) || 0,
-            totalEpisodes: Number(p.totalEpisodes) || 0,
-            rating: p.rating ?? null,
-            notes: "",
+            category,
+            title: String(p.title).trim(),
+            status,
+            season: Math.max(1, parseInt(p.season, 10) || 1),
+            episode: category === "Movie" ? 0 : Math.max(1, Number.isFinite(rawEp) && rawEp > 0 ? rawEp : 1),
+            totalEpisodes: totalEp,
+            apiTotalEpisodes: parsePositiveIntOrNull(p.apiTotalEpisodes) || totalEp,
+            maxSeasons: parsePositiveIntOrNull(p.maxSeasons),
+            timestamp: isReadingCategory(category) ? "" : normalizeTimestamp(p.timestamp),
+            notes: p.notes || "",
             lists: [],
+            poster: upgradePosterUrl(p.poster || ""),
+            externalId: p.externalId || "",
+            rating: Number.isFinite(ratingNum) && ratingNum >= 1 && ratingNum <= 10 ? ratingNum : null,
+            rewatches: Math.max(0, parseInt(p.rewatches, 10) || 0),
+            createdAt: now,
             updatedAt: now
           });
         });
-        const preImportSnapshot = JSON.stringify(entries);
-        if (typeof saveEntries === "function") saveEntries();
-        if (typeof render === "function") render();
+        renderAll();
+        await persistEntries({ silent: true });
         if (typeof showUndoToast === "function") {
-          showUndoToast(`Imported ${fresh.length} title(s)`, () => {
+          showUndoToast(`Imported ${fresh.length} title(s)`, async () => {
             try {
               const restored = JSON.parse(preImportSnapshot);
               if (Array.isArray(restored)) {
                 entries.length = 0;
                 restored.forEach((item) => entries.push(item));
-                if (typeof saveEntries === "function") saveEntries();
-                if (typeof render === "function") render();
+                renderAll();
+                await persistEntries({ silent: true });
                 showToast("Import undone");
               }
             } catch {}
@@ -12854,8 +12888,8 @@ setTimeout(() => {
       return;
     }
     const extraCount = dupGroups.reduce((acc, g) => acc + (g.length - 1), 0);
-    const ok = typeof openDialog === "function"
-      ? await openDialog({
+    const ok = typeof showDarkDialog === "function"
+      ? await showDarkDialog({
           title: "Merge Duplicates?",
           message: `Found ${dupGroups.length} duplicate title(s) (${extraCount} extra copy/copies). Merge and keep the highest progress & rating?`,
           buttons: [
@@ -12873,7 +12907,7 @@ setTimeout(() => {
         kept.push(g[0]);
         return;
       }
-      g.sort((a, b) => (Number(b.currentEpisode) || 0) - (Number(a.currentEpisode) || 0) || (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+      g.sort((a, b) => (Number(b.season) || 1) - (Number(a.season) || 1) || (Number(b.episode) || 0) - (Number(a.episode) || 0) || (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
       const base = { ...g[0] };
       const bestRating = g.map((x) => Number(x.rating)).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => b - a)[0];
       if (bestRating != null) base.rating = bestRating;
@@ -12886,18 +12920,18 @@ setTimeout(() => {
 
     entries.length = 0;
     kept.forEach((item) => entries.push(item));
-    if (typeof saveEntries === "function") saveEntries();
-    if (typeof render === "function") render();
+    renderAll();
+    await persistEntries({ silent: true });
 
     if (typeof showUndoToast === "function") {
-      showUndoToast(`Merged ${extraCount} duplicate(s)`, () => {
+      showUndoToast(`Merged ${extraCount} duplicate(s)`, async () => {
         try {
           const restored = JSON.parse(preSnapshot);
           if (Array.isArray(restored)) {
             entries.length = 0;
             restored.forEach((item) => entries.push(item));
-            if (typeof saveEntries === "function") saveEntries();
-            if (typeof render === "function") render();
+            renderAll();
+            await persistEntries({ silent: true });
             showToast("Duplicate merge undone");
           }
         } catch {}
