@@ -14147,7 +14147,8 @@ if (_origRenderWh) {
       const d = new Date(ms);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     };
-    const uniqueDays = new Set(list.map((ev) => dayKey(ev.at)));
+    const watchList = list.filter((x) => x.kind !== "added");
+    const uniqueDays = new Set(watchList.map((ev) => dayKey(ev.at)));
     let streak = 0;
     const cursor = new Date();
     cursor.setHours(0, 0, 0, 0);
@@ -14157,7 +14158,7 @@ if (_origRenderWh) {
       cursor.setDate(cursor.getDate() - 1);
     }
 
-    const weekCount = list.filter((ev) => ev.at >= Date.now() - 7 * 86400000).length;
+    const weekCount = watchList.filter((ev) => ev.at >= Date.now() - 7 * 86400000).length;
     const completedCount = allEntries.filter((e) => e.status === "Completed").length;
 
     const elStreak = document.getElementById("actStatStreak");
@@ -14166,8 +14167,6 @@ if (_origRenderWh) {
     if (elStreak) elStreak.textContent = String(streak);
     if (elWeek) elWeek.textContent = String(weekCount);
     if (elTitles) elTitles.textContent = String(allEntries.length);
-
-    const watchList = list.filter((x) => x.kind !== "added");
 
     // Live subtitles
     const subHistory = document.getElementById("actSubHistory");
@@ -14198,9 +14197,9 @@ if (_origRenderWh) {
     if (elMeta) elMeta.textContent = `${completedCount} / ${target} completed`;
     if (elFill) elFill.style.width = `${pct}%`;
 
-    // Hide "View all" when there are no logs yet
+    // Hide "View all" when there are no watch logs yet
     if (viewAllBtn) {
-      viewAllBtn.classList.toggle("hidden", !list.length);
+      viewAllBtn.classList.toggle("hidden", !watchList.length);
     }
 
     // Recent activity preview (last 3 watch/progress logs — excludes Added noise)
