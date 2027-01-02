@@ -7422,3 +7422,191 @@ body.modal-open {
   0%, 100% { transform: translate(-50%, 0); }
   50% { transform: translate(-50%, 5px); }
 }
+
+/* ===== v0.9.64: Pick For Me Roulette Modal ===== */
+#pickForMeModal.modal-backdrop {
+  z-index: 360 !important;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(4, 6, 10, 0.84) !important;
+  backdrop-filter: blur(6px);
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+#pickForMeModal .pick-modal-card {
+  width: 100%;
+  max-width: 400px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-radius: 20px;
+  padding: 20px 18px 18px;
+  background:
+    radial-gradient(circle at 18% 0%, rgba(245, 185, 66, 0.14), transparent 56%),
+    var(--surface) !important;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.56);
+}
+#pickForMeModal .icon-close {
+  display: inline-flex !important;
+}
+.pick-modal-header {
+  align-items: center;
+  margin-bottom: 12px;
+}
+#pickForMeHeading {
+  font-size: 1.2rem;
+  line-height: 1.2;
+  margin: 0;
+}
+.pick-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.pick-mode-btn {
+  min-height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.pick-mode-btn.is-active {
+  background: rgba(245, 185, 66, 0.16);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px rgba(245, 185, 66, 0.34);
+}
+.pick-stage {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.pick-stage.is-rolling {
+  animation: pickStagePop 0.22s ease;
+}
+@keyframes pickStagePop {
+  0% { opacity: 0.55; transform: scale(0.97); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.pick-poster-wrap {
+  position: relative;
+  width: 84px;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--surface-3);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+}
+.pick-poster {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pick-poster-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: linear-gradient(180deg, #232838 0%, #131620 100%);
+}
+.pick-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pick-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pick-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.pick-badge.is-accent {
+  color: var(--primary);
+  background: rgba(245, 185, 66, 0.12);
+  border-color: rgba(245, 185, 66, 0.3);
+}
+.pick-title {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.28;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pick-meta {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.pick-pool-hint {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+.pick-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pick-actions-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#pickForMeModal .pick-actions .btn {
+  min-height: 44px;
+  border-radius: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#pickForMeDetailsBtn {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+#pickForMeDetailsBtn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}

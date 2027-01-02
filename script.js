@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.63";
+const APP_DISPLAY_VERSION = "0.9.64";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -570,6 +570,7 @@ function syncModalScrollState() {
   const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
     const nuxOpen = document.getElementById("nuxWelcomeModal") && !document.getElementById("nuxWelcomeModal").classList.contains("hidden");
     const installAppOpen = document.getElementById("installAppModal") && !document.getElementById("installAppModal").classList.contains("hidden");
+    const pickForMeOpen = document.getElementById("pickForMeModal") && !document.getElementById("pickForMeModal").classList.contains("hidden");
     const linkIdOpen = document.getElementById("linkIdModal") && !document.getElementById("linkIdModal").classList.contains("hidden");
     const wtwRegionOpen = document.getElementById("wtwRegionModal") && !document.getElementById("wtwRegionModal").classList.contains("hidden");
     const weeklyGoalOpen = document.getElementById("weeklyGoalModal") && !document.getElementById("weeklyGoalModal").classList.contains("hidden");
@@ -597,6 +598,7 @@ function syncModalScrollState() {
     deleteSheetOpen ||
     nuxOpen ||
     installAppOpen ||
+    pickForMeOpen ||
     linkIdOpen ||
     wtwRegionOpen ||
     weeklyGoalOpen ||
@@ -7735,24 +7737,238 @@ document.getElementById("stepRewatchPlusBtn")?.addEventListener("click", () => {
   el.value = String((parseInt(el.value, 10) || 0) + 1);
 });
 
-document.getElementById("pickForMeBtn")?.addEventListener("click", () => {
+let pickForMeMode = "backlog";
+let pickForMeCurrentItem = null;
+const pickForMeRecentIds = new Set();
+
+function closePickForMeModal() {
+  const modal = document.getElementById("pickForMeModal");
+  if (!modal || modal.classList.contains("hidden")) return;
+  modal.classList.add("hidden");
+  syncModalScrollState();
+}
+
+function getPickForMeScopeEntries() {
   const q = (searchFilterInput?.value || "").trim().toLowerCase();
-  const effectiveStatuses = getEffectiveSelectedStatuses();
-  const pool = entries.filter((item) => {
+  return entries.filter((item) => {
     if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
     if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
-    if (effectiveStatuses.size && !effectiveStatuses.has(item.status)) return false;
-    if (q && !item.title.toLowerCase().includes(q)) return false;
+    if (q && !String(item.title || "").toLowerCase().includes(q)) return false;
     return true;
   });
-  const candidates = pool.length ? pool : entries;
-  if (!candidates.length) {
+}
+
+function getPickForMeCandidates(mode) {
+  const scoped = getPickForMeScopeEntries();
+  const base = scoped.length ? scoped : entries;
+  const isBacklog = (item) => {
+    const st = normalizeStatusForCategory(item.status, item.category);
+    return st === "Plan to Watch" || st === "Plan to Read";
+  };
+  const isUnfinished = (item) => {
+    const st = normalizeStatusForCategory(item.status, item.category);
+    return st !== "Completed" && st !== "Dropped";
+  };
+
+  if (mode === "backlog") {
+    return { list: base.filter(isBacklog), scopedUsed: scoped.length > 0 };
+  }
+  return { list: base.filter(isUnfinished), scopedUsed: scoped.length > 0 };
+}
+
+function renderPickForMeSelection(item, poolSize, modeLabel) {
+  pickForMeCurrentItem = item;
+  const stage = document.getElementById("pickForMeStage");
+  const posterEl = document.getElementById("pickForMePoster");
+  const fallbackEl = document.getElementById("pickForMePosterFallback");
+  const badgesEl = document.getElementById("pickForMeBadges");
+  const titleEl = document.getElementById("pickForMeTitle");
+  const metaEl = document.getElementById("pickForMeMeta");
+  const hintEl = document.getElementById("pickForMePoolHint");
+  const startBtn = document.getElementById("pickForMeStartBtn");
+
+  const normStatus = normalizeStatusForCategory(item.status, item.category);
+  const reading = isReadingCategory(item.category);
+  const rawPoster = item.poster || item.image || item.cover || "";
+  const posterUrl = rawPoster ? upgradePosterUrl(rawPoster) : "";
+
+  if (posterEl && fallbackEl) {
+    fallbackEl.textContent = String(item.title || "?").trim().slice(0, 18);
+    if (posterUrl) {
+      posterEl.onload = () => {
+        posterEl.classList.remove("hidden");
+        fallbackEl.classList.add("hidden");
+      };
+      posterEl.onerror = () => {
+        posterEl.classList.add("hidden");
+        fallbackEl.classList.remove("hidden");
+      };
+      posterEl.alt = item.title || "Poster";
+      posterEl.src = posterUrl;
+      posterEl.classList.remove("hidden");
+      fallbackEl.classList.add("hidden");
+    } else {
+      posterEl.removeAttribute("src");
+      posterEl.classList.add("hidden");
+      fallbackEl.classList.remove("hidden");
+    }
+  }
+
+  if (badgesEl) {
+    badgesEl.innerHTML = "";
+    const catChip = document.createElement("span");
+    catChip.className = "pick-badge is-accent";
+    catChip.textContent = item.category || "Media";
+    badgesEl.appendChild(catChip);
+
+    const statusChip = document.createElement("span");
+    statusChip.className = "pick-badge";
+    statusChip.textContent = normStatus;
+    badgesEl.appendChild(statusChip);
+
+    if (Number(item.rating) > 0) {
+      const ratingChip = document.createElement("span");
+      ratingChip.className = "pick-badge is-accent";
+      ratingChip.textContent = `★ ${item.rating}`;
+      badgesEl.appendChild(ratingChip);
+    }
+  }
+
+  if (titleEl) titleEl.textContent = item.title || "Untitled";
+  if (metaEl) metaEl.textContent = formatCardProgressText(item, normStatus);
+
+  if (hintEl) {
+    const scopeParts = [];
+    if (libraryCategoryFilter !== "All") scopeParts.push(libraryCategoryFilter);
+    if (activeListFilter) {
+      const listObj = customLists.find((l) => l.id === activeListFilter);
+      if (listObj?.name) scopeParts.push(listObj.name);
+    }
+    const scopeTxt = scopeParts.length ? `${scopeParts.join(" · ")} · ` : "";
+    hintEl.textContent = `${scopeTxt}${poolSize} ${poolSize === 1 ? "option" : "options"} in ${modeLabel}`;
+  }
+
+  if (startBtn) {
+    const isActive = normStatus === "Watching" || normStatus === "Reading";
+    if (isActive) {
+      startBtn.textContent = reading ? "Continue Reading" : "Continue Watching";
+    } else {
+      startBtn.textContent = reading ? "Start Reading" : "Start Watching";
+    }
+  }
+
+  if (stage) {
+    stage.classList.remove("is-rolling");
+    void stage.offsetWidth;
+    stage.classList.add("is-rolling");
+  }
+}
+
+function syncPickForMeModeTabs() {
+  document.querySelectorAll("#pickForMeModeTabs .pick-mode-btn").forEach((b) => {
+    const active = b.dataset.pickMode === pickForMeMode;
+    b.classList.toggle("is-active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
+}
+
+function rollPickForMe(preferredMode = pickForMeMode, allowFallback = true) {
+  let mode = preferredMode;
+  let { list } = getPickForMeCandidates(mode);
+  let modeLabel = mode === "backlog" ? "Backlog" : "Unfinished";
+
+  if (!list.length && allowFallback) {
+    const altMode = mode === "backlog" ? "unfinished" : "backlog";
+    const alt = getPickForMeCandidates(altMode);
+    if (alt.list.length) {
+      mode = altMode;
+      list = alt.list;
+      modeLabel = mode === "backlog" ? "Backlog" : "Unfinished";
+    } else {
+      const scoped = getPickForMeScopeEntries();
+      list = scoped.length ? scoped : entries;
+      modeLabel = "Library";
+    }
+  }
+
+  if (!list.length) {
+    showToast(mode === "backlog" ? "No backlog titles in this view" : "No unfinished titles in this view");
+    return false;
+  }
+
+  pickForMeMode = mode;
+  syncPickForMeModeTabs();
+
+  let unseen = list.filter((it) => !pickForMeRecentIds.has(it.id));
+  if (!unseen.length) {
+    pickForMeRecentIds.clear();
+    unseen = list.length > 1 && pickForMeCurrentItem
+      ? list.filter((it) => it.id !== pickForMeCurrentItem.id)
+      : list;
+  }
+  const pick = unseen[Math.floor(Math.random() * unseen.length)];
+  pickForMeRecentIds.add(pick.id);
+  renderPickForMeSelection(pick, list.length, modeLabel);
+  return true;
+}
+
+function openPickForMeModal() {
+  if (!entries.length) {
     showToast("Add a title to your library first");
     return;
   }
-  const pick = candidates[Math.floor(Math.random() * candidates.length)];
-  showToast(`Picked: ${pick.title}`);
-  openDetailsSheet(pick);
+  const modal = document.getElementById("pickForMeModal");
+  if (!modal) return;
+  pickForMeRecentIds.clear();
+  pickForMeCurrentItem = null;
+  const ok = rollPickForMe("backlog", true);
+  if (!ok) return;
+  modal.classList.remove("hidden");
+  syncModalScrollState();
+}
+
+document.getElementById("pickForMeBtn")?.addEventListener("click", openPickForMeModal);
+document.getElementById("closePickForMeBtn")?.addEventListener("click", closePickForMeModal);
+document.getElementById("pickForMeModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "pickForMeModal") closePickForMeModal();
+});
+document.addEventListener("keydown", (e) => {
+  const modal = document.getElementById("pickForMeModal");
+  if (e.key === "Escape" && modal && !modal.classList.contains("hidden")) {
+    e.preventDefault();
+    closePickForMeModal();
+  }
+});
+document.querySelectorAll("#pickForMeModeTabs .pick-mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const nextMode = btn.dataset.pickMode || "backlog";
+    if (nextMode === pickForMeMode) return;
+    pickForMeRecentIds.clear();
+    rollPickForMe(nextMode, false);
+  });
+});
+document.getElementById("pickForMeSpinBtn")?.addEventListener("click", () => {
+  rollPickForMe(pickForMeMode, true);
+});
+document.getElementById("pickForMeDetailsBtn")?.addEventListener("click", () => {
+  const item = pickForMeCurrentItem;
+  closePickForMeModal();
+  if (item) openDetailsSheet(item);
+});
+document.getElementById("pickForMeStartBtn")?.addEventListener("click", async () => {
+  const item = pickForMeCurrentItem;
+  if (!item) return;
+  const normStatus = normalizeStatusForCategory(item.status, item.category);
+  const reading = isReadingCategory(item.category);
+  if (normStatus !== "Watching" && normStatus !== "Reading") {
+    item.status = normalizeStatusForCategory("Watching", item.category);
+    item.updatedAt = Date.now();
+    renderAll();
+    await persistEntries();
+    showToast(`${reading ? "Started reading" : "Started watching"}: ${item.title}`);
+  }
+  closePickForMeModal();
+  openDetailsSheet(item);
 });
 
 let activeStatsRatingFilter = null;
@@ -8216,7 +8432,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0963";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0964";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -10037,7 +10253,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     ["libraryFiltersModal", "closeLibraryFiltersBtn"], ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
     ["whNoteModal", "closeWhNoteBtn"], ["watchHistoryModal", "closeWatchHistoryBtn"],
     ["recapModal", "closeRecapBtn"], ["activityHubModal", "activityHubBackBtn"],
-    ["installAppModal", "closeInstallAppBtn"], ["nuxWelcomeModal", "nuxSkipBtn"],
+    ["installAppModal", "closeInstallAppBtn"], ["pickForMeModal", "closePickForMeBtn"], ["nuxWelcomeModal", "nuxSkipBtn"],
     ["tierSharePreviewModal", "closeTierSharePreviewBtn"], ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
     ["listsModal", "closeListsBtn"], ["authModal", "closeAuthBtn"],
     ["discoverView", "mobileLibraryNavBtn"], ["bulkCancelBtn", "bulkCancelBtn"]
@@ -13595,9 +13811,10 @@ function maybeShowNuxWelcomeModal() {
   if (typeof syncModalScrollState === "function") syncModalScrollState();
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+function initNuxWelcomeModal() {
   const modal = document.getElementById("nuxWelcomeModal");
-  if (!modal) return;
+  if (!modal || modal.dataset.nuxBound === "1") return;
+  modal.dataset.nuxBound = "1";
 
   document.getElementById("nuxSkipBtn")?.addEventListener("click", () => closeNuxWelcomeModal(true));
   document.getElementById("nuxContinueBtn")?.addEventListener("click", () => closeNuxWelcomeModal(true));
@@ -13611,12 +13828,21 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   document.getElementById("nuxImportBtn")?.addEventListener("click", () => {
     closeNuxWelcomeModal(true);
-    const importBtn = document.getElementById("importJsonBtn");
-    const importInput = document.getElementById("importJsonInput");
-    if (importBtn) importBtn.click();
-    else if (importInput) importInput.click();
+    const btnEl = document.getElementById("importBtn");
+    const inputEl = document.getElementById("importFileInput");
+    if (btnEl) btnEl.click();
+    else if (inputEl) {
+      inputEl.value = "";
+      inputEl.click();
+    }
   });
 
   // Show only on genuinely empty first-time installs after initial state hydration
   setTimeout(maybeShowNuxWelcomeModal, 350);
-});
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initNuxWelcomeModal);
+} else {
+  initNuxWelcomeModal();
+}
