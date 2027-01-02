@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.74";
+const APP_DISPLAY_VERSION = "0.9.75";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -2535,7 +2535,9 @@ async function searchShowsCombined(query, category, signal) {
   });
 
   const picked = entriesList.filter(({ show }) => {
-    if (!show) return category !== "K-Drama";
+    // Do not let IMDb-only titles without country/language metadata enter Series;
+    // TVMaze must positively identify them as non-Korean shows.
+    if (!show) return false;
     if (category === "K-Drama") {
       return isKoreanShow(show) && show.type !== "Animation" && !NON_DRAMA_TYPES.has(show.type);
     }
@@ -2582,8 +2584,9 @@ async function searchShowsTVMaze(query, category, signal) {
 // ---------- 3. Movie: IMDb JSONP -> iTunes JSONP -> Wikipedia ----------
 function mapIMDbResults(json) {
   const movieTypes = new Set(["feature", "movie", "tvMovie", "video"]);
+  const nonFilmVideoTitle = /\b(reaction|trailer|teaser|behind the scenes|featurette|clip|interview|music video|gameplay|walkthrough|recap|review)\b/i;
   return (json?.d || [])
-    .filter((r) => r && r.l && String(r.id || "").startsWith("tt") && movieTypes.has(r.qid))
+    .filter((r) => r && r.l && String(r.id || "").startsWith("tt") && movieTypes.has(r.qid) && !(r.qid === "video" && nonFilmVideoTitle.test(r.l)))
     .map((r) => {
       const rawImg = Array.isArray(r.i) ? r.i[0] : (r.i?.imageUrl || "");
       const thumbUrl = rawImg
@@ -2733,25 +2736,48 @@ async function fetchJikanAnimeEpisodeFallback(title, signal) {
 }
 
 
-// ---------- v0.9.74 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
+// ---------- v0.9.75 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
 function mergeUniqueResults(primary = [], secondary = [], limit = 16) {
-  const seen = new Set();
   const out = [];
-  const normKey = (item) => {
-    const t = typeof normalizeTitle === "function" ? normalizeTitle(item.title) : String(item.title || "").toLowerCase().trim();
-    const y = String(item.releaseYear || "").match(/\d{4}/)?.[0] || String(item.meta || "").match(/\d{4}/)?.[0] || "";
-    return `${t}|${y}`;
+  const getYear = (item) => String(item?.releaseYear || "").match(/\d{4}/)?.[0] || String(item?.meta || "").match(/\d{4}/)?.[0] || "";
+  const getPosterCandidates = (item) => [...new Set([
+    ...(Array.isArray(item?.posterCandidates) ? item.posterCandidates : []),
+    item?.poster || ""
+  ].map((url) => secureUrl(String(url || "").trim())).filter(Boolean))];
+  const sameItem = (a, b) => {
+    if (a.externalId && b.externalId && a.externalId === b.externalId) return true;
+    const ta = normalizeTitle(a.title);
+    const tb = normalizeTitle(b.title);
+    if (!ta || ta !== tb) return false;
+    const ya = getYear(a);
+    const yb = getYear(b);
+    return !ya || !yb || ya === yb;
   };
+
   for (const item of [...primary, ...secondary]) {
-    if (!item || !item.title) continue;
-    const idKey = item.externalId && item.externalId.startsWith("imdb_") ? item.externalId : "";
-    const k = idKey || normKey(item);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(item);
-    if (out.length >= limit) break;
+    if (!item || !String(item.title || "").trim()) continue;
+    const existing = out.find((candidate) => sameItem(candidate, item));
+    if (!existing) {
+      const candidates = getPosterCandidates(item);
+      out.push({ ...item, poster: item.poster || candidates[0] || "", posterCandidates: candidates });
+      continue;
+    }
+
+    const candidates = [...new Set([...getPosterCandidates(existing), ...getPosterCandidates(item)])];
+    // Keep the first provider's title and identity, but prefer a TVMaze ID for
+    // Series because it resolves directly to the matching show details.
+    if (String(item.externalId || "").startsWith("tvmaze_") && !String(existing.externalId || "").startsWith("tvmaze_")) {
+      existing.externalId = item.externalId;
+    } else if (!existing.externalId && item.externalId) {
+      existing.externalId = item.externalId;
+    }
+    if (!existing.poster && item.poster) existing.poster = item.poster;
+    if (!existing.releaseYear && item.releaseYear) existing.releaseYear = item.releaseYear;
+    if (!existing.meta && item.meta) existing.meta = item.meta;
+    if (!existing.genres?.length && item.genres?.length) existing.genres = item.genres;
+    existing.posterCandidates = candidates;
   }
-  return out;
+  return out.slice(0, limit);
 }
 
 async function searchMoviesCinemeta(query, signal) {
@@ -2830,9 +2856,9 @@ async function searchShowsIMDbCinemetaTVMaze(query, category, signal) {
   const cineItems = cineRes.status === "fulfilled" ? cineRes.value : [];
   const tvItems = tvRes.status === "fulfilled" ? (Array.isArray(tvRes.value) ? tvRes.value : (tvRes.value?.items || [])) : [];
 
-  // Korean-drama classification must be positively verified. IMDb and Cinemeta
-  // search records do not reliably expose country/language, so never let them
-  // introduce unverified titles into the K-Drama tab.
+  // TVMaze supplies the language/country metadata needed to keep Korean dramas
+  // out of Series. IMDb/Cinemeta are used as poster/metadata supplements only
+  // when they identify the same TVMaze result; they cannot add unclassified shows.
   if (category === "K-Drama") return tvItems;
 
   const normQ = normalizeTitle(query);
@@ -2841,8 +2867,16 @@ async function searchShowsIMDbCinemetaTVMaze(query, category, signal) {
     if (!title || !normQ) return false;
     return title.includes(normQ) || normQ.split(" ").filter(Boolean).every((token) => title.split(" ").some((part) => part.startsWith(token)));
   };
-  const primary = mergeUniqueResults(imdbItems.filter(relevant), cineItems.filter(relevant), 16);
-  return mergeUniqueResults(primary, tvItems.filter(relevant), 16);
+  const matchesKnownShow = (candidate) => tvItems.some((known) => {
+    if (normalizeTitle(known.title) !== normalizeTitle(candidate.title)) return false;
+    const a = String(known.releaseYear || "").match(/\d{4}/)?.[0] || "";
+    const b = String(candidate.releaseYear || "").match(/\d{4}/)?.[0] || "";
+    return !a || !b || a === b;
+  });
+  const knownIMDb = imdbItems.filter((item) => relevant(item) && matchesKnownShow(item));
+  const knownCinemeta = cineItems.filter((item) => relevant(item) && matchesKnownShow(item));
+  const primary = mergeUniqueResults(tvItems.filter(relevant), knownIMDb, 16);
+  return mergeUniqueResults(primary, knownCinemeta, 16);
 }
 
 async function searchComicKitsu(query, signal) {
@@ -3977,7 +4011,7 @@ async function fetchMovieRichDetails(item, signal) {
         }
       }
 
-      const movieTypes = new Set(["feature", "movie", "tvMovie", "video"]);
+      const movieTypes = new Set(["feature", "movie", "tvMovie"]);
       const baseTitle = extractFranchiseBase(item.title);
       const normCurrent = normalizeTitle(item.title);
       relations = allHits
@@ -7601,7 +7635,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js?v=0.9.74").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.75").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -8370,8 +8404,18 @@ async function fetchDiscoverForCategory(cat) {
   return [];
 }
 
+function findExactDiscoverLibraryEntry(item) {
+  const title = normalizeTitle(item?.title || "");
+  if (!title) return null;
+  return entries.find((entry) => {
+    if (entry.category !== item.category) return false;
+    if (item.externalId && entry.externalId && item.externalId === entry.externalId) return true;
+    return getEntryAllNormalizedTitles(entry).includes(title);
+  }) || null;
+}
+
 function isItemInLibrary(item) {
-  return Boolean(findMatchingEntry({ title: item.title, category: item.category, externalId: item.externalId }));
+  return Boolean(findExactDiscoverLibraryEntry(item));
 }
 
 async function quickAddDiscoverItem(item, btnEl) {
@@ -8452,7 +8496,28 @@ function renderDiscoverShelves(shelves) {
         img.alt = item.title;
         img.loading = "lazy";
         img.referrerPolicy = "no-referrer";
-        img.onerror = () => {
+        const posterCandidates = [...new Set([...(item.posterCandidates || []), item.poster].map((url) => secureUrl(url)).filter(Boolean))];
+        let posterIndex = 0;
+        let posterFallbackTried = false;
+        img.onerror = async () => {
+          posterIndex += 1;
+          if (posterIndex < posterCandidates.length) {
+            item.poster = posterCandidates[posterIndex];
+            img.src = posterCandidates[posterIndex];
+            return;
+          }
+          if (!posterFallbackTried && item.externalId) {
+            posterFallbackTried = true;
+            try {
+              const fallback = await resolveDiscoverPosterFallback(item, new AbortController().signal);
+              if (fallback && !posterCandidates.includes(fallback)) {
+                posterCandidates.push(fallback);
+                item.poster = fallback;
+                img.src = fallback;
+                return;
+              }
+            } catch {}
+          }
           img.remove();
           const fb = document.createElement("div");
           fb.className = "grid-poster-fallback";
@@ -8507,16 +8572,9 @@ function renderDiscoverShelves(shelves) {
       card.appendChild(metaEl);
 
       card.addEventListener("click", () => {
-        const candidate = { title: item.title, category: item.category, externalId: item.externalId };
-        const normTitle = normalizeTitle(item.title);
         // Discover may show related franchise titles (spin-offs, specials, etc.).
-        // Only open a Library entry when its identity or full normalized title
-        // matches exactly; franchise similarity is not an identity match.
-        const exactMatch = entries.find((entry) => {
-          if (entry.category !== item.category) return false;
-          if (item.externalId && entry.externalId) return item.externalId === entry.externalId;
-          return getEntryAllNormalizedTitles(entry).includes(normTitle);
-        });
+        // Only exact identity/title matches open an existing Library entry.
+        const exactMatch = findExactDiscoverLibraryEntry(item);
         if (exactMatch) {
           openDetailsSheet(exactMatch);
         } else {
@@ -10941,13 +10999,14 @@ async function runDiscoverSearch(query, cat) {
       titleEnglish: it.titleEnglish || "",
       titleRomaji: it.titleRomaji || "",
       category: it.isMovie ? "Movie" : searchCat,
-      poster: upgradePosterUrl(it.poster || ""),
+      poster: upgradePosterUrl(it.poster || (Array.isArray(it.posterCandidates) ? it.posterCandidates[0] : "") || ""),
+      posterCandidates: [...new Set([...(Array.isArray(it.posterCandidates) ? it.posterCandidates : []), it.poster || ""].map((url) => upgradePosterUrl(url)).filter(Boolean))],
       externalId: it.externalId || "",
       totalEpisodes: it.totalEpisodes || null,
       year: String(it.releaseYear || it.year || "").match(/\d{4}/)?.[0] || String(it.meta || "").match(/\d{4}/)?.[0] || "",
       score: "",
       isAdult: Boolean(it.isAdult),
-      isMovie: Boolean(it.isMovie),
+      isMovie: searchCat === "Movie" || Boolean(it.isMovie),
     })).filter((it) => {
       if (!it.title) return false;
       const normalizedTitle = normalizeTitle(it.title);
@@ -10966,24 +11025,32 @@ async function runDiscoverSearch(query, cat) {
       if (poster) it.poster = poster;
     }));
 
-    // 1. Deduplicate by normalized title + category, preferring entries with a poster and known year
+    // 1. Merge only exact titles in the same category. If both years are known,
+    // keep different releases separate; a missing year may be filled by another provider.
     const byKey = new Map();
     for (const it of mapped) {
-      const k = `${it.category}|${normalizeTitle(it.title)}|${it.year || "unknown-year"}`;
-      const existing = byKey.get(k);
+      const titleKey = `${it.category}|${normalizeTitle(it.title)}`;
+      const matches = byKey.get(titleKey) || [];
+      const existing = matches.find((candidate) => !candidate.year || !it.year || candidate.year === it.year);
       if (!existing) {
-        byKey.set(k, it);
+        matches.push({ ...it, posterCandidates: [...new Set([...(it.posterCandidates || []), it.poster].filter(Boolean))] });
+        byKey.set(titleKey, matches);
         continue;
       }
+      const candidates = [...new Set([...(existing.posterCandidates || []), ...(it.posterCandidates || []), existing.poster, it.poster].filter(Boolean))];
       const existingScore = (existing.poster ? 2 : 0) + (existing.year ? 1 : 0) + (existing.externalId.startsWith("imdb_") ? 1 : 0);
       const candScore = (it.poster ? 2 : 0) + (it.year ? 1 : 0) + (it.externalId.startsWith("imdb_") ? 1 : 0);
       if (candScore > existingScore) {
-        byKey.set(k, it);
+        Object.assign(existing, it);
       }
+      if (!existing.year && it.year) existing.year = it.year;
+      if (!existing.poster && it.poster) existing.poster = it.poster;
+      existing.posterCandidates = candidates;
     }
+    const mergedResults = Array.from(byKey.values()).flat();
 
     // 2. Drop junk/audiobook/podcast entries without posters, and drop posterless rows when good matches exist
-    let deduped = Array.from(byKey.values()).filter((it) => {
+    let deduped = mergedResults.filter((it) => {
       if (!it.poster && junkRe.test(it.title)) return false;
       return true;
     });
@@ -11111,9 +11178,9 @@ const origQuickAddDiscoverItem = quickAddDiscoverItem;
 quickAddDiscoverItem = async function guardedQuickAddDiscoverItem(item, btnEl) {
   const res = await origQuickAddDiscoverItem(item, btnEl);
   if (item?.isAdult) {
-    const match = findMatchingEntry({ title: item.title, category: item.category, externalId: item.externalId });
-    if (match?.match) {
-      match.match.isAdult = true;
+    const match = findExactDiscoverLibraryEntry(item);
+    if (match) {
+      match.isAdult = true;
       await persistEntries();
     }
   }
