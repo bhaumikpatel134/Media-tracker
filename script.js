@@ -10881,20 +10881,65 @@ async function runDiscoverSearch(query, cat) {
     const searchCat = (cat === "Animated") ? "Movie" : cat;
     const out = await runSources(sourcesForCategory(searchCat, q), ctrl.signal);
     const rawItems = Array.isArray(out) ? out : (out?.items || []);
-    const filtered = applyNsfwModeToDiscoverItems(rawItems).map((it) => ({
-      title: it.title,
+    const normQ = normalizeTitle(q);
+    const junkRe = /\b(audiobook|podcast|reaction|stories|sessions|moments|unofficial|parody|botnik|fan\s*film|school of hell)\b/i;
+
+    const mapped = applyNsfwModeToDiscoverItems(rawItems).map((it) => ({
+      title: String(it.title || "").trim(),
       titleEnglish: it.titleEnglish || "",
       titleRomaji: it.titleRomaji || "",
       category: it.isMovie ? "Movie" : searchCat,
-      poster: it.poster || "",
+      poster: upgradePosterUrl(it.poster || ""),
       externalId: it.externalId || "",
       totalEpisodes: it.totalEpisodes || null,
-      year: "",
+      year: String(it.releaseYear || it.year || "").match(/\d{4}/)?.[0] || String(it.meta || "").match(/\d{4}/)?.[0] || "",
       score: "",
       isAdult: Boolean(it.isAdult),
       isMovie: Boolean(it.isMovie),
-    }));
-    renderDiscoverShelves(filtered.length ? [{ key: "search", title: `Results for “${q}”`, items: filtered }] : []);
+    })).filter((it) => it.title);
+
+    // 1. Deduplicate by normalized title + category, preferring entries with a poster and known year
+    const byKey = new Map();
+    for (const it of mapped) {
+      const k = `${it.category}|${normalizeTitle(it.title)}`;
+      const existing = byKey.get(k);
+      if (!existing) {
+        byKey.set(k, it);
+        continue;
+      }
+      const existingScore = (existing.poster ? 2 : 0) + (existing.year ? 1 : 0) + (existing.externalId.startsWith("imdb_") ? 1 : 0);
+      const candScore = (it.poster ? 2 : 0) + (it.year ? 1 : 0) + (it.externalId.startsWith("imdb_") ? 1 : 0);
+      if (candScore > existingScore) {
+        byKey.set(k, it);
+      }
+    }
+
+    // 2. Drop junk/audiobook/podcast entries without posters, and drop posterless rows when good matches exist
+    let deduped = Array.from(byKey.values()).filter((it) => {
+      if (!it.poster && junkRe.test(it.title)) return false;
+      return true;
+    });
+    const withPosters = deduped.filter((it) => Boolean(it.poster));
+    if (withPosters.length >= 2) {
+      deduped = withPosters;
+    }
+
+    // 3. Pin exact matches first, then prefix matches, then titles with posters
+    deduped.sort((a, b) => {
+      const na = normalizeTitle(a.title);
+      const nb = normalizeTitle(b.title);
+      const rank = (n, item) => {
+        if (n === normQ) return 0;
+        if (n.startsWith(normQ + " ")) return 1;
+        if (n.includes(normQ)) return item.poster ? 2 : 4;
+        return item.poster ? 3 : 5;
+      };
+      const diff = rank(na, a) - rank(nb, b);
+      if (diff !== 0) return diff;
+      return (b.poster ? 1 : 0) - (a.poster ? 1 : 0);
+    });
+
+    renderDiscoverShelves(deduped.length ? [{ key: "search", title: `Results for “${q}”`, items: deduped }] : []);
   } catch (err) {
     if (err?.name === "AbortError") return;
     container.innerHTML = `<div class="discover-loading">Search unavailable right now.</div>`;
