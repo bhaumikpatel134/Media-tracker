@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.70";
+const APP_DISPLAY_VERSION = "0.9.71";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -181,6 +181,7 @@ const categoryTabs = document.getElementById("categoryTabs");
 const mediaForm = document.getElementById("mediaForm");
 const editEntryId = document.getElementById("editEntryId");
 const selectedPoster = document.getElementById("selectedPoster");
+const posterUrlInput = document.getElementById("posterUrlInput");
 const selectedExternalId = document.getElementById("selectedExternalId");
 const selectedTotalEpisodes = document.getElementById("selectedTotalEpisodes");
 const selectedApiTotalEpisodes = document.getElementById("selectedApiTotalEpisodes");
@@ -2803,23 +2804,24 @@ async function fetchUpdatedMetadataForEntry(item) {
   if (!rawItems || !rawItems.length) return null;
 
   const normTarget = normalizeTitle(item.title);
-  const bestMatch =
+  const exactMatch =
     rawItems.find((r) => item.externalId && r.externalId === item.externalId) ||
     rawItems.find((r) =>
       normalizeTitle(r.title) === normTarget ||
       normalizeTitle(r.titleRomaji) === normTarget ||
       normalizeTitle(r.titleEnglish) === normTarget
-    ) ||
-    rawItems[0];
+    );
+  const bestMatch = exactMatch || rawItems[0];
 
   if (!bestMatch) return null;
+  const unsureMovie = item.category === "Movie" && !exactMatch;
 
   const isComic = item.category === "Comic";
   const patch = {
     titleEnglish: String(bestMatch.titleEnglish || item.titleEnglish || "").trim(),
     titleRomaji: String(bestMatch.titleRomaji || item.titleRomaji || "").trim(),
-    poster: upgradePosterUrl(bestMatch.poster || item.poster || ""),
-    externalId: bestMatch.externalId || item.externalId || "",
+    poster: upgradePosterUrl((unsureMovie ? "" : bestMatch.poster) || item.poster || ""),
+    externalId: (unsureMovie ? "" : bestMatch.externalId) || item.externalId || "",
     totalEpisodes: bestMatch.totalEpisodes ?? item.totalEpisodes ?? null,
     maxSeasons: item.maxSeasons ?? null,
     genres: normalizeGenresArray(bestMatch.genres),
@@ -2910,7 +2912,7 @@ async function refreshSingleEntryMetadata(item, silent = false) {
     if ((item.category === "Anime" || item.category === "Comic") && (item.titleEnglish || item.titleRomaji)) {
       if (applyTitleLanguageToEntry(item)) didUpdate = true;
     }
-    if (patch.poster && patch.poster !== item.poster) {
+    if (!item.posterCustom && patch.poster && patch.poster !== item.poster) {
       item.poster = patch.poster;
       didUpdate = true;
     }
@@ -4615,6 +4617,7 @@ function openAddSheetWithPrefill(prefill) {
   renderEntryListChoices([]);
   setSheetDisplayMode("add");
   applyCategoryLayout(prefill.category || "Anime", false);
+  posterUrlInput.value = "";
   titleInput.value = prefill.title || "";
   const hdPoster = upgradePosterUrl(prefill.poster || "");
   selectedPoster.value = hdPoster;
@@ -4637,6 +4640,7 @@ function openAddSheetWithPrefill(prefill) {
 function resetSheetForm(keepCategoryAndStatus = false) {
   const prevStatus = statusSelectValueInput ? statusSelectValueInput.value : "";
   editEntryId.value = "";
+  posterUrlInput.value = "";
   selectedPoster.value = "";
   selectedExternalId.value = "";
   selectedTotalEpisodes.value = "";
@@ -4705,6 +4709,7 @@ async function openEditSheet(item) {
   applyCategoryLayout(item.category, false);
 
   editEntryId.value = item.id;
+  posterUrlInput.value = item.posterCustom ? item.poster || "" : "";
   titleInput.value = item.title;
   const hdPoster = upgradePosterUrl(item.poster);
   selectedPoster.value = hdPoster;
@@ -4897,6 +4902,12 @@ async function handleSaveEntry(addAnother = false) {
     cleanEp = resolvedTotalEp;
   }
 
+  const customPosterUrl = posterUrlInput.value.trim();
+  if (customPosterUrl && !/^https?:\/\/\S+$/i.test(customPosterUrl)) {
+    showToast("Poster URL must start with http:// or https://");
+    return;
+  }
+
   const entryData = {
     id: isEditing ? editEntryId.value : `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     category: activeCategory,
@@ -4923,7 +4934,8 @@ async function handleSaveEntry(addAnother = false) {
     createdAt: existingItem?.createdAt || existingItem?.updatedAt || Date.now(),
     notes: notesInput.value.trim(),
     lists: selectedEntryLists(),
-    poster: upgradePosterUrl(selectedPoster.value || existingItem?.poster || ""),
+    poster: customPosterUrl || upgradePosterUrl(existingItem?.posterCustom ? (selectedPoster.value === upgradePosterUrl(existingItem.poster) ? "" : selectedPoster.value) : selectedPoster.value || existingItem?.poster || ""),
+    posterCustom: Boolean(customPosterUrl),
     externalId: selectedExternalId.value || existingItem?.externalId || "",
     genres: selectedMetaDraft.genres.length
       ? selectedMetaDraft.genres.slice(0, 8)
@@ -4938,6 +4950,10 @@ async function handleSaveEntry(addAnother = false) {
   };
 
   const dup = findMatchingEntry(entryData, editEntryId.value);
+  if (dup && dup.match.posterCustom && !entryData.posterCustom) {
+    entryData.poster = dup.match.poster;
+    entryData.posterCustom = true;
+  }
   if (dup) {
     if (dup.reason === "exact") {
       if (!entriesHaveProgressDiff(dup.match, entryData)) {
@@ -7374,7 +7390,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js?v=0.9.70").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.71").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -9039,7 +9055,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0970";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0971";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -13206,6 +13222,26 @@ function openQuickTimestampEditor(item) {
         if (!parsed.length) {
           showToast("No valid entries found in file");
           return;
+        }
+        if (file.name.toLowerCase().endsWith(".csv")) {
+          const target = await showDarkDialog({
+            title: "Import As",
+            message: `Where should these ${parsed.length} title(s) go? Auto uses the type column, or Anime if there is none.`,
+            buttons: ["Auto", "Anime", "Series", "K-Drama", "Movie", "Comic"].map((label) => ({
+              label,
+              value: label,
+              variant: label === "Auto" ? "btn-primary" : "btn-secondary"
+            }))
+          });
+          if (!target) return;
+          if (target !== "Auto") {
+            parsed = parsed.map((p) => ({
+              ...p,
+              category: target,
+              // A MyAnimeList anime ID is not valid for a comic, and the reverse
+              externalId: (p.category === "Comic") === (target === "Comic") ? p.externalId : ""
+            }));
+          }
         }
         const existingKeys = new Set();
         const existingExtIds = new Set();
