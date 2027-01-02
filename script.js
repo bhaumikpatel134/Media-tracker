@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.76";
+const APP_DISPLAY_VERSION = "0.9.77";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -2773,7 +2773,7 @@ async function fetchJikanAnimeEpisodeFallback(title, signal) {
 }
 
 
-// ---------- v0.9.76 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
+// ---------- v0.9.77 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
 function mergeUniqueResults(primary = [], secondary = [], limit = 16) {
   const out = [];
   const getYear = (item) => String(item?.releaseYear || "").match(/\d{4}/)?.[0] || String(item?.meta || "").match(/\d{4}/)?.[0] || "";
@@ -7591,7 +7591,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js?v=0.9.76").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.77").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -8336,10 +8336,22 @@ async function fetchDiscoverForCategory(cat) {
 function findExactDiscoverLibraryEntry(item) {
   const title = normalizeTitle(item?.title || "");
   if (!title) return null;
+  const itemExt = String(item?.externalId || "").trim();
+  const itemYear = String(item?.releaseYear || item?.year || "").trim();
   return entries.find((entry) => {
     if (entry.category !== item.category) return false;
-    if (item.externalId && entry.externalId && item.externalId === entry.externalId) return true;
-    return getEntryAllNormalizedTitles(entry).includes(title);
+    const entryExt = String(entry?.externalId || "").trim();
+    if (itemExt && entryExt) {
+      return itemExt === entryExt;
+    }
+    if (!getEntryAllNormalizedTitles(entry).includes(title)) return false;
+    if (item.category === "Movie") {
+      const entryYear = String(entry?.releaseYear || entry?.year || "").trim();
+      if (itemYear && entryYear) {
+        return itemYear === entryYear;
+      }
+    }
+    return true;
   }) || null;
 }
 
@@ -8367,6 +8379,7 @@ async function quickAddDiscoverItem(item, btnEl) {
     notes: "",
     poster: item.poster || "",
     externalId: item.externalId || "",
+    releaseYear: item.releaseYear || item.year || "",
     lists: [],
     updatedAt: now,
     createdAt: now,
