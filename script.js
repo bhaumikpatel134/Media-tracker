@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.64";
+const APP_DISPLAY_VERSION = "0.9.65";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -7739,7 +7739,10 @@ document.getElementById("stepRewatchPlusBtn")?.addEventListener("click", () => {
 
 let pickForMeMode = "backlog";
 let pickForMeCurrentItem = null;
-const pickForMeRecentIds = new Set();
+const pickForMeTabState = {
+  backlog: { item: null, recentIds: new Set() },
+  inprogress: { item: null, recentIds: new Set() }
+};
 
 function closePickForMeModal() {
   const modal = document.getElementById("pickForMeModal");
@@ -7758,6 +7761,10 @@ function getPickForMeScopeEntries() {
   });
 }
 
+function getPickForMeModeLabel(mode) {
+  return mode === "backlog" ? "Backlog" : "In Progress";
+}
+
 function getPickForMeCandidates(mode) {
   const scoped = getPickForMeScopeEntries();
   const base = scoped.length ? scoped : entries;
@@ -7765,15 +7772,15 @@ function getPickForMeCandidates(mode) {
     const st = normalizeStatusForCategory(item.status, item.category);
     return st === "Plan to Watch" || st === "Plan to Read";
   };
-  const isUnfinished = (item) => {
+  const isInProgress = (item) => {
     const st = normalizeStatusForCategory(item.status, item.category);
-    return st !== "Completed" && st !== "Dropped";
+    return st === "Watching" || st === "Reading" || st === "On Hold";
   };
 
   if (mode === "backlog") {
     return { list: base.filter(isBacklog), scopedUsed: scoped.length > 0 };
   }
-  return { list: base.filter(isUnfinished), scopedUsed: scoped.length > 0 };
+  return { list: base.filter(isInProgress), scopedUsed: scoped.length > 0 };
 }
 
 function renderPickForMeSelection(item, poolSize, modeLabel) {
@@ -7849,9 +7856,10 @@ function renderPickForMeSelection(item, poolSize, modeLabel) {
   }
 
   if (startBtn) {
-    const isActive = normStatus === "Watching" || normStatus === "Reading";
-    if (isActive) {
+    if (normStatus === "Watching" || normStatus === "Reading") {
       startBtn.textContent = reading ? "Continue Reading" : "Continue Watching";
+    } else if (normStatus === "On Hold") {
+      startBtn.textContent = reading ? "Resume Reading" : "Resume Watching";
     } else {
       startBtn.textContent = reading ? "Start Reading" : "Start Watching";
     }
@@ -7873,17 +7881,17 @@ function syncPickForMeModeTabs() {
 }
 
 function rollPickForMe(preferredMode = pickForMeMode, allowFallback = true) {
-  let mode = preferredMode;
+  let mode = preferredMode === "inprogress" ? "inprogress" : "backlog";
   let { list } = getPickForMeCandidates(mode);
-  let modeLabel = mode === "backlog" ? "Backlog" : "Unfinished";
+  let modeLabel = getPickForMeModeLabel(mode);
 
   if (!list.length && allowFallback) {
-    const altMode = mode === "backlog" ? "unfinished" : "backlog";
+    const altMode = mode === "backlog" ? "inprogress" : "backlog";
     const alt = getPickForMeCandidates(altMode);
     if (alt.list.length) {
       mode = altMode;
       list = alt.list;
-      modeLabel = mode === "backlog" ? "Backlog" : "Unfinished";
+      modeLabel = getPickForMeModeLabel(mode);
     } else {
       const scoped = getPickForMeScopeEntries();
       list = scoped.length ? scoped : entries;
@@ -7892,24 +7900,44 @@ function rollPickForMe(preferredMode = pickForMeMode, allowFallback = true) {
   }
 
   if (!list.length) {
-    showToast(mode === "backlog" ? "No backlog titles in this view" : "No unfinished titles in this view");
+    showToast(`No ${getPickForMeModeLabel(mode)} titles in this view`);
     return false;
   }
 
   pickForMeMode = mode;
   syncPickForMeModeTabs();
 
-  let unseen = list.filter((it) => !pickForMeRecentIds.has(it.id));
+  const tabState = pickForMeTabState[mode];
+  let unseen = list.filter((it) => !tabState.recentIds.has(it.id));
   if (!unseen.length) {
-    pickForMeRecentIds.clear();
-    unseen = list.length > 1 && pickForMeCurrentItem
-      ? list.filter((it) => it.id !== pickForMeCurrentItem.id)
+    tabState.recentIds.clear();
+    unseen = list.length > 1 && tabState.item
+      ? list.filter((it) => it.id !== tabState.item.id)
       : list;
   }
   const pick = unseen[Math.floor(Math.random() * unseen.length)];
-  pickForMeRecentIds.add(pick.id);
+  tabState.recentIds.add(pick.id);
+  tabState.item = pick;
   renderPickForMeSelection(pick, list.length, modeLabel);
   return true;
+}
+
+function switchPickForMeTab(nextMode) {
+  const mode = nextMode === "inprogress" ? "inprogress" : "backlog";
+  if (mode === pickForMeMode) return;
+  const { list } = getPickForMeCandidates(mode);
+  if (!list.length) {
+    showToast(`No ${getPickForMeModeLabel(mode)} titles in this view`);
+    return;
+  }
+  pickForMeMode = mode;
+  syncPickForMeModeTabs();
+  const tabState = pickForMeTabState[mode];
+  if (tabState.item && list.some((it) => it.id === tabState.item.id)) {
+    renderPickForMeSelection(tabState.item, list.length, getPickForMeModeLabel(mode));
+    return;
+  }
+  rollPickForMe(mode, false);
 }
 
 function openPickForMeModal() {
@@ -7919,7 +7947,10 @@ function openPickForMeModal() {
   }
   const modal = document.getElementById("pickForMeModal");
   if (!modal) return;
-  pickForMeRecentIds.clear();
+  pickForMeTabState.backlog.item = null;
+  pickForMeTabState.backlog.recentIds.clear();
+  pickForMeTabState.inprogress.item = null;
+  pickForMeTabState.inprogress.recentIds.clear();
   pickForMeCurrentItem = null;
   const ok = rollPickForMe("backlog", true);
   if (!ok) return;
@@ -7941,10 +7972,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.querySelectorAll("#pickForMeModeTabs .pick-mode-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const nextMode = btn.dataset.pickMode || "backlog";
-    if (nextMode === pickForMeMode) return;
-    pickForMeRecentIds.clear();
-    rollPickForMe(nextMode, false);
+    switchPickForMeTab(btn.dataset.pickMode || "backlog");
   });
 });
 document.getElementById("pickForMeSpinBtn")?.addEventListener("click", () => {
@@ -7961,11 +7989,12 @@ document.getElementById("pickForMeStartBtn")?.addEventListener("click", async ()
   const normStatus = normalizeStatusForCategory(item.status, item.category);
   const reading = isReadingCategory(item.category);
   if (normStatus !== "Watching" && normStatus !== "Reading") {
+    const verb = normStatus === "On Hold" ? "Resumed" : "Started";
     item.status = normalizeStatusForCategory("Watching", item.category);
     item.updatedAt = Date.now();
     renderAll();
     await persistEntries();
-    showToast(`${reading ? "Started reading" : "Started watching"}: ${item.title}`);
+    showToast(`${verb} ${reading ? "reading" : "watching"}: ${item.title}`);
   }
   closePickForMeModal();
   openDetailsSheet(item);
@@ -8432,7 +8461,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0964";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0965";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
