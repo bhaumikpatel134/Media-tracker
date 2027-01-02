@@ -198,10 +198,11 @@
   const iosHintEl = document.getElementById("installAppIosHint");
 
   const ua = navigator.userAgent || "";
-  const isIPad =
-    /ipad/i.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isIPhone = /iphone|ipod/i.test(ua);
+  const isMacTouch = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  const minScreenSide = Math.min(window.screen.width || 0, window.screen.height || 0);
+  const isSmallScreen = minScreenSide > 0 ? minScreenSide < 700 : window.innerWidth < 700;
+  const isIPhone = /iphone|ipod/i.test(ua) || (isMacTouch && isSmallScreen);
+  const isIPad = !isIPhone && (/ipad/i.test(ua) || isMacTouch);
   const isIOS = isIPhone || isIPad;
   const isAndroid = !isIOS && /android/i.test(ua);
   const isMacSafari =
