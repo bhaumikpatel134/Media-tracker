@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.69";
+const APP_DISPLAY_VERSION = "0.9.70";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -1057,23 +1057,69 @@ function getCloudCacheKey(uid) {
   return `${CLOUD_CACHE_PREFIX}${uid}`;
 }
 
-function loadEntriesFromKey(storageKey) {
+const damagedStorageKeys = new Set();
+
+function preserveDamagedData(storageKey, raw) {
+  damagedStorageKeys.add(storageKey);
+  const backupKey = `${storageKey}_damaged_${Date.now()}`;
+  let kept = false;
   try {
-    const raw = localStorage.getItem(storageKey);
-    const parsed = raw ? JSON.parse(raw) : [];
+    const exists = Object.keys(localStorage).some(
+      (k) => k.startsWith(`${storageKey}_damaged_`) && localStorage.getItem(k) === raw
+    );
+    if (!exists) localStorage.setItem(backupKey, raw);
+    kept = true;
+  } catch {}
+  setTimeout(async () => {
+    const choice = await showDarkDialog({
+      title: "Saved Library Is Damaged",
+      message: "The library saved on this device could not be read. Download a copy of it before adding or changing titles.",
+      buttons: [
+        { label: "Close", value: false, variant: "btn-secondary" },
+        { label: "Download Copy", value: true, variant: "btn-primary" }
+      ]
+    });
+    if (!choice) return;
+    const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "media-tracker-damaged-data.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, 0);
+  return kept;
+}
+
+const unwritableStorageKeys = new Set();
+
+function loadEntriesFromKey(storageKey) {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error("Saved library is not a list");
     const { upgraded, changed } = upgradeLoadedEntries(parsed);
     if (changed) saveEntriesToKey(storageKey, upgraded);
     return upgraded;
-  } catch {
+  } catch (err) {
+    console.warn("Local storage read error:", err);
+    // Never overwrite damaged data unless a copy of it was kept
+    if (raw && !damagedStorageKeys.has(storageKey) && !preserveDamagedData(storageKey, raw)) {
+      unwritableStorageKeys.add(storageKey);
+    }
     return [];
   }
 }
 
 function saveEntriesToKey(storageKey, list) {
   try {
+    if (unwritableStorageKeys.has(storageKey)) throw new Error("Damaged data has no backup copy");
     localStorage.setItem(storageKey, JSON.stringify(list));
   } catch (err) {
     console.warn("Local storage save error:", err);
+    // Delayed so a "Saved" message does not replace this warning
+    setTimeout(() => showToast("Couldn't save on this device. Export a backup now."), 600);
   }
 }
 
@@ -1324,6 +1370,9 @@ function startCloudListener(uid) {
       : customLists;
     if (stableStringify(upgraded) === stableStringify(entries) && stableStringify(remoteLists) === stableStringify(customLists)) return;
 
+    // Cloud differs from this device's last upload, so the next save must be sent
+    lastPushedCloudHash = "";
+
     // Update existing objects in place so open sheets and Undo keep working
     const byId = new Map(entries.map((x) => [x.id, x]));
     entries = upgraded.map((remote) => {
@@ -1364,6 +1413,10 @@ async function flushOutboxIfNeeded(silent = false) {
   isFlushingOutbox = true;
   try {
     const cachedEntries = loadCloudCache(uid);
+    if (damagedStorageKeys.has(getCloudCacheKey(uid))) {
+      setPendingOutbox(uid, false);
+      return false;
+    }
     const payloadEntries = cachedEntries.length || entries.length === 0 ? cachedEntries : entries;
     // customLists may not be loaded yet at startup, so read the saved copy
     const ok = await pushCloud(uid, payloadEntries, loadCustomLists(uid), 4000);
@@ -6781,7 +6834,7 @@ searchFilterInput.addEventListener("input", renderLibraryGrid);
 exportBtn.addEventListener("click", async () => {
   closeToolsMenu();
   const fileName = `media-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  const jsonStr = JSON.stringify({ version: "4.0.56", exportedAt: new Date().toISOString(), entries, watchHistory: (typeof loadWatchHistory === "function" ? loadWatchHistory() : []) }, null, 2);
+  const jsonStr = JSON.stringify({ version: APP_DISPLAY_VERSION, exportedAt: new Date().toISOString(), entries, watchHistory: (typeof loadWatchHistory === "function" ? loadWatchHistory() : []) }, null, 2);
   const blob = new Blob([jsonStr], { type: "application/json" });
 
   if (navigator.canShare && navigator.share) {
@@ -6840,6 +6893,7 @@ importFileInput.addEventListener("change", async (e) => {
 
       if (Array.isArray(rawItem.lists)) rawItem.lists.forEach((name) => { const clean = cleanListName(name); if (clean && !customLists.includes(clean)) customLists.push(clean); });
       const cleanItem = {
+        ...rawItem,
         id: rawItem.id || `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         category,
         title: String(rawItem.title).trim(),
@@ -6893,6 +6947,7 @@ importFileInput.addEventListener("change", async (e) => {
 
         if (conflictPolicy === "overwrite") {
           entries[existingIdx] = {
+            ...existing,
             ...cleanItem,
             id: existing.id,
             rating: cleanItem.rating ?? existing.rating ?? null,
@@ -7319,7 +7374,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js?v=0.9.69").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.70").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -8984,7 +9039,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0969";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0970";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -13134,12 +13189,14 @@ function openQuickTimestampEditor(item) {
       try {
         const text = await file.text();
         let parsed = [];
+        let isJsonBackup = false;
         if (file.name.toLowerCase().endsWith(".xml") || text.trim().startsWith("<")) {
           parsed = parseMalXml(text);
         } else if (file.name.toLowerCase().endsWith(".csv")) {
           parsed = parseSimpleCsv(text);
         } else {
           const json = JSON.parse(text);
+          isJsonBackup = true;
           if (Array.isArray(json)) {
             parsed = json.filter((x) => x && x.title);
           } else if (json && Array.isArray(json.entries)) {
@@ -13195,6 +13252,7 @@ function openQuickTimestampEditor(item) {
           const titleRomaji = String(p.titleRomaji || "").trim();
           const displayTitle = pickDisplayTitle(titleEnglish, titleRomaji, String(p.title).trim());
           const newItem = {
+            ...(isJsonBackup ? p : {}),
             id: `ext_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
             category,
             title: displayTitle,
