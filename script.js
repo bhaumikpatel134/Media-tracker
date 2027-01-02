@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.71";
+const APP_DISPLAY_VERSION = "0.9.72";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -6850,7 +6850,7 @@ searchFilterInput.addEventListener("input", renderLibraryGrid);
 exportBtn.addEventListener("click", async () => {
   closeToolsMenu();
   const fileName = `media-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  const jsonStr = JSON.stringify({ version: APP_DISPLAY_VERSION, exportedAt: new Date().toISOString(), entries, watchHistory: (typeof loadWatchHistory === "function" ? loadWatchHistory() : []) }, null, 2);
+  const jsonStr = JSON.stringify({ version: APP_DISPLAY_VERSION, exportedAt: new Date().toISOString(), entries, watchHistory: (typeof loadWatchHistory === "function" ? loadWatchHistory() : []), customLists, savedViews: (typeof loadSavedViews === "function" ? loadSavedViews() : []), weeklyGoal: (typeof getWeeklyGoal === "function" ? getWeeklyGoal() : null) }, null, 2);
   const blob = new Blob([jsonStr], { type: "application/json" });
 
   if (navigator.canShare && navigator.share) {
@@ -6901,6 +6901,23 @@ importFileInput.addEventListener("change", async (e) => {
     let updatedCount = 0;
     let conflictPolicy = null;
 
+    // Restore empty custom lists, saved views, and weekly goal (only if none set on device)
+    if (!Array.isArray(parsed)) {
+      (Array.isArray(parsed.customLists) ? parsed.customLists : []).forEach((name) => {
+        const clean = cleanListName(name);
+        if (clean && !customLists.includes(clean)) customLists.push(clean);
+      });
+      if (Array.isArray(parsed.savedViews) && typeof loadSavedViews === "function" && typeof saveSavedViews === "function") {
+        const views = loadSavedViews();
+        const known = new Set(views.map((v) => v.id));
+        parsed.savedViews.forEach((v) => { if (v && v.name && !known.has(v.id)) views.push(v); });
+        saveSavedViews(views);
+      }
+      let hasGoal = true;
+      try { hasGoal = localStorage.getItem(WEEKLY_GOAL_KEY) !== null; } catch {}
+      if (!hasGoal && parsed.weeklyGoal && typeof setWeeklyGoal === "function") setWeeklyGoal(parsed.weeklyGoal);
+    }
+
     for (const rawItem of itemsToImport) {
       if (!rawItem || !rawItem.title) continue;
       const category = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(rawItem.category)
@@ -6942,8 +6959,31 @@ importFileInput.addEventListener("change", async (e) => {
         entries.push(cleanItem);
         addedCount++;
       } else {
-        const existing = entries[existingIdx];
-        if (!entriesHaveProgressDiff(existing, cleanItem)) continue;
+        // Fill in only what the existing title is missing; keep existing text/ratings
+        const existing = { ...entries[existingIdx] };
+        const isBlank = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+        let filled = false;
+        ["notes", "rating", "titleEnglish", "titleRomaji", "poster", "externalId", "totalEpisodes", "apiTotalEpisodes", "maxSeasons", "genres", "releaseYear", "releaseDate", "airStatus", "runtime"].forEach((key) => {
+          if (isBlank(existing[key]) && !isBlank(cleanItem[key])) { existing[key] = cleanItem[key]; filled = true; }
+        });
+        if (!existing.rewatches && cleanItem.rewatches) { existing.rewatches = cleanItem.rewatches; filled = true; }
+        // A manual poster in the backup replaces an automatic one
+        if (cleanItem.posterCustom && !existing.posterCustom && cleanItem.poster) {
+          existing.poster = cleanItem.poster;
+          existing.posterCustom = true;
+          filled = true;
+        }
+        const mergedLists = [...new Set([...(existing.lists || []), ...cleanItem.lists])];
+        if (mergedLists.length !== (existing.lists || []).length) { existing.lists = mergedLists; filled = true; }
+        if (filled) {
+          existing.updatedAt = Date.now();
+          entries[existingIdx] = existing;
+        }
+
+        if (!entriesHaveProgressDiff(existing, cleanItem)) {
+          if (filled) updatedCount++;
+          continue;
+        }
 
         if (!conflictPolicy) {
           const currentDetail = formatEntryProgressDetail(existing);
@@ -6966,10 +7006,16 @@ importFileInput.addEventListener("change", async (e) => {
             ...existing,
             ...cleanItem,
             id: existing.id,
-            rating: cleanItem.rating ?? existing.rating ?? null,
-            rewatches: cleanItem.rewatches || existing.rewatches || 0,
+            notes: existing.notes || cleanItem.notes || "",
+            poster: existing.posterCustom && !cleanItem.posterCustom ? existing.poster : (cleanItem.poster || existing.poster || ""),
+            posterCustom: Boolean(existing.posterCustom || cleanItem.posterCustom),
+            rating: existing.rating ?? cleanItem.rating ?? null,
+            rewatches: existing.rewatches || cleanItem.rewatches || 0,
+            lists: mergedLists,
             createdAt: rawItem.createdAt || existing.createdAt || cleanItem.createdAt
           };
+          updatedCount++;
+        } else if (filled && conflictPolicy === "keep") {
           updatedCount++;
         } else if (conflictPolicy === "separate") {
           entries.push({
@@ -6991,7 +7037,14 @@ importFileInput.addEventListener("change", async (e) => {
       importedHistory.forEach((h) => {
         if (!h || !h.title) return;
         const key = `${h.id || ""}|${h.entryId || ""}|${h.kind || ""}|${h.episodeAfter || ""}|${Math.floor((Number(h.at) || 0) / 1000)}`;
-        if (seenKeys.has(key)) return;
+        if (seenKeys.has(key)) {
+          const same = merged.find((x) => `${x.id || ""}|${x.entryId || ""}|${x.kind || ""}|${x.episodeAfter || ""}|${Math.floor((Number(x.at) || 0) / 1000)}` === key);
+          if (same) {
+            if (!same.userNote && h.userNote) same.userNote = h.userNote;
+            if (same.miniRating == null && h.miniRating != null) same.miniRating = h.miniRating;
+          }
+          return;
+        }
         seenKeys.add(key);
         merged.push(h);
         restoredHistoryCount++;
@@ -7390,7 +7443,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js?v=0.9.71").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.72").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -9055,7 +9108,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0971";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0972";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
