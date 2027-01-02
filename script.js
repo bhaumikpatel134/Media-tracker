@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.73";
+const APP_DISPLAY_VERSION = "0.9.74";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -2535,7 +2535,7 @@ async function searchShowsCombined(query, category, signal) {
   });
 
   const picked = entriesList.filter(({ show }) => {
-    if (!show) return true;
+    if (!show) return category !== "K-Drama";
     if (category === "K-Drama") {
       return isKoreanShow(show) && show.type !== "Animation" && !NON_DRAMA_TYPES.has(show.type);
     }
@@ -2733,7 +2733,7 @@ async function fetchJikanAnimeEpisodeFallback(title, signal) {
 }
 
 
-// ---------- v0.9.73 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
+// ---------- v0.9.74 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
 function mergeUniqueResults(primary = [], secondary = [], limit = 16) {
   const seen = new Set();
   const out = [];
@@ -2829,8 +2829,20 @@ async function searchShowsIMDbCinemetaTVMaze(query, category, signal) {
   const imdbItems = imdbRes.status === "fulfilled" ? imdbRes.value : [];
   const cineItems = cineRes.status === "fulfilled" ? cineRes.value : [];
   const tvItems = tvRes.status === "fulfilled" ? (Array.isArray(tvRes.value) ? tvRes.value : (tvRes.value?.items || [])) : [];
-  const primary = mergeUniqueResults(imdbItems, cineItems, 16);
-  return mergeUniqueResults(primary, tvItems, 16);
+
+  // Korean-drama classification must be positively verified. IMDb and Cinemeta
+  // search records do not reliably expose country/language, so never let them
+  // introduce unverified titles into the K-Drama tab.
+  if (category === "K-Drama") return tvItems;
+
+  const normQ = normalizeTitle(query);
+  const relevant = (item) => {
+    const title = normalizeTitle(item?.title || "");
+    if (!title || !normQ) return false;
+    return title.includes(normQ) || normQ.split(" ").filter(Boolean).every((token) => title.split(" ").some((part) => part.startsWith(token)));
+  };
+  const primary = mergeUniqueResults(imdbItems.filter(relevant), cineItems.filter(relevant), 16);
+  return mergeUniqueResults(primary, tvItems.filter(relevant), 16);
 }
 
 async function searchComicKitsu(query, signal) {
@@ -3773,11 +3785,15 @@ async function fetchTVMazeRichDetails(item, signal) {
     }
   }
 
-  if (!show) {
+  // Only use title-based fallback when the item has no provider identity at all.
+  // If an explicit IMDb/TVMaze ID cannot be resolved, using the first title-search
+  // hit can incorrectly show another Harry Potter-related work's details.
+  if (!show && !ext) {
     const raw = await fetchTVMazeRaw(item.title, signal);
-    const first = raw[0];
-    if (first?.id) {
-      show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(first.id)}?embed=cast`, signal, {}, 5000);
+    const normTitle = normalizeTitle(item.title);
+    const exact = raw.find((entry) => normalizeTitle(entry?.name || "") === normTitle);
+    if (exact?.id) {
+      show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(exact.id)}?embed=cast`, signal, {}, 5000);
     }
   }
 
@@ -7585,7 +7601,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js?v=0.9.73").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.74").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -8132,12 +8148,6 @@ async function fetchMovieDiscoverShelves() {
   if (liveAction.length > 10) shelves.push({ key: "new", title: "New & Popular", items: liveAction.slice(10, 20) });
   if (liveAction.length > 20) shelves.push({ key: "more", title: "More Picks", items: liveAction.slice(20, 30) });
   if (liveAction.length > 30) shelves.push({ key: "more_chart", title: "More Chart Titles", items: liveAction.slice(30, 60) });
-  try {
-    const animeMovies = await fetchAniListAnimeMovies().catch(() => []);
-    if (animeMovies && animeMovies.length) {
-      shelves.push({ key: "top_anime_movies", title: "Top Anime / Cult Picks", items: animeMovies.slice(0, 15) });
-    }
-  } catch {}
   return shelves;
 }
 
@@ -8235,10 +8245,27 @@ async function fetchAnimatedMoviesDiscoverShelves() {
     });
   }
   const combined = [...rssAnimated, ...searchAnimated].filter((x) => x.poster);
+  const coveredMovies = combined.map((movie) => ({
+    titles: [movie.title, movie.titleEnglish, movie.titleRomaji].map(normalizeTitle).filter(Boolean),
+    year: String(movie.year || "").slice(0, 4),
+  }));
+  const animeSupplement = [];
+  for (const movie of (animeMovies || [])) {
+    const titles = [movie.title, movie.titleEnglish, movie.titleRomaji].map(normalizeTitle).filter(Boolean);
+    const year = String(movie.year || "").slice(0, 4);
+    if (!titles.length) continue;
+    const alreadyCovered = coveredMovies.some((existing) =>
+      titles.some((title) => existing.titles.includes(title)) &&
+      (!year || !existing.year || year === existing.year)
+    );
+    if (alreadyCovered) continue;
+    animeSupplement.push(movie);
+    coveredMovies.push({ titles, year });
+  }
   const shelves = [];
   if (combined.length) shelves.push({ key: "animated_top", title: "Animated Movies", items: combined.slice(0, 12) });
   if (combined.length > 12) shelves.push({ key: "animated_more", title: "More Animated Picks", items: combined.slice(12, 24) });
-  if (animeMovies && animeMovies.length) shelves.push({ key: "anime_movies", title: "Popular Anime Movies", items: animeMovies.slice(0, 12) });
+  if (animeSupplement.length) shelves.push({ key: "anime_movies", title: "Popular Anime Movies", items: animeSupplement.slice(0, 12) });
   return shelves;
 }
 
@@ -8480,9 +8507,18 @@ function renderDiscoverShelves(shelves) {
       card.appendChild(metaEl);
 
       card.addEventListener("click", () => {
-        const found = findMatchingEntry({ title: item.title, category: item.category, externalId: item.externalId });
-        if (found?.match) {
-          openDetailsSheet(found.match);
+        const candidate = { title: item.title, category: item.category, externalId: item.externalId };
+        const normTitle = normalizeTitle(item.title);
+        // Discover may show related franchise titles (spin-offs, specials, etc.).
+        // Only open a Library entry when its identity or full normalized title
+        // matches exactly; franchise similarity is not an identity match.
+        const exactMatch = entries.find((entry) => {
+          if (entry.category !== item.category) return false;
+          if (item.externalId && entry.externalId) return item.externalId === entry.externalId;
+          return getEntryAllNormalizedTitles(entry).includes(normTitle);
+        });
+        if (exactMatch) {
+          openDetailsSheet(exactMatch);
         } else {
           openAddSheetWithPrefill({
             title: item.title,
@@ -10865,6 +10901,22 @@ function applyNsfwModeToDiscoverItems(items) {
   return items.filter((it) => !it || !it.isAdult);
 }
 
+async function resolveDiscoverPosterFallback(item, signal) {
+  const ext = String(item?.externalId || "");
+  if (ext.startsWith("imdb_tt")) {
+    return `https://images.metahub.space/poster/medium/${ext.slice(5)}/img`;
+  }
+  if (ext.startsWith("tvmaze_")) {
+    try {
+      const show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(ext.slice(7))}`, signal, {}, 3500);
+      return upgradePosterUrl(show?.image?.original || show?.image?.medium || "");
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+    }
+  }
+  return "";
+}
+
 async function runDiscoverSearch(query, cat) {
   const q = String(query || "").trim();
   const container = document.getElementById("discoverContent");
@@ -10896,12 +10948,28 @@ async function runDiscoverSearch(query, cat) {
       score: "",
       isAdult: Boolean(it.isAdult),
       isMovie: Boolean(it.isMovie),
-    })).filter((it) => it.title);
+    })).filter((it) => {
+      if (!it.title) return false;
+      const normalizedTitle = normalizeTitle(it.title);
+      const queryTokens = normQ.split(" ").filter(Boolean);
+      if (!normalizedTitle || !queryTokens.every((token) => normalizedTitle.split(" ").some((part) => part.startsWith(token)))) return false;
+      if (cat === "K-Drama" && it.category !== "K-Drama") return false;
+      if (cat === "Series" && it.category !== "Series") return false;
+      if (cat === "Movie" && it.category !== "Movie") return false;
+      return true;
+    });
+
+    // Recover a limited number of missing posters using the result's own ID.
+    // Never search by title and borrow the first poster from a different work.
+    await Promise.all(mapped.filter((it) => !it.poster && it.externalId).slice(0, 8).map(async (it) => {
+      const poster = await resolveDiscoverPosterFallback(it, ctrl.signal);
+      if (poster) it.poster = poster;
+    }));
 
     // 1. Deduplicate by normalized title + category, preferring entries with a poster and known year
     const byKey = new Map();
     for (const it of mapped) {
-      const k = `${it.category}|${normalizeTitle(it.title)}`;
+      const k = `${it.category}|${normalizeTitle(it.title)}|${it.year || "unknown-year"}`;
       const existing = byKey.get(k);
       if (!existing) {
         byKey.set(k, it);
@@ -10919,11 +10987,6 @@ async function runDiscoverSearch(query, cat) {
       if (!it.poster && junkRe.test(it.title)) return false;
       return true;
     });
-    const withPosters = deduped.filter((it) => Boolean(it.poster));
-    if (withPosters.length >= 2) {
-      deduped = withPosters;
-    }
-
     // 3. Pin exact matches first, then prefix matches, then titles with posters
     deduped.sort((a, b) => {
       const na = normalizeTitle(a.title);
