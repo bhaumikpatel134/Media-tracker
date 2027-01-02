@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.66";
+const APP_DISPLAY_VERSION = "0.9.68";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -541,9 +541,11 @@ if (newListForm) newListForm.addEventListener("submit", async (e) => {
 });
 if (customListNav) customListNav.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-list-name]"); if (!btn) return;
-  activeListFilter = activeListFilter === btn.dataset.listName ? "" : btn.dataset.listName;
+  const wasDiscover = typeof discoverActive !== "undefined" && discoverActive;
+  activeListFilter = (!wasDiscover && activeListFilter === btn.dataset.listName) ? "" : btn.dataset.listName;
   libraryCategoryFilter = "All";
   categoryFilterPills.querySelectorAll("[data-category]").forEach((x) => x.classList.toggle("active", x.dataset.category === "All"));
+  if (wasDiscover && typeof setDiscoverActive === "function") setDiscoverActive(false);
   renderCustomListNav(); if (libraryHeading) libraryHeading.textContent = activeListFilter || "Your Library"; renderLibraryGrid();
 });
 if (openAppearanceNavBtn) openAppearanceNavBtn.addEventListener("click", () => document.getElementById("openAppearanceBtn")?.click());
@@ -1426,9 +1428,353 @@ function isRelatedFranchiseTitle(titleA, titleB) {
   );
 }
 
+/* ===== v0.9.67: English / Romaji Title Preference Helpers ===== */
+function getPreferredTitleLanguage() {
+  return (typeof appPrefs !== "undefined" && appPrefs.titleLanguage === "romaji") ? "romaji" : "english";
+}
+
+function pickDisplayTitle(titleEnglish, titleRomaji, fallback = "", langOverride = "") {
+  const lang = langOverride || getPreferredTitleLanguage();
+  const en = String(titleEnglish || "").trim();
+  const ro = String(titleRomaji || "").trim();
+  const fb = String(fallback || "").trim();
+  if (lang === "romaji") return ro || en || fb;
+  return en || ro || fb;
+}
+
+function entryMatchesTitleQuery(item, q) {
+  if (!q) return true;
+  if (!item) return false;
+  const hay = [item.title, item.titleEnglish, item.titleRomaji]
+    .filter(Boolean)
+    .map((s) => String(s).toLowerCase());
+  return hay.some((s) => s.includes(q));
+}
+
+function getEntryAllNormalizedTitles(obj) {
+  if (!obj) return [];
+  const raw = [obj.title, obj.titleEnglish, obj.titleRomaji].filter(Boolean);
+  const out = [];
+  const seen = new Set();
+  raw.forEach((t) => {
+    const n = normalizeTitle(t);
+    if (n && !seen.has(n)) {
+      seen.add(n);
+      out.push(n);
+    }
+  });
+  return out;
+}
+
+function parseExternalProviderId(extId) {
+  const s = String(extId || "").trim();
+  if (!s) return null;
+  let m = s.match(/^mal_(?:manga_)?(\d+)$/i);
+  if (m) return { provider: "mal", id: Number(m[1]) };
+  m = s.match(/^anilist(?:_manga)?[:_](\d+)$/i);
+  if (m) return { provider: "anilist", id: Number(m[1]) };
+  return null;
+}
+
+function applyTitleLanguageToEntry(item, langOverride = "") {
+  if (!item) return false;
+  const isAnimeOrComic = item.category === "Anime" || item.category === "Comic";
+  const hasDual = Boolean(item.titleEnglish || item.titleRomaji);
+  if (!isAnimeOrComic && !hasDual) return false;
+  const target = pickDisplayTitle(item.titleEnglish, item.titleRomaji, item.title, langOverride);
+  if (target && target !== item.title) {
+    item.title = target;
+    return true;
+  }
+  return false;
+}
+
+function applyTitleLanguageToAllEntries(langOverride = "") {
+  let changedCount = 0;
+  entries.forEach((item) => {
+    if (applyTitleLanguageToEntry(item, langOverride)) changedCount++;
+  });
+  return changedCount;
+}
+
+let isSyncingTitles = false;
+
+async function fetchAniListBatchByIds(ids, idField, mediaType) {
+  const gql = `query ($ids: [Int], $type: MediaType) {
+    Page(page: 1, perPage: 50) {
+      media(${idField}: $ids, type: $type) {
+        id idMal isAdult
+        title { english romaji }
+        seasonYear startDate { year }
+        format episodes chapters duration status genres
+        coverImage { extraLarge large medium }
+      }
+    }
+  }`;
+  const resp = await fetchWithTimeout("https://graphql.anilist.co", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query: gql, variables: { ids, type: mediaType } })
+  }, 9000);
+  if (!resp.ok) throw new Error(`AniList batch failed (${resp.status})`);
+  const json = await resp.json();
+  return json?.data?.Page?.media || [];
+}
+
+async function fetchAniListSingleByTitle(queryTitle, mediaType) {
+  const formatFilter = mediaType === "MANGA" ? ", format_not_in: [NOVEL]" : "";
+  const gql = `query ($search: String, $type: MediaType) {
+    Page(page: 1, perPage: 5) {
+      media(search: $search, type: $type${formatFilter}) {
+        id idMal isAdult
+        title { english romaji }
+        seasonYear startDate { year }
+        format episodes chapters duration status genres
+        coverImage { extraLarge large medium }
+      }
+    }
+  }`;
+  const resp = await fetchWithTimeout("https://graphql.anilist.co", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query: gql, variables: { search: queryTitle, type: mediaType } })
+  }, 7000);
+  if (!resp.ok) return null;
+  const json = await resp.json();
+  const list = json?.data?.Page?.media || [];
+  if (!list.length) return null;
+  const normQ = normalizeTitle(queryTitle);
+  return (
+    list.find((m) => normalizeTitle(m.title?.romaji) === normQ || normalizeTitle(m.title?.english) === normQ) ||
+    list[0]
+  );
+}
+
+function mergeAniListNodeIntoEntry(item, node, lang) {
+  if (!item || !node) return false;
+  let changed = false;
+  const en = String(node.title?.english || "").trim();
+  const ro = String(node.title?.romaji || "").trim();
+
+  if (en && item.titleEnglish !== en) {
+    item.titleEnglish = en;
+    changed = true;
+  }
+  if (ro && item.titleRomaji !== ro) {
+    item.titleRomaji = ro;
+    changed = true;
+  }
+  const preferred = pickDisplayTitle(item.titleEnglish || en, item.titleRomaji || ro, item.title, lang);
+  if (preferred && preferred !== item.title) {
+    item.title = preferred;
+    changed = true;
+  }
+
+  const isComic = item.category === "Comic";
+  const poster = upgradePosterUrl(node.coverImage?.extraLarge || node.coverImage?.large || node.coverImage?.medium || "");
+  if (poster && !item.poster) {
+    item.poster = poster;
+    changed = true;
+  }
+  const extId = isComic
+    ? (node.idMal ? `mal_manga_${node.idMal}` : `anilist_manga_${node.id}`)
+    : (node.idMal ? `mal_${node.idMal}` : `anilist_${node.id}`);
+  if (extId && !item.externalId) {
+    item.externalId = extId;
+    changed = true;
+  }
+  const totalCount = isComic
+    ? (Number(node.chapters) > 0 ? Number(node.chapters) : null)
+    : (String(node.format || "").toUpperCase() === "MOVIE" ? null : (Number(node.episodes) > 0 ? Number(node.episodes) : null));
+  if (totalCount) {
+    if (!item.apiTotalEpisodes) {
+      item.apiTotalEpisodes = totalCount;
+      changed = true;
+    }
+    const curTotal = parsePositiveIntOrNull(item.totalEpisodes);
+    if (!curTotal || totalCount > curTotal) {
+      item.totalEpisodes = totalCount;
+      changed = true;
+    }
+  }
+  if (Array.isArray(node.genres) && node.genres.length && (!Array.isArray(item.genres) || !item.genres.length)) {
+    item.genres = node.genres.slice(0, 6);
+    changed = true;
+  }
+  const yr = String(node.seasonYear || node.startDate?.year || "");
+  if (yr && !item.releaseYear) {
+    item.releaseYear = yr;
+    changed = true;
+  }
+  const airSt = formatAniListStatus(node.status);
+  if (airSt && !item.airStatus) {
+    item.airStatus = airSt;
+    changed = true;
+  }
+  if (!isComic && !parseDurationMinutes(item.runtime)) {
+    const rt = parseDurationMinutes(node.duration);
+    if (rt) {
+      item.runtime = rt;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+async function enrichAnimeComicTitles(targetList, opts = {}) {
+  if (isSyncingTitles) {
+    showToast("Title sync already in progress...");
+    return { updated: 0, translated: 0 };
+  }
+  const lang = opts.lang || getPreferredTitleLanguage();
+  const candidates = (Array.isArray(targetList) ? targetList : entries).filter(
+    (it) => it && (it.category === "Anime" || it.category === "Comic") && it.title
+  );
+  if (!candidates.length) {
+    if (!opts.silent) showToast("No Anime or Comic entries to sync");
+    return { updated: 0, translated: 0 };
+  }
+
+  isSyncingTitles = true;
+  let updated = 0;
+  let translated = 0;
+  const matchedIds = new Set();
+
+  try {
+    // 1. Immediately swap any entries that already have the requested title cached
+    candidates.forEach((it) => {
+      if (applyTitleLanguageToEntry(it, lang)) {
+        updated++;
+        translated++;
+      }
+    });
+
+    // 2. Partition remaining entries needing enrichment (missing titleEnglish or titleRomaji or poster)
+    const needsLookup = candidates.filter((it) => {
+      if (opts.forceAll) return true;
+      return !it.titleEnglish || !it.titleRomaji || !it.poster;
+    });
+
+    for (const cat of ["Anime", "Comic"]) {
+      const mediaType = cat === "Comic" ? "MANGA" : "ANIME";
+      const group = needsLookup.filter((it) => it.category === cat);
+      if (!group.length) continue;
+
+      const byMal = new Map();
+      const byAni = new Map();
+      const byTitle = [];
+
+      group.forEach((it) => {
+        const parsed = parseExternalProviderId(it.externalId);
+        if (parsed?.provider === "mal" && parsed.id > 0) {
+          if (!byMal.has(parsed.id)) byMal.set(parsed.id, []);
+          byMal.get(parsed.id).push(it);
+        } else if (parsed?.provider === "anilist" && parsed.id > 0) {
+          if (!byAni.has(parsed.id)) byAni.set(parsed.id, []);
+          byAni.get(parsed.id).push(it);
+        } else {
+          byTitle.push(it);
+        }
+      });
+
+      // Batch lookup by MAL ID (50 per request — ideal for LiveChart / MAL XML imports)
+      const malIds = Array.from(byMal.keys());
+      for (let i = 0; i < malIds.length; i += 50) {
+        const chunk = malIds.slice(i, i + 50);
+        if (!opts.silent) {
+          showToast(`Syncing ${cat} titles (${Math.min(i + chunk.length, malIds.length)}/${malIds.length})...`);
+        }
+        try {
+          const mediaList = await fetchAniListBatchByIds(chunk, "idMal_in", mediaType);
+          mediaList.forEach((m) => {
+            const items = byMal.get(Number(m.idMal)) || [];
+            items.forEach((it) => {
+              matchedIds.add(it.id);
+              const before = it.title;
+              if (mergeAniListNodeIntoEntry(it, m, lang)) {
+                updated++;
+                if (it.title !== before) translated++;
+              }
+            });
+          });
+        } catch {}
+        if (i + 50 < malIds.length) await new Promise((r) => setTimeout(r, 450));
+      }
+
+      // Batch lookup by AniList ID (50 per request)
+      const aniIds = Array.from(byAni.keys());
+      for (let i = 0; i < aniIds.length; i += 50) {
+        const chunk = aniIds.slice(i, i + 50);
+        if (!opts.silent) {
+          showToast(`Syncing ${cat} titles (${Math.min(i + chunk.length, aniIds.length)}/${aniIds.length})...`);
+        }
+        try {
+          const mediaList = await fetchAniListBatchByIds(chunk, "id_in", mediaType);
+          mediaList.forEach((m) => {
+            const items = byAni.get(Number(m.id)) || [];
+            items.forEach((it) => {
+              matchedIds.add(it.id);
+              const before = it.title;
+              if (mergeAniListNodeIntoEntry(it, m, lang)) {
+                updated++;
+                if (it.title !== before) translated++;
+              }
+            });
+          });
+        } catch {}
+        if (i + 50 < aniIds.length) await new Promise((r) => setTimeout(r, 450));
+      }
+
+      // Title-search fallback for entries without MAL/AniList IDs (e.g. CSV imports or manual adds)
+      const unmatched = [
+        ...byTitle,
+        ...group.filter((it) => !matchedIds.has(it.id) && !byTitle.includes(it))
+      ];
+      for (let i = 0; i < unmatched.length; i++) {
+        const it = unmatched[i];
+        if (!opts.silent && (i === 0 || (i + 1) % 3 === 0 || i + 1 === unmatched.length)) {
+          showToast(`Looking up ${cat} ${i + 1} of ${unmatched.length}...`);
+        }
+        try {
+          const node = await fetchAniListSingleByTitle(it.titleRomaji || it.title, mediaType);
+          if (node) {
+            const before = it.title;
+            if (mergeAniListNodeIntoEntry(it, node, lang)) {
+              updated++;
+              if (it.title !== before) translated++;
+            }
+          }
+        } catch {}
+        if (i + 1 < unmatched.length) await new Promise((r) => setTimeout(r, 420));
+      }
+    }
+
+    if (updated > 0) {
+      renderAll();
+      await persistEntries({ silent: true });
+    }
+
+    if (!opts.silent) {
+      const langLabel = lang === "romaji" ? "Romaji" : "English";
+      if (translated > 0) {
+        showToast(`Updated ${translated} title${translated === 1 ? "" : "s"} to ${langLabel}`);
+      } else if (updated > 0) {
+        showToast(`Synced metadata for ${updated} title${updated === 1 ? "" : "s"}`);
+      } else {
+        showToast(`All titles already match ${langLabel}`);
+      }
+    }
+    return { updated, translated };
+  } finally {
+    isSyncingTitles = false;
+  }
+}
+
 function findMatchingEntry(candidate, excludeId = "") {
-  const normNew = normalizeTitle(candidate.title);
+  const normNewList = getEntryAllNormalizedTitles(candidate);
+  const normNew = normNewList[0] || normalizeTitle(candidate.title);
   const baseNew = extractFranchiseBase(candidate.title);
+  const candExt = parseExternalProviderId(candidate.externalId);
 
   for (const item of entries) {
     if (excludeId && item.id === excludeId) continue;
@@ -1437,12 +1783,19 @@ function findMatchingEntry(candidate, excludeId = "") {
     if (candidate.externalId && item.externalId && candidate.externalId === item.externalId) {
       return { match: item, reason: "exact" };
     }
+    if (candExt) {
+      const itemExt = parseExternalProviderId(item.externalId);
+      if (itemExt && itemExt.provider === candExt.provider && itemExt.id === candExt.id) {
+        return { match: item, reason: "exact" };
+      }
+    }
 
-    const normExisting = normalizeTitle(item.title);
-    if (normExisting === normNew) {
+    const normExistingList = getEntryAllNormalizedTitles(item);
+    if (normNewList.some((n) => normExistingList.includes(n))) {
       return { match: item, reason: "exact" };
     }
 
+    const normExisting = normExistingList[0] || normalizeTitle(item.title);
     const baseExisting = extractFranchiseBase(item.title);
     if (
       isRelatedFranchiseTitle(baseNew, baseExisting) ||
@@ -1805,8 +2158,12 @@ async function searchAnimeAniList(query, signal) {
     .map((m) => {
       const isMovie = String(m.format || "").toUpperCase() === "MOVIE";
       const totalEp = !isMovie && Number(m.episodes) > 0 ? Number(m.episodes) : null;
+      const titleEnglish = String(m.title?.english || "").trim();
+      const titleRomaji = String(m.title?.romaji || "").trim();
       return {
-        title: m.title?.english || m.title?.romaji,
+        title: pickDisplayTitle(titleEnglish, titleRomaji),
+        titleEnglish,
+        titleRomaji,
         poster: upgradePosterUrl(m.coverImage?.extraLarge || m.coverImage?.large || m.coverImage?.medium),
         externalId: m.idMal ? `mal_${m.idMal}` : `anilist_${m.id}`,
         totalEpisodes: totalEp,
@@ -1839,8 +2196,12 @@ async function searchAnimeKitsu(query, signal) {
       const attr = a.attributes || {};
       const isMovie = String(attr.subtype || "").toLowerCase() === "movie";
       const totalEp = !isMovie && Number(attr.episodeCount) > 0 ? Number(attr.episodeCount) : null;
+      const titleEnglish = String(attr.titles?.en || "").trim();
+      const titleRomaji = String(attr.titles?.en_jp || attr.canonicalTitle || "").trim();
       return {
-        title: attr.titles?.en || attr.canonicalTitle || attr.titles?.en_jp,
+        title: pickDisplayTitle(titleEnglish, titleRomaji, attr.canonicalTitle || ""),
+        titleEnglish,
+        titleRomaji,
         poster: upgradePosterUrl(attr.posterImage?.large || attr.posterImage?.medium),
         externalId: `kitsu_${a.id}`,
         totalEpisodes: totalEp,
@@ -1872,8 +2233,12 @@ async function searchAnimeJikan(query, signal) {
       const isMovie = String(a.type || "").toLowerCase() === "movie";
       const totalEp = !isMovie && Number(a.episodes) > 0 ? Number(a.episodes) : null;
       const isAdult = /rx|hentai/i.test(String(a.rating || "")) || (a.genres || []).some((g) => /hentai|erotica/i.test(g?.name || ""));
+      const titleEnglish = String(a.title_english || "").trim();
+      const titleRomaji = String(a.title || "").trim();
       return {
-        title: a.title_english || a.title,
+        title: pickDisplayTitle(titleEnglish, titleRomaji),
+        titleEnglish,
+        titleRomaji,
         poster: upgradePosterUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url),
         externalId: `mal_${a.mal_id}`,
         totalEpisodes: totalEp,
@@ -2246,8 +2611,12 @@ async function searchComicAniList(query, signal) {
   return (json?.data?.Page?.media || [])
     .map((m) => {
       const totalCh = Number(m.chapters) > 0 ? Number(m.chapters) : null;
+      const titleEnglish = String(m.title?.english || "").trim();
+      const titleRomaji = String(m.title?.romaji || "").trim();
       return {
-        title: m.title?.english || m.title?.romaji,
+        title: pickDisplayTitle(titleEnglish, titleRomaji),
+        titleEnglish,
+        titleRomaji,
         poster: upgradePosterUrl(m.coverImage?.extraLarge || m.coverImage?.large || m.coverImage?.medium),
         externalId: `anilist_manga_${m.id}`,
         totalEpisodes: totalCh,
@@ -2279,8 +2648,12 @@ async function searchComicJikan(query, signal) {
     .map((m) => {
       const totalCh = Number(m.chapters) > 0 ? Number(m.chapters) : null;
       const isAdult = (m.genres || []).some((g) => /hentai|erotica/i.test(g?.name || "")) || (m.explicit_genres || []).length > 0;
+      const titleEnglish = String(m.title_english || "").trim();
+      const titleRomaji = String(m.title || "").trim();
       return {
-        title: m.title_english || m.title,
+        title: pickDisplayTitle(titleEnglish, titleRomaji),
+        titleEnglish,
+        titleRomaji,
         poster: upgradePosterUrl(m.images?.jpg?.large_image_url || m.images?.jpg?.image_url),
         externalId: `mal_manga_${m.mal_id}`,
         totalEpisodes: totalCh,
@@ -2357,13 +2730,19 @@ async function fetchUpdatedMetadataForEntry(item) {
   const normTarget = normalizeTitle(item.title);
   const bestMatch =
     rawItems.find((r) => item.externalId && r.externalId === item.externalId) ||
-    rawItems.find((r) => normalizeTitle(r.title) === normTarget) ||
+    rawItems.find((r) =>
+      normalizeTitle(r.title) === normTarget ||
+      normalizeTitle(r.titleRomaji) === normTarget ||
+      normalizeTitle(r.titleEnglish) === normTarget
+    ) ||
     rawItems[0];
 
   if (!bestMatch) return null;
 
   const isComic = item.category === "Comic";
   const patch = {
+    titleEnglish: String(bestMatch.titleEnglish || item.titleEnglish || "").trim(),
+    titleRomaji: String(bestMatch.titleRomaji || item.titleRomaji || "").trim(),
     poster: upgradePosterUrl(bestMatch.poster || item.poster || ""),
     externalId: bestMatch.externalId || item.externalId || "",
     totalEpisodes: bestMatch.totalEpisodes ?? item.totalEpisodes ?? null,
@@ -2445,6 +2824,17 @@ async function refreshSingleEntryMetadata(item, silent = false) {
     }
 
     let didUpdate = false;
+    if (patch.titleEnglish && patch.titleEnglish !== item.titleEnglish) {
+      item.titleEnglish = patch.titleEnglish;
+      didUpdate = true;
+    }
+    if (patch.titleRomaji && patch.titleRomaji !== item.titleRomaji) {
+      item.titleRomaji = patch.titleRomaji;
+      didUpdate = true;
+    }
+    if ((item.category === "Anime" || item.category === "Comic") && (item.titleEnglish || item.titleRomaji)) {
+      if (applyTitleLanguageToEntry(item)) didUpdate = true;
+    }
     if (patch.poster && patch.poster !== item.poster) {
       item.poster = patch.poster;
       didUpdate = true;
@@ -2614,7 +3004,7 @@ async function triggerAutocompleteSearch(query) {
   const token = ++latestSearchToken;
 
   const category = activeCategory;
-  const cacheKey = `${category}|${(typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off"}|${query.toLowerCase()}`;
+  const cacheKey = `${category}|${(typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off"}|${getPreferredTitleLanguage()}|${query.toLowerCase()}`;
 
   if (searchCache.has(cacheKey)) {
     renderSuggestions(searchCache.get(cacheKey));
@@ -2949,7 +3339,9 @@ async function fetchAniListRichDetails(item, signal) {
     .slice(0, 8)
     .map((e) => {
       const n = e.node;
-      const relTitle = n.title?.english || n.title?.romaji || "";
+      const relTitleEn = String(n.title?.english || "").trim();
+      const relTitleRo = String(n.title?.romaji || "").trim();
+      const relTitle = pickDisplayTitle(relTitleEn, relTitleRo);
       const isRelMovie = String(n.format || "").toUpperCase() === "MOVIE";
       const relCategory = n.type === "MANGA" ? "Comic" : isRelMovie ? "Movie" : "Anime";
       const totalCount =
@@ -2961,6 +3353,8 @@ async function fetchAniListRichDetails(item, signal) {
       return {
         relationLabel: String(e.relationType).replace(/_/g, " "),
         title: relTitle,
+        titleEnglish: relTitleEn,
+        titleRomaji: relTitleRo,
         category: relCategory,
         poster: upgradePosterUrl(n.coverImage?.large || n.coverImage?.medium || ""),
         externalId:
@@ -4432,6 +4826,8 @@ async function handleSaveEntry(addAnother = false) {
     id: isEditing ? editEntryId.value : `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     category: activeCategory,
     title,
+    titleEnglish: selectedMetaDraft.titleEnglish || existingItem?.titleEnglish || "",
+    titleRomaji: selectedMetaDraft.titleRomaji || existingItem?.titleRomaji || "",
     status: normalizedStatus,
     season: cleanSeason,
     episode: cleanEp,
@@ -4476,6 +4872,8 @@ async function handleSaveEntry(addAnother = false) {
             ...entries[idx],
             lists: [...new Set([...(entries[idx].lists || []), ...(entryData.lists || [])])],
             notes: entryData.notes || entries[idx].notes || "",
+            titleEnglish: entryData.titleEnglish || entries[idx].titleEnglish || "",
+            titleRomaji: entryData.titleRomaji || entries[idx].titleRomaji || "",
             poster: entryData.poster || entries[idx].poster || "",
             externalId: entryData.externalId || entries[idx].externalId || "",
             totalEpisodes: entryData.totalEpisodes ?? entries[idx].totalEpisodes ?? null,
@@ -4832,7 +5230,7 @@ function getVisibleLibraryIds() {
       if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
       if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
       if (hasExplicitFilter && !effectiveStatuses.has(item.status)) return false;
-      if (query && !item.title.toLowerCase().includes(query)) return false;
+      if (query && !entryMatchesTitleQuery(item, query)) return false;
     if (typeof window.__libFiltersMatch === "function" && !window.__libFiltersMatch(item)) return false;
       return true;
     })
@@ -5191,6 +5589,8 @@ function openRelationAddSheet(rel, anchorBtn) {
         id: newId,
         category: rel.category || "Anime",
         title: cleanTitle,
+        titleEnglish: rel.titleEnglish || "",
+        titleRomaji: rel.titleRomaji || "",
         poster: safePoster,
         externalId: rel.externalId || "",
         status,
@@ -6083,11 +6483,13 @@ let selectedMetaDraft = {
   releaseDate: "",
   releaseYear: "",
   airStatus: "",
-  runtime: null
+  runtime: null,
+  titleEnglish: "",
+  titleRomaji: ""
 };
 
 function clearSelectedMetaDraft() {
-  selectedMetaDraft = { genres: [], releaseDate: "", releaseYear: "", airStatus: "", runtime: null };
+  selectedMetaDraft = { genres: [], releaseDate: "", releaseYear: "", airStatus: "", runtime: null, titleEnglish: "", titleRomaji: "" };
 }
 
 function setSelectedMetaDraftFromObj(obj, category = "") {
@@ -6098,7 +6500,9 @@ function setSelectedMetaDraftFromObj(obj, category = "") {
     releaseDate: obj.releaseDate || "",
     releaseYear: obj.releaseYear ? String(obj.releaseYear) : (obj.year ? String(obj.year) : ""),
     airStatus: obj.airStatus || obj.airingStatus || "",
-    runtime: isComic ? null : parseDurationMinutes(obj.runtime || obj.episodeDuration)
+    runtime: isComic ? null : parseDurationMinutes(obj.runtime || obj.episodeDuration),
+    titleEnglish: String(obj.titleEnglish || "").trim(),
+    titleRomaji: String(obj.titleRomaji || "").trim()
   };
 }
 
@@ -6112,7 +6516,7 @@ function renderLibraryGrid() {
     if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
     if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
     if (hasExplicitFilter && !effectiveStatuses.has(item.status)) return false;
-    if (query && !item.title.toLowerCase().includes(query)) return false;
+    if (query && !entryMatchesTitleQuery(item, query)) return false;
     if (typeof window.__libFiltersMatch === "function" && !window.__libFiltersMatch(item)) return false;
     return true;
   });
@@ -6331,6 +6735,9 @@ function syncFilterStatusOptions() {
 categoryFilterPills.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-category]");
   if (!btn) return;
+  if (typeof discoverActive !== "undefined" && discoverActive && typeof setDiscoverActive === "function") {
+    setDiscoverActive(false);
+  }
   libraryCategoryFilter = btn.dataset.category;
   activeListFilter = "";
   if (libraryHeading) libraryHeading.textContent = "Your Library";
@@ -6414,6 +6821,8 @@ importFileInput.addEventListener("change", async (e) => {
         id: rawItem.id || `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         category,
         title: String(rawItem.title).trim(),
+        titleEnglish: String(rawItem.titleEnglish || "").trim(),
+        titleRomaji: String(rawItem.titleRomaji || "").trim(),
         status: normalizeStatusForCategory(rawItem.status || "Watching", category),
         season: Math.max(1, parseInt(rawItem.season, 10) || 1),
         episode: category === "Movie" ? 0 : Math.max(1, parseInt(rawItem.episode, 10) || 1),
@@ -6974,6 +7383,7 @@ const DEFAULT_APP_PREFS = {
   autoCompleteAtCap: true,
   defaultAddCategory: "Anime",
   defaultDiscoverCategory: "Anime",
+  titleLanguage: "english", // "english" | "romaji"
   nsfwMode: "off", // "off" | "include"
   blurNsfwPosters: true,
   hideNsfwFromRotation: true,
@@ -7027,7 +7437,44 @@ function applyAppPrefsToUI() {
   if (discCatSel) discCatSel.value = discVal;
   if (discCatLbl) discCatLbl.textContent = discVal;
 
+  const titleLang = appPrefs.titleLanguage === "romaji" ? "romaji" : "english";
+  document.querySelectorAll("[data-pref-title-lang]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.prefTitleLang === titleLang));
+  });
+
   const nsfwMode = appPrefs.nsfwMode === "include" ? "include" : "off";
+  document.querySelectorAll("[data-pref-title-lang]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingAppPrefs.titleLanguage = btn.dataset.prefTitleLang === "romaji" ? "romaji" : "english";
+      document.querySelectorAll("[data-pref-title-lang]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b === btn))
+      );
+    });
+  });
+
+  document.getElementById("syncTitlesBtn")?.addEventListener("click", async () => {
+    const targetLang = (pendingAppPrefs?.titleLanguage || appPrefs?.titleLanguage || "english") === "romaji" ? "romaji" : "english";
+    const eligible = entries.filter((it) => it && (it.category === "Anime" || it.category === "Comic"));
+    if (!eligible.length) {
+      showToast("No Anime or Comic titles in your library");
+      return;
+    }
+    const langLabel = targetLang === "romaji" ? "Romaji" : "English";
+    const ok = await showDarkDialog({
+      title: `Sync ${langLabel} Titles?`,
+      message: `Fetch ${langLabel} & Romaji titles (plus missing posters and episode counts) for ${eligible.length} Anime/Comic title(s) via AniList? Your progress, ratings, and notes will not be changed.`,
+      buttons: [
+        { label: "Cancel", value: false, variant: "btn-secondary" },
+        { label: `Sync ${eligible.length} Title(s)`, value: true, variant: "btn-primary" }
+      ]
+    });
+    if (!ok) return;
+    if (pendingAppPrefs && pendingAppPrefs.titleLanguage !== appPrefs.titleLanguage) {
+      saveAppPrefs(pendingAppPrefs);
+    }
+    await enrichAnimeComicTitles(eligible, { lang: targetLang });
+  });
+
   document.querySelectorAll("[data-pref-nsfw]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.prefNsfw === nsfwMode));
   });
@@ -7160,7 +7607,8 @@ const discoverMemCache = new Map();
 
 function getDiscoverCacheKey(cat) {
   const mode = (typeof appPrefs !== "undefined" && appPrefs.nsfwMode) || "off";
-  return `${cat}_${mode}`;
+  const lang = (cat === "Anime" || cat === "Comic" || cat === "Animated") ? getPreferredTitleLanguage() : "en";
+  return `${cat}_${mode}_${lang}`;
 }
 function getDiscoverCache(cat) {
   const key = getDiscoverCacheKey(cat);
@@ -7222,8 +7670,13 @@ async function fetchAniListDiscoverShelves(mediaType) {
   if (!resp.ok) throw new Error("AniList discover failed");
   const json = await resp.json();
   const catLabel = mediaType === "MANGA" ? "Comic" : "Anime";
-  const mapNode = (m) => ({
-    title: m.title?.english || m.title?.romaji || "Untitled",
+  const mapNode = (m) => {
+    const titleEnglish = String(m.title?.english || "").trim();
+    const titleRomaji = String(m.title?.romaji || "").trim();
+    return {
+    title: pickDisplayTitle(titleEnglish, titleRomaji, "Untitled"),
+    titleEnglish,
+    titleRomaji,
     category: catLabel,
     poster: m.coverImage?.large || m.coverImage?.medium || "",
     externalId: `anilist:${m.id}`,
@@ -7232,7 +7685,7 @@ async function fetchAniListDiscoverShelves(mediaType) {
     score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}★` : "",
     isAdult: Boolean(m.isAdult),
     isUpcoming: !m.seasonYear && !m.episodes && !m.chapters && !m.averageScore,
-  });
+  }; };
   const hasPoster = (m) => Boolean(m?.coverImage?.large || m?.coverImage?.medium);
   const filterShelf = (arr) => applyNsfwModeToDiscoverItems((arr || []).filter(hasPoster).map(mapNode)).slice(0, 10);
   return [
@@ -7383,8 +7836,13 @@ async function fetchAniListAnimeMovies() {
   const json = await resp.json();
   return (json.data?.Page?.media || [])
     .filter((m) => m?.coverImage?.large || m?.coverImage?.medium)
-    .map((m) => ({
-      title: m.title?.english || m.title?.romaji || "Untitled",
+    .map((m) => {
+      const titleEnglish = String(m.title?.english || "").trim();
+      const titleRomaji = String(m.title?.romaji || "").trim();
+      return {
+      title: pickDisplayTitle(titleEnglish, titleRomaji, "Untitled"),
+      titleEnglish,
+      titleRomaji,
       category: "Movie",
       poster: m.coverImage?.large || m.coverImage?.medium || "",
       externalId: `anilist:${m.id}`,
@@ -7392,7 +7850,7 @@ async function fetchAniListAnimeMovies() {
       year: m.seasonYear || m.startDate?.year || "",
       score: m.averageScore ? `${(m.averageScore / 10).toFixed(1)}★` : "",
       isMovie: true,
-    }));
+    }; });
 }
 
 async function fetchAnimatedMoviesDiscoverShelves() {
@@ -7463,8 +7921,13 @@ async function fetchJikanAnimeDiscoverFallback() {
     fetch("https://api.tenrai.org/v1/top/anime?filter=airing&limit=10").then((r) => r.ok ? r.json() : null).catch(() => null),
     fetch("https://api.tenrai.org/v1/top/anime?filter=upcoming&limit=10").then((r) => r.ok ? r.json() : null).catch(() => null),
   ]);
-  const mapJikan = (a, isUp) => ({
-    title: a.title_english || a.title || "Untitled",
+  const mapJikan = (a, isUp) => {
+    const titleEnglish = String(a.title_english || "").trim();
+    const titleRomaji = String(a.title || "").trim();
+    return {
+    title: pickDisplayTitle(titleEnglish, titleRomaji, "Untitled"),
+    titleEnglish,
+    titleRomaji,
     category: "Anime",
     poster: upgradePosterUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || ""),
     externalId: `mal_${a.mal_id}`,
@@ -7472,7 +7935,7 @@ async function fetchJikanAnimeDiscoverFallback() {
     year: a.year || "",
     score: a.score ? `${Number(a.score).toFixed(1)}★` : "",
     isUpcoming: isUp,
-  });
+  }; };
   const shelves = [];
   const airItems = (airingRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, false));
   const upItems = (upcomingRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, true));
@@ -7495,8 +7958,13 @@ async function fetchDiscoverForCategory(cat) {
       if (shelves && shelves.length) return shelves;
     } catch {}
     const jikanRes = await fetch("https://api.tenrai.org/v1/top/manga?limit=12").then((r) => r.ok ? r.json() : null).catch(() => null);
-    const items = (jikanRes?.data || []).filter((m) => m?.images?.jpg?.image_url).map((m) => ({
-      title: m.title_english || m.title || "Untitled",
+    const items = (jikanRes?.data || []).filter((m) => m?.images?.jpg?.image_url).map((m) => {
+      const titleEnglish = String(m.title_english || "").trim();
+      const titleRomaji = String(m.title || "").trim();
+      return {
+      title: pickDisplayTitle(titleEnglish, titleRomaji, "Untitled"),
+      titleEnglish,
+      titleRomaji,
       category: "Comic",
       poster: upgradePosterUrl(m.images?.jpg?.large_image_url || m.images?.jpg?.image_url || ""),
       externalId: `mal_manga_${m.mal_id}`,
@@ -7504,7 +7972,7 @@ async function fetchDiscoverForCategory(cat) {
       year: m.published?.prop?.from?.year || "",
       score: m.score ? `${Number(m.score).toFixed(1)}★` : "",
       isUpcoming: false,
-    }));
+    }; });
     return items.length ? [{ key: "top_comics", title: "Popular Comics", items }] : [];
   }
   if (cat === "Series") return fetchTVMazeDiscoverShelves(false);
@@ -7525,6 +7993,8 @@ async function quickAddDiscoverItem(item, btnEl) {
   const newEntry = {
     id: `entry_${now}_${Math.random().toString(36).slice(2, 7)}`,
     title: item.title,
+    titleEnglish: item.titleEnglish || "",
+    titleRomaji: item.titleRomaji || "",
     category: item.category,
     status: planStatus,
     season: 1,
@@ -7697,7 +8167,12 @@ function setDiscoverActive(active) {
 
   document.getElementById("mobileDiscoverNavBtn")?.classList.toggle("active", active);
   document.getElementById("mobileLibraryNavBtn")?.classList.toggle("active", !active);
-  document.getElementById("desktopDiscoverNavBtn")?.classList.toggle("active", active);
+  const desktopDiscBtn = document.getElementById("desktopDiscoverNavBtn");
+  if (desktopDiscBtn) {
+    desktopDiscBtn.classList.toggle("active", active);
+    if (active) desktopDiscBtn.setAttribute("aria-current", "page");
+    else desktopDiscBtn.removeAttribute("aria-current");
+  }
 
   if (active) {
     if (typeof upNextVisible !== "undefined") upNextVisible = false;
@@ -7714,6 +8189,16 @@ function setDiscoverActive(active) {
 document.getElementById("mobileDiscoverNavBtn")?.addEventListener("click", () => setDiscoverActive(true));
 document.getElementById("desktopDiscoverNavBtn")?.addEventListener("click", () => setDiscoverActive(true));
 document.getElementById("mobileLibraryNavBtn")?.addEventListener("click", () => setDiscoverActive(false));
+document.getElementById("discoverBackToLibraryBtn")?.addEventListener("click", () => {
+  setDiscoverActive(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+document.getElementById("brandHomeBtn")?.addEventListener("click", () => {
+  if (discoverActive) {
+    setDiscoverActive(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+});
 document.querySelectorAll("#discoverCategoryTabs [data-discover-cat]").forEach((btn) => {
   btn.addEventListener("click", () => loadAndRenderDiscover(btn.dataset.discoverCat));
 });
@@ -7757,7 +8242,7 @@ function getPickForMeScopeEntries() {
   return entries.filter((item) => {
     if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) return false;
     if (activeListFilter && !(item.lists || []).includes(activeListFilter)) return false;
-    if (q && !String(item.title || "").toLowerCase().includes(q)) return false;
+    if (q && !entryMatchesTitleQuery(item, q)) return false;
     return true;
   });
 }
@@ -8462,7 +8947,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0966";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0968";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -10029,6 +10514,8 @@ async function runDiscoverSearch(query, cat) {
     const rawItems = Array.isArray(out) ? out : (out?.items || []);
     const filtered = applyNsfwModeToDiscoverItems(rawItems).map((it) => ({
       title: it.title,
+      titleEnglish: it.titleEnglish || "",
+      titleRomaji: it.titleRomaji || "",
       category: it.isMovie ? "Movie" : searchCat,
       poster: it.poster || "",
       externalId: it.externalId || "",
@@ -10200,14 +10687,42 @@ const origSaveAppPrefsForV4030 = saveAppPrefs;
 saveAppPrefs = function guardedSaveAppPrefsV4030(next) {
   const prevBlur = appPrefs?.blurNsfwPosters;
   const prevHideRot = appPrefs?.hideNsfwFromRotation;
+  const prevLang = appPrefs?.titleLanguage || "english";
   const res = origSaveAppPrefsForV4030(next);
-  if (prevBlur !== appPrefs?.blurNsfwPosters || prevHideRot !== appPrefs?.hideNsfwFromRotation) {
+  const nextLang = appPrefs?.titleLanguage || "english";
+  const langChanged = prevLang !== nextLang;
+  if (langChanged) {
+    const swapped = applyTitleLanguageToAllEntries(nextLang);
+    if (swapped > 0) {
+      renderAll();
+      persistEntries({ silent: true });
+    }
+    const missing = entries.filter((it) => {
+      if (!it || (it.category !== "Anime" && it.category !== "Comic")) return false;
+      return nextLang === "romaji" ? !it.titleRomaji : !it.titleEnglish;
+    });
+    if (missing.length > 0 && !isSyncingTitles) {
+      const langLabel = nextLang === "romaji" ? "Romaji" : "English";
+      setTimeout(async () => {
+        const ok = await showDarkDialog({
+          title: `Fetch ${langLabel} Titles?`,
+          message: `${missing.length} Anime/Comic title(s) in your library don't have a saved ${langLabel} title yet. Fetch them from AniList now?`,
+          buttons: [
+            { label: "Later", value: false, variant: "btn-secondary" },
+            { label: `Fetch ${missing.length} Title(s)`, value: true, variant: "btn-primary" }
+          ]
+        });
+        if (ok) await enrichAnimeComicTitles(missing, { lang: nextLang });
+      }, 120);
+    }
+  }
+  if (langChanged || prevBlur !== appPrefs?.blurNsfwPosters || prevHideRot !== appPrefs?.hideNsfwFromRotation) {
     renderAll();
     if (upNextVisible) renderUpNextQueue();
     if (discoverActive) {
       const q = (discSearchInput?.value || "").trim();
       if (q.length >= 2) runDiscoverSearch(q, currentDiscoverCategory);
-      else loadAndRenderDiscover(currentDiscoverCategory, false);
+      else loadAndRenderDiscover(currentDiscoverCategory, langChanged);
     }
   }
   return res;
@@ -12475,12 +12990,20 @@ function openQuickTimestampEditor(item) {
       const isManga = n.tagName.toLowerCase() === "manga";
       const title = (n.querySelector("series_title, manga_title")?.textContent || "").trim();
       if (!title) return null;
+      const malIdRaw = (n.querySelector("series_animedb_id, manga_mangadb_id")?.textContent || "").trim();
+      const malIdNum = parseInt(malIdRaw, 10);
+      const externalId = Number.isFinite(malIdNum) && malIdNum > 0
+        ? (isManga ? `mal_manga_${malIdNum}` : `mal_${malIdNum}`)
+        : "";
       const watched = parseInt(n.querySelector("my_watched_episodes, my_read_chapters")?.textContent || "0", 10) || 0;
       const total = parseInt(n.querySelector("series_episodes, manga_chapters")?.textContent || "0", 10) || 0;
       const score = parseFloat(n.querySelector("my_score")?.textContent || "0") || 0;
       const status = mapExternalStatus(n.querySelector("my_status")?.textContent || "", isManga);
       return {
         title,
+        titleRomaji: title,
+        titleEnglish: "",
+        externalId,
         category: isManga ? "Comic" : "Anime",
         status,
         currentEpisode: watched,
@@ -12519,24 +13042,41 @@ function openQuickTimestampEditor(item) {
     if (lines.length < 2) return [];
     const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
     const idx = (names) => headers.findIndex((h) => names.some((n) => h.includes(n)));
+    const iTitleEn = idx(["english", "title_english", "title english"]);
+    const iTitleRo = idx(["romaji", "japanese", "title_romaji"]);
     const iTitle = idx(["title", "name"]);
+    const iMalId = idx(["mal_id", "mal id", "animedb_id", "myanimelist"]);
+    const iAniId = idx(["anilist_id", "anilist id"]);
     const iCat = idx(["category", "type", "media"]);
     const iStatus = idx(["status"]);
     const iEp = idx(["progress", "episode", "chapter", "watched"]);
     const iTotal = idx(["total"]);
     const iScore = idx(["score", "rating"]);
-    if (iTitle === -1) return [];
+    if (iTitle === -1 && iTitleEn === -1 && iTitleRo === -1) return [];
     return lines.slice(1).map((line) => {
       const cols = splitCsvLine(line);
-      const title = cols[iTitle] || "";
+      const rawTitle = (iTitle !== -1 ? cols[iTitle] : "") || "";
+      const titleEnglish = (iTitleEn !== -1 ? cols[iTitleEn] : "") || "";
+      const titleRomaji = (iTitleRo !== -1 ? cols[iTitleRo] : "") || "";
+      const title = pickDisplayTitle(titleEnglish, titleRomaji, rawTitle);
       if (!title) return null;
       const catRaw = (iCat !== -1 ? cols[iCat] : "Anime") || "Anime";
       const category = /manga|comic|manhwa/i.test(catRaw) ? "Comic"
         : /movie|film/i.test(catRaw) ? "Movie"
         : /k.?drama/i.test(catRaw) ? "K-Drama"
         : /series|tv/i.test(catRaw) ? "Series" : "Anime";
+      const malNum = iMalId !== -1 ? parseInt(cols[iMalId], 10) : NaN;
+      const aniNum = iAniId !== -1 ? parseInt(cols[iAniId], 10) : NaN;
+      const externalId = Number.isFinite(malNum) && malNum > 0
+        ? (category === "Comic" ? `mal_manga_${malNum}` : `mal_${malNum}`)
+        : (Number.isFinite(aniNum) && aniNum > 0
+          ? (category === "Comic" ? `anilist_manga_${aniNum}` : `anilist_${aniNum}`)
+          : "");
       return {
         title,
+        titleEnglish,
+        titleRomaji: titleRomaji || (category === "Anime" || category === "Comic" ? rawTitle : ""),
+        externalId,
         category,
         status: mapExternalStatus(iStatus !== -1 ? cols[iStatus] : "", category === "Comic"),
         currentEpisode: iEp !== -1 ? (parseInt(cols[iEp], 10) || 0) : 0,
@@ -12573,10 +13113,21 @@ function openQuickTimestampEditor(item) {
           showToast("No valid entries found in file");
           return;
         }
-        const existingKeys = new Set(entries.map((e) => `${normalizeTitle(e.title)}__${String(e.category).toLowerCase()}`));
+        const existingKeys = new Set();
+        const existingExtIds = new Set();
+        entries.forEach((e) => {
+          const catLow = String(e.category).toLowerCase();
+          getEntryAllNormalizedTitles(e).forEach((nt) => existingKeys.add(`${nt}__${catLow}`));
+          const ext = parseExternalProviderId(e.externalId);
+          if (ext) existingExtIds.add(`${ext.provider}:${ext.id}__${catLow}`);
+        });
         const fresh = parsed.filter((p) => {
           const cat = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(p.category) ? p.category : "Anime";
-          return !existingKeys.has(`${normalizeTitle(p.title)}__${cat.toLowerCase()}`);
+          const catLow = cat.toLowerCase();
+          const pExt = parseExternalProviderId(p.externalId);
+          if (pExt && existingExtIds.has(`${pExt.provider}:${pExt.id}__${catLow}`)) return false;
+          const pTitles = getEntryAllNormalizedTitles(p);
+          return !pTitles.some((nt) => existingKeys.has(`${nt}__${catLow}`));
         });
         const dupes = parsed.length - fresh.length;
         if (!fresh.length) {
@@ -12596,16 +13147,22 @@ function openQuickTimestampEditor(item) {
         if (!ok) return;
         const preImportSnapshot = JSON.stringify(entries);
         const now = Date.now();
+        const importedEntries = [];
         fresh.forEach((p, idx) => {
           const category = ["Anime", "Series", "K-Drama", "Movie", "Comic"].includes(p.category) ? p.category : "Anime";
           const status = normalizeStatusForCategory(p.status || "Plan to Watch", category);
           const rawEp = parseInt(p.episode ?? p.currentEpisode, 10);
           const totalEp = parsePositiveIntOrNull(p.totalEpisodes);
           const ratingNum = Number(p.rating);
-          entries.push({
+          const titleEnglish = String(p.titleEnglish || "").trim();
+          const titleRomaji = String(p.titleRomaji || "").trim();
+          const displayTitle = pickDisplayTitle(titleEnglish, titleRomaji, String(p.title).trim());
+          const newItem = {
             id: `ext_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
             category,
-            title: String(p.title).trim(),
+            title: displayTitle,
+            titleEnglish,
+            titleRomaji,
             status,
             season: Math.max(1, parseInt(p.season, 10) || 1),
             episode: category === "Movie" ? 0 : Math.max(1, Number.isFinite(rawEp) && rawEp > 0 ? rawEp : 1),
@@ -12621,25 +13178,50 @@ function openQuickTimestampEditor(item) {
             rewatches: Math.max(0, parseInt(p.rewatches, 10) || 0),
             createdAt: now,
             updatedAt: now
-          });
+          };
+          entries.push(newItem);
+          importedEntries.push(newItem);
         });
         renderAll();
         await persistEntries({ silent: true });
-        if (typeof showUndoToast === "function") {
-          showUndoToast(`Imported ${fresh.length} title(s)`, async () => {
-            try {
-              const restored = JSON.parse(preImportSnapshot);
-              if (Array.isArray(restored)) {
-                entries.length = 0;
-                restored.forEach((item) => entries.push(item));
-                renderAll();
-                await persistEntries({ silent: true });
-                showToast("Import undone");
-              }
-            } catch {}
-          }, 7000);
-        } else {
-          showToast(`Imported ${fresh.length} title(s)`);
+
+        const enrichTargets = importedEntries.filter(
+          (it) => (it.category === "Anime" || it.category === "Comic") && (!it.titleEnglish || !it.poster)
+        );
+        const prefLang = getPreferredTitleLanguage();
+        const langLabel = prefLang === "romaji" ? "Romaji" : "English";
+        let didEnrich = false;
+        if (enrichTargets.length > 0 && typeof showDarkDialog === "function") {
+          const wantEnrich = await showDarkDialog({
+            title: `Fetch ${langLabel} Titles & Posters?`,
+            message: `Imported ${fresh.length} title(s). Fetch ${langLabel} titles and cover posters for ${enrichTargets.length} Anime/Comic title(s) from AniList now?`,
+            buttons: [
+              { label: "Skip", value: false, variant: "btn-secondary" },
+              { label: `Fetch ${langLabel} Titles`, value: true, variant: "btn-primary" }
+            ]
+          });
+          if (wantEnrich) {
+            await enrichAnimeComicTitles(enrichTargets, { lang: prefLang });
+            didEnrich = true;
+          }
+        }
+        if (!didEnrich) {
+          if (typeof showUndoToast === "function") {
+            showUndoToast(`Imported ${fresh.length} title(s)`, async () => {
+              try {
+                const restored = JSON.parse(preImportSnapshot);
+                if (Array.isArray(restored)) {
+                  entries.length = 0;
+                  restored.forEach((item) => entries.push(item));
+                  renderAll();
+                  await persistEntries({ silent: true });
+                  showToast("Import undone");
+                }
+              } catch {}
+            }, 7000);
+          } else {
+            showToast(`Imported ${fresh.length} title(s)`);
+          }
         }
       } catch (err) {
         showToast("Could not parse import file");
@@ -13457,7 +14039,7 @@ if (_origRenderWh) {
       if (libraryCategoryFilter !== "All" && item.category !== libraryCategoryFilter) continue;
       if (activeListFilter && !(item.lists || []).includes(activeListFilter)) continue;
       if (effSet.size > 0 && !effSet.has(item.status)) continue;
-      if (query && !String(item.title || "").toLowerCase().includes(query)) continue;
+      if (query && !entryMatchesTitleQuery(item, query)) continue;
       if (!matchesAdvanced(item, draft)) continue;
       count++;
     }
