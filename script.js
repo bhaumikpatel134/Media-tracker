@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.61";
+const APP_DISPLAY_VERSION = "0.9.62";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -8214,7 +8214,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0961";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0962";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -10035,6 +10035,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     ["libraryFiltersModal", "closeLibraryFiltersBtn"], ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
     ["whNoteModal", "closeWhNoteBtn"], ["watchHistoryModal", "closeWatchHistoryBtn"],
     ["recapModal", "closeRecapBtn"], ["activityHubModal", "activityHubBackBtn"],
+    ["nuxWelcomeModal", "nuxSkipBtn"],
     ["tierSharePreviewModal", "closeTierSharePreviewBtn"], ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
     ["listsModal", "closeListsBtn"], ["authModal", "closeAuthBtn"],
     ["discoverView", "mobileLibraryNavBtn"], ["bulkCancelBtn", "bulkCancelBtn"]
@@ -13567,3 +13568,53 @@ if (_origRenderWh) {
     ev.preventDefault();
   }, { passive: false, capture: true });
 })();
+
+/* ===== v0.9.62: First-Time NUX Welcome Wiring ===== */
+const NUX_DISMISSED_KEY = "media_tracker_nux_dismissed_v1";
+
+function closeNuxWelcomeModal(markDismissed = true) {
+  const modal = document.getElementById("nuxWelcomeModal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  if (markDismissed) {
+    try { localStorage.setItem(NUX_DISMISSED_KEY, "1"); } catch {}
+  }
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
+}
+
+function maybeShowNuxWelcomeModal() {
+  const modal = document.getElementById("nuxWelcomeModal");
+  if (!modal) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(NUX_DISMISSED_KEY) === "1"; } catch {}
+  if (dismissed) return;
+  if (Array.isArray(entries) && entries.length > 0) return;
+  modal.classList.remove("hidden");
+  if (typeof syncModalScrollState === "function") syncModalScrollState();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const modal = document.getElementById("nuxWelcomeModal");
+  if (!modal) return;
+
+  document.getElementById("nuxSkipBtn")?.addEventListener("click", () => closeNuxWelcomeModal(true));
+  document.getElementById("nuxContinueBtn")?.addEventListener("click", () => closeNuxWelcomeModal(true));
+  modal.addEventListener("click", (e) => {
+    if (e.target.id === "nuxWelcomeModal") closeNuxWelcomeModal(true);
+  });
+  document.getElementById("nuxDiscoverBtn")?.addEventListener("click", () => {
+    closeNuxWelcomeModal(true);
+    const navBtn = document.getElementById("mobileDiscoverNavBtn") || document.getElementById("openDiscoverBtn");
+    if (navBtn) navBtn.click();
+  });
+  document.getElementById("nuxImportBtn")?.addEventListener("click", () => {
+    closeNuxWelcomeModal(true);
+    const importBtn = document.getElementById("importJsonBtn");
+    const importInput = document.getElementById("importJsonInput");
+    if (importBtn) importBtn.click();
+    else if (importInput) importInput.click();
+  });
+
+  // Show only on genuinely empty first-time installs after initial state hydration
+  setTimeout(maybeShowNuxWelcomeModal, 350);
+});
