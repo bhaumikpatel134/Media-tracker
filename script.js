@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.72";
+const APP_DISPLAY_VERSION = "0.9.73";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -2755,12 +2755,177 @@ async function fetchJikanAnimeEpisodeFallback(title, signal) {
   }
 }
 
+
+// ---------- v0.9.73 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
+function mergeUniqueResults(primary = [], secondary = [], limit = 16) {
+  const seen = new Set();
+  const out = [];
+  const normKey = (item) => {
+    const t = typeof normalizeTitle === "function" ? normalizeTitle(item.title) : String(item.title || "").toLowerCase().trim();
+    const y = String(item.releaseYear || "").match(/\d{4}/)?.[0] || String(item.meta || "").match(/\d{4}/)?.[0] || "";
+    return `${t}|${y}`;
+  };
+  for (const item of [...primary, ...secondary]) {
+    if (!item || !item.title) continue;
+    const idKey = item.externalId && item.externalId.startsWith("imdb_") ? item.externalId : "";
+    const k = idKey || normKey(item);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+async function searchMoviesCinemeta(query, signal) {
+  const url = `https://v3-cinemeta.strem.io/catalog/movie/top/search=${encodeURIComponent(query)}.json`;
+  const json = await fetchJSON(url, signal);
+  return (json?.metas || [])
+    .slice(0, 12)
+    .map((m) => ({
+      title: String(m.name || "").trim(),
+      poster: secureUrl(m.poster || ""),
+      externalId: m.id ? (m.id.startsWith("tt") ? `imdb_${m.id}` : `cinemeta_${m.id}`) : "",
+      releaseYear: String(m.releaseInfo || "").match(/\d{4}/)?.[0] || "",
+      meta: [m.releaseInfo || "", "Movie"].filter(Boolean).join(" • ")
+    }))
+    .filter((x) => x.title);
+}
+
+async function searchMoviesIMDbAndCinemeta(query, signal) {
+  const [imdbRes, cineRes] = await Promise.allSettled([
+    searchMoviesIMDb(query, signal),
+    searchMoviesCinemeta(query, signal)
+  ]);
+  const imdbItems = imdbRes.status === "fulfilled" ? imdbRes.value : [];
+  const cineItems = cineRes.status === "fulfilled" ? cineRes.value : [];
+  return mergeUniqueResults(imdbItems, cineItems, 16);
+}
+
+async function searchShowsIMDb(query, signal) {
+  const clean = query.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!clean) return [];
+  const data = await jsonp(
+    () => `https://sg.media-imdb.com/suggests/${clean[0]}/${encodeURIComponent(clean)}.json`,
+    signal,
+    SEARCH_TIMEOUT_MS,
+    `imdb$${clean}`
+  );
+  const seriesTypes = new Set(["tvSeries", "tvMiniSeries"]);
+  return (data?.d || [])
+    .filter((r) => r && r.l && String(r.id || "").startsWith("tt") && seriesTypes.has(r.qid))
+    .slice(0, 10)
+    .map((r) => {
+      const rawImg = Array.isArray(r.i) ? r.i[0] : (r.i?.imageUrl || "");
+      const thumbUrl = rawImg ? rawImg.replace(/\._V1_.*\.jpg$/i, "._V1_QL80_UX600_.jpg") : "";
+      return {
+        title: r.l,
+        poster: secureUrl(thumbUrl),
+        externalId: `imdb_${r.id}`,
+        releaseYear: r.y ? String(r.y) : "",
+        meta: [r.y, r.s ? r.s.split(",").slice(0, 2).join(",").trim() : ""].filter(Boolean).join(" • ")
+      };
+    });
+}
+
+async function searchShowsCinemeta(query, signal) {
+  const url = `https://v3-cinemeta.strem.io/catalog/series/top/search=${encodeURIComponent(query)}.json`;
+  const json = await fetchJSON(url, signal);
+  return (json?.metas || [])
+    .slice(0, 12)
+    .map((m) => ({
+      title: String(m.name || "").trim(),
+      poster: secureUrl(m.poster || ""),
+      externalId: m.id ? (m.id.startsWith("tt") ? `imdb_${m.id}` : `cinemeta_${m.id}`) : "",
+      releaseYear: String(m.releaseInfo || "").match(/\d{4}/)?.[0] || "",
+      meta: [m.releaseInfo || "", "Series"].filter(Boolean).join(" • ")
+    }))
+    .filter((x) => x.title);
+}
+
+async function searchShowsIMDbCinemetaTVMaze(query, category, signal) {
+  const [imdbRes, cineRes, tvRes] = await Promise.allSettled([
+    searchShowsIMDb(query, signal),
+    searchShowsCinemeta(query, signal),
+    searchShowsTVMaze(query, category, signal)
+  ]);
+  const imdbItems = imdbRes.status === "fulfilled" ? imdbRes.value : [];
+  const cineItems = cineRes.status === "fulfilled" ? cineRes.value : [];
+  const tvItems = tvRes.status === "fulfilled" ? tvRes.value : [];
+  const primary = mergeUniqueResults(imdbItems, cineItems, 16);
+  return mergeUniqueResults(primary, tvItems, 16);
+}
+
+async function searchComicKitsu(query, signal) {
+  const json = await fetchJSON(
+    `https://kitsu.io/api/edge/manga?filter%5Btext%5D=${encodeURIComponent(query)}&page%5Blimit%5D=8`,
+    signal
+  );
+  return (json?.data || [])
+    .map(({ id, attributes: a }) => {
+      if (!a) return null;
+      const titleEnglish = String(a.titles?.en || a.titles?.en_us || "").trim();
+      const titleRomaji = String(a.canonicalTitle || a.titles?.en_jp || "").trim();
+      const totalCh = Number(a.chapterCount) > 0 ? Number(a.chapterCount) : null;
+      return {
+        title: pickDisplayTitle(titleEnglish, titleRomaji),
+        titleEnglish,
+        titleRomaji,
+        poster: upgradePosterUrl(a.posterImage?.large || a.posterImage?.medium || a.posterImage?.small || ""),
+        externalId: `kitsu_manga_${id}`,
+        totalEpisodes: totalCh,
+        isAdult: Boolean(a.nsfw),
+        genres: [],
+        releaseYear: a.startDate ? String(a.startDate).slice(0, 4) : "",
+        airStatus: a.status || "",
+        runtime: null,
+        meta: [a.subtype || "Manga", totalCh ? `${totalCh} ch` : ""].filter(Boolean).join(" • ")
+      };
+    })
+    .filter((x) => x && x.title);
+}
+
+async function resolvePosterFallback(title, externalId, category, signal) {
+  const imdbId = String(externalId || "").startsWith("imdb_") ? String(externalId).replace(/^imdb_/, "") : "";
+  // 1. IMDb
+  try {
+    const items = category === "Movie" ? await searchMoviesIMDb(title, signal) : await searchShowsIMDb(title, signal);
+    const hit = items.find((i) => i.poster);
+    if (hit?.poster) return hit.poster;
+  } catch {}
+  // 2. Cinemeta
+  try {
+    const items = category === "Movie" ? await searchMoviesCinemeta(title, signal) : await searchShowsCinemeta(title, signal);
+    const hit = items.find((i) => i.poster);
+    if (hit?.poster) return hit.poster;
+  } catch {}
+  // 3. MetaHub (if IMDb tt ID is available)
+  if (imdbId && imdbId.startsWith("tt")) {
+    return `https://images.metahub.space/poster/medium/${imdbId}/img`;
+  }
+  // 4. TVMaze
+  try {
+    const raw = await fetchTVMazeRaw(title, signal);
+    const hit = (raw || []).find((r) => r?.show?.image?.original || r?.show?.image?.medium);
+    const url = hit?.show?.image?.original || hit?.show?.image?.medium;
+    if (url) return secureUrl(url);
+  } catch {}
+  // 5. Wikipedia
+  try {
+    const items = await searchMoviesWikipedia(title, signal);
+    const hit = items.find((i) => i.poster);
+    if (hit?.poster) return hit.poster;
+  } catch {}
+  // 6. Placeholder
+  return "";
+}
+
 async function searchAnimeWithEpisodeFallback(query, signal) {
   const items = await runSources(
     [
-      ["AniList", (s) => searchAnimeAniList(query, s)],
+      ["Tenrai", (s) => searchAnimeJikan(query, s)],
       ["Kitsu", (s) => searchAnimeKitsu(query, s)],
-      ["Jikan", (s) => searchAnimeJikan(query, s)]
+      ["AniList", (s) => searchAnimeAniList(query, s)]
     ],
     signal
   );
@@ -2779,18 +2944,18 @@ function sourcesForCategory(category, query) {
     return [["AnimeCatalog", (s) => searchAnimeWithEpisodeFallback(query, s)]];
   }
   if (category === "Series" || category === "K-Drama") {
-    return [["TVMaze", (s) => searchShowsTVMaze(query, category, s)]];
+    return [["IMDb+Cinemeta+TVMaze", (s) => searchShowsIMDbCinemetaTVMaze(query, category, s)]];
   }
   if (category === "Movie") {
     return [
-      ["IMDb", (s) => searchMoviesIMDb(query, s)],
-      ["iTunes", (s) => searchMoviesITunes(query, s)],
+      ["IMDb+Cinemeta", (s) => searchMoviesIMDbAndCinemeta(query, s)],
       ["Wikipedia", (s) => searchMoviesWikipedia(query, s)]
     ];
   }
   return [
-    ["AniList", (s) => searchComicAniList(query, s)],
-    ["Jikan", (s) => searchComicJikan(query, s)]
+    ["Kitsu", (s) => searchComicKitsu(query, s)],
+    ["Tenrai", (s) => searchComicJikan(query, s)],
+    ["AniList", (s) => searchComicAniList(query, s)]
   ];
 }
 
@@ -7443,7 +7608,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js?v=0.9.72").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.73").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -7533,7 +7698,7 @@ document.addEventListener("keydown", (e) => {
    v3.2.0: DISCOVER, ADD PREVIEW TOGGLE & SETTINGS HUB
    ========================================== */
 const APP_PREFS_KEY = "media_tracker_prefs_v320";
-const DISCOVER_CACHE_KEY = "media_tracker_discover_cache_v4036";
+const DISCOVER_CACHE_KEY = "media_tracker_discover_cache_v0973";
 const DISCOVER_CACHE_TTL = 25 * 60 * 1000;
 
 const DEFAULT_APP_PREFS = {
@@ -9108,7 +9273,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0972";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0973";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
