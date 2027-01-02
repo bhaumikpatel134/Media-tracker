@@ -7250,3 +7250,175 @@ body.modal-open {
   border-radius: 12px;
   font-weight: 700;
 }
+
+/* ===== v0.9.63: Platform-Aware Install App Modal (iOS / Android / Desktop) ===== */
+#installAppModal.modal-backdrop {
+  z-index: 365 !important;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(64px + env(safe-area-inset-bottom));
+  background: rgba(4, 6, 10, 0.84) !important;
+  backdrop-filter: blur(6px);
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+#installAppModal .install-card {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-radius: 20px;
+  padding: 20px 18px 18px;
+  background:
+    radial-gradient(circle at 18% 0%, rgba(245, 185, 66, 0.14), transparent 56%),
+    var(--surface) !important;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.56);
+}
+#installAppModal .icon-close {
+  display: inline-flex !important;
+}
+.install-header {
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.install-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.install-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(245, 185, 66, 0.35);
+}
+.install-title-wrap {
+  min-width: 0;
+}
+#installAppTitle {
+  font-size: 1.18rem;
+  line-height: 1.2;
+  margin: 0;
+}
+.install-platform-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  margin-bottom: 14px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: rgba(245, 185, 66, 0.12);
+  border: 1px solid rgba(245, 185, 66, 0.28);
+}
+.install-steps {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.install-step-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+.install-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(245, 185, 66, 0.16);
+  border: 1px solid rgba(245, 185, 66, 0.35);
+  color: var(--primary);
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.install-step-copy {
+  flex: 1;
+  min-width: 0;
+}
+.install-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -3px;
+  width: 22px;
+  height: 22px;
+  margin: 0 2px;
+  border-radius: 6px;
+  color: var(--primary);
+  background: rgba(245, 185, 66, 0.14);
+  border: 1px solid rgba(245, 185, 66, 0.32);
+}
+.install-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.install-actions.is-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#installAppModal .install-actions .btn {
+  min-height: 44px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+#installAppSecondaryBtn.btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.install-ios-pointer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--primary);
+  pointer-events: none;
+  z-index: 366;
+  animation: installPointerBob 1.5s ease-in-out infinite;
+}
+.install-ios-pointer-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: rgba(15, 18, 26, 0.92);
+  border: 1px solid rgba(245, 185, 66, 0.42);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+@keyframes installPointerBob {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, 5px); }
+}

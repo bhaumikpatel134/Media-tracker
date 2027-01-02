@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.62";
+const APP_DISPLAY_VERSION = "0.9.63";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -569,6 +569,7 @@ function syncModalScrollState() {
   const pickerOpen = pickerBackdrop && !pickerBackdrop.classList.contains("hidden");
   const deleteSheetOpen = !!document.querySelector(".delete-sheet-backdrop:not(.hidden)");
     const nuxOpen = document.getElementById("nuxWelcomeModal") && !document.getElementById("nuxWelcomeModal").classList.contains("hidden");
+    const installAppOpen = document.getElementById("installAppModal") && !document.getElementById("installAppModal").classList.contains("hidden");
     const linkIdOpen = document.getElementById("linkIdModal") && !document.getElementById("linkIdModal").classList.contains("hidden");
     const wtwRegionOpen = document.getElementById("wtwRegionModal") && !document.getElementById("wtwRegionModal").classList.contains("hidden");
     const weeklyGoalOpen = document.getElementById("weeklyGoalModal") && !document.getElementById("weeklyGoalModal").classList.contains("hidden");
@@ -595,6 +596,7 @@ function syncModalScrollState() {
     pickerOpen ||
     deleteSheetOpen ||
     nuxOpen ||
+    installAppOpen ||
     linkIdOpen ||
     wtwRegionOpen ||
     weeklyGoalOpen ||
@@ -8214,7 +8216,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0962";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0963";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -10035,7 +10037,7 @@ if (nsfwChipBtn && !nsfwChipBtn.dataset.v4031Wired) {
     ["libraryFiltersModal", "closeLibraryFiltersBtn"], ["appearanceModal", "closeAppearanceBtn"], ["statsModal", "closeStatsBtn"],
     ["whNoteModal", "closeWhNoteBtn"], ["watchHistoryModal", "closeWatchHistoryBtn"],
     ["recapModal", "closeRecapBtn"], ["activityHubModal", "activityHubBackBtn"],
-    ["nuxWelcomeModal", "nuxSkipBtn"],
+    ["installAppModal", "closeInstallAppBtn"], ["nuxWelcomeModal", "nuxSkipBtn"],
     ["tierSharePreviewModal", "closeTierSharePreviewBtn"], ["tierListModal", "closeTierListBtn"], ["calendarModal", "closeCalendarBtn"],
     ["listsModal", "closeListsBtn"], ["authModal", "closeAuthBtn"],
     ["discoverView", "mobileLibraryNavBtn"], ["bulkCancelBtn", "bulkCancelBtn"]

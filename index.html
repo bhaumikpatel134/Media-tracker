@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=0.9.62" />
+  <link rel="stylesheet" href="style.css?v=0.9.63" />
 </head>
 <body>
   <div class="app-shell">
@@ -811,7 +811,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
-      <div class="settings-version-line">Version 0.9.62</div>
+      <div class="settings-version-line">Version 0.9.63</div>
     </section>
   </div>
 
@@ -1123,12 +1123,38 @@
     </section>
   </div>
 
+  <!-- Platform-Aware Install App Modal (v0.9.63) -->
+  <div id="installAppModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="installAppTitle">
+    <section class="modal-card install-card">
+      <div class="modal-header install-header">
+        <div class="install-brand">
+          <img src="logo.png" alt="Media Tracker" class="install-logo" />
+          <div class="install-title-wrap">
+            <span class="appearance-eyebrow">INSTALL AS APP</span>
+            <h2 id="installAppTitle">Add to Home Screen</h2>
+          </div>
+        </div>
+        <button type="button" id="closeInstallAppBtn" class="icon-close" aria-label="Close install guide">&times;</button>
+      </div>
+      <div id="installAppPlatformBadge" class="install-platform-badge"></div>
+      <ol id="installAppSteps" class="install-steps"></ol>
+      <div id="installAppActions" class="install-actions">
+        <button type="button" id="installAppPrimaryBtn" class="btn btn-primary btn-full">Got it</button>
+        <button type="button" id="installAppSecondaryBtn" class="btn btn-ghost btn-full hidden">Later</button>
+      </div>
+    </section>
+    <div id="installAppIosHint" class="install-ios-pointer hidden" aria-hidden="true">
+      <span class="install-ios-pointer-pill">Tap Share below</span>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+    </div>
+  </div>
+
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=0.9.62"></script>
+  <script src="appearance.js?v=0.9.63"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=0.9.62"></script>
+  <script type="module" src="script.js?v=0.9.63"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">
