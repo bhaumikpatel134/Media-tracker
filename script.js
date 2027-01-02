@@ -7990,7 +7990,7 @@ async function fetchAniListDiscoverShelves(mediaType) {
     isUpcoming: !m.seasonYear && !m.episodes && !m.chapters && !m.averageScore,
   }; };
   const hasPoster = (m) => Boolean(m?.coverImage?.large || m?.coverImage?.medium);
-  const filterShelf = (arr) => applyNsfwModeToDiscoverItems((arr || []).filter(hasPoster).map(mapNode)).slice(0, 10);
+  const filterShelf = (arr) => applyNsfwModeToDiscoverItems((arr || []).filter(hasPoster).map(mapNode)).slice(0, 15);
   return [
     { key: "airing", title: (mediaType === "MANGA") ? "Publishing Now" : "Airing Now", items: filterShelf(json.data?.airing?.media) },
     { key: "upcoming", title: "Upcoming", items: filterShelf(json.data?.upcoming?.media) },
@@ -8040,9 +8040,15 @@ async function fetchTVMazeDiscoverShelves(isKDrama) {
       seen.add(s.id);
       others.push(mapShow(s, "K-Drama"));
     }
+    const topKDramas = [...others, ...airing]
+      .filter((x) => x.score)
+      .sort((a, b) => (parseFloat(b.score) || 0) - (parseFloat(a.score) || 0) || (Number(b.year) || 0) - (Number(a.year) || 0));
+    const recentKDramas = [...others, ...airing]
+      .sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0));
     const shelves = [];
-    if (airing.length) shelves.push({ key: "airing", title: "Airing in Korea", items: airing.slice(0, 10) });
-    if (others.length) shelves.push({ key: "popular", title: "Popular K-Dramas", items: others.slice(0, 10) });
+    if (airing.length) shelves.push({ key: "airing", title: "Airing in Korea", items: airing.slice(0, 15) });
+    if (others.length) shelves.push({ key: "popular", title: "Popular K-Dramas", items: others.slice(0, 15) });
+    if (topKDramas.length) shelves.push({ key: "top_kdrama", title: "Recent / Top Rated", items: (topKDramas.length >= 6 ? topKDramas : recentKDramas).slice(0, 15) });
     return shelves;
   }
 
@@ -8078,8 +8084,18 @@ async function fetchTVMazeDiscoverShelves(isKDrama) {
     webItems.push(mapShow(s, "Series"));
   }
   const shelves = [];
-  if (tvItems.length) shelves.push({ key: "tv", title: "On TV Today", items: tvItems.slice(0, 10) });
-  if (webItems.length) shelves.push({ key: "web", title: "Streaming Today", items: webItems.slice(0, 10) });
+  if (tvItems.length) shelves.push({ key: "tv", title: "On TV Today", items: tvItems.slice(0, 15) });
+  if (webItems.length) shelves.push({ key: "web", title: "Streaming Today", items: webItems.slice(0, 15) });
+  try {
+    const popularShows = await fetchWithTimeout("https://api.tvmaze.com/shows?page=0", {}, 4500).then((r) => r.ok ? r.json() : []).catch(() => []);
+    const cleanPop = (Array.isArray(popularShows) ? popularShows : [])
+      .filter((s) => isCleanSeriesShow(s))
+      .sort((a, b) => (Number(b.rating?.average) || 0) - (Number(a.rating?.average) || 0));
+    const popTop = cleanPop.slice(0, 15).map((s) => mapShow(s, "Series"));
+    const popMore = cleanPop.slice(15, 30).map((s) => mapShow(s, "Series"));
+    if (popTop.length) shelves.push({ key: "top_series", title: "Top Rated Series", items: popTop });
+    if (popMore.length) shelves.push({ key: "popular_series", title: "Popular Series", items: popMore });
+  } catch {}
   return shelves;
 }
 
@@ -8115,6 +8131,13 @@ async function fetchMovieDiscoverShelves() {
   if (liveAction.length) shelves.push({ key: "trending", title: "Top Movies Right Now", items: liveAction.slice(0, 10) });
   if (liveAction.length > 10) shelves.push({ key: "new", title: "New & Popular", items: liveAction.slice(10, 20) });
   if (liveAction.length > 20) shelves.push({ key: "more", title: "More Picks", items: liveAction.slice(20, 30) });
+  if (liveAction.length > 30) shelves.push({ key: "more_chart", title: "More Chart Titles", items: liveAction.slice(30, 60) });
+  try {
+    const animeMovies = await fetchAniListAnimeMovies().catch(() => []);
+    if (animeMovies && animeMovies.length) {
+      shelves.push({ key: "top_anime_movies", title: "Top Anime / Cult Picks", items: animeMovies.slice(0, 15) });
+    }
+  } catch {}
   return shelves;
 }
 
@@ -8220,30 +8243,41 @@ async function fetchAnimatedMoviesDiscoverShelves() {
 }
 
 async function fetchJikanAnimeDiscoverFallback() {
-  const [airingRes, upcomingRes] = await Promise.all([
-    fetch("https://api.tenrai.org/v1/top/anime?filter=airing&limit=10").then((r) => r.ok ? r.json() : null).catch(() => null),
-    fetch("https://api.tenrai.org/v1/top/anime?filter=upcoming&limit=10").then((r) => r.ok ? r.json() : null).catch(() => null),
+  const [airingRes, upcomingRes, topRes, completedRes, moviesRes] = await Promise.all([
+    fetchWithTimeout("https://api.tenrai.org/v1/top/anime?filter=airing&limit=16", {}, 4500).then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetchWithTimeout("https://api.tenrai.org/v1/top/anime?filter=upcoming&limit=16", {}, 4500).then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetchWithTimeout("https://api.tenrai.org/v1/top/anime?limit=16", {}, 4500).then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetchWithTimeout("https://api.tenrai.org/v1/anime?status=complete&order_by=end_date&sort=desc&limit=16&sfw=true", {}, 4500).then((r) => r.ok ? r.json() : null).catch(() => null),
+    fetchWithTimeout("https://api.tenrai.org/v1/top/anime?type=movie&limit=16", {}, 4500).then((r) => r.ok ? r.json() : null).catch(() => null),
   ]);
-  const mapJikan = (a, isUp) => {
+  const mapJikan = (a, isUp, isMovie = false) => {
     const titleEnglish = String(a.title_english || "").trim();
     const titleRomaji = String(a.title || "").trim();
     return {
-    title: pickDisplayTitle(titleEnglish, titleRomaji, "Untitled"),
-    titleEnglish,
-    titleRomaji,
-    category: "Anime",
-    poster: upgradePosterUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || ""),
-    externalId: `mal_${a.mal_id}`,
-    totalEpisodes: a.episodes || null,
-    year: a.year || "",
-    score: a.score ? `${Number(a.score).toFixed(1)}★` : "",
-    isUpcoming: isUp,
-  }; };
+      title: pickDisplayTitle(titleEnglish, titleRomaji, "Untitled"),
+      titleEnglish,
+      titleRomaji,
+      category: isMovie ? "Movie" : "Anime",
+      poster: upgradePosterUrl(a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || ""),
+      externalId: `mal_${a.mal_id}`,
+      totalEpisodes: isMovie ? null : (a.episodes || null),
+      year: a.year || "",
+      score: a.score ? `${Number(a.score).toFixed(1)}★` : "",
+      isUpcoming: isUp,
+      isMovie,
+    };
+  };
   const shelves = [];
   const airItems = (airingRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, false));
   const upItems = (upcomingRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, true));
-  if (airItems.length) shelves.push({ key: "airing", title: "Airing Now", items: airItems });
-  if (upItems.length) shelves.push({ key: "upcoming", title: "Upcoming", items: upItems });
+  const topItems = (topRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, false));
+  const compItems = (completedRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, false));
+  const movieItems = (moviesRes?.data || []).filter((a) => a?.images?.jpg?.image_url).map((a) => mapJikan(a, false, true));
+  if (airItems.length) shelves.push({ key: "airing", title: "Airing Now", items: airItems.slice(0, 15) });
+  if (upItems.length) shelves.push({ key: "upcoming", title: "Upcoming", items: upItems.slice(0, 15) });
+  if (topItems.length) shelves.push({ key: "top_rated", title: "Top Rated", items: topItems.slice(0, 15) });
+  if (compItems.length) shelves.push({ key: "completed", title: "Recently Completed", items: compItems.slice(0, 15) });
+  if (movieItems.length) shelves.push({ key: "popular_movies", title: "Popular Movies", items: movieItems.slice(0, 15) });
   return shelves;
 }
 
@@ -8256,11 +8290,35 @@ async function fetchDiscoverForCategory(cat) {
     return fetchAniListDiscoverShelves("ANIME");
   }
   if (cat === "Comic") {
+    const fetchTopMangaTenrai = async () => {
+      const jikanRes = await fetchWithTimeout("https://api.tenrai.org/v1/top/manga?limit=16", {}, 4500).then((r) => r.ok ? r.json() : null).catch(() => null);
+      return (jikanRes?.data || []).filter((m) => m?.images?.jpg?.image_url).map((m) => {
+        const titleEnglish = String(m.title_english || "").trim();
+        const titleRomaji = String(m.title || "").trim();
+        return {
+          title: pickDisplayTitle(titleEnglish, titleRomaji, "Untitled"),
+          titleEnglish,
+          titleRomaji,
+          category: "Comic",
+          poster: upgradePosterUrl(m.images?.jpg?.large_image_url || m.images?.jpg?.image_url || ""),
+          externalId: `mal_manga_${m.mal_id}`,
+          totalEpisodes: m.chapters || null,
+          year: m.published?.prop?.from?.year || "",
+          score: m.score ? `${Number(m.score).toFixed(1)}★` : "",
+          isUpcoming: false,
+        };
+      });
+    };
     try {
-      const shelves = await fetchAniListDiscoverShelves("MANGA");
-      if (shelves && shelves.length) return shelves;
+      const [aniShelves, topTenrai] = await Promise.all([
+        fetchAniListDiscoverShelves("MANGA").catch(() => []),
+        fetchTopMangaTenrai()
+      ]);
+      const out = Array.isArray(aniShelves) ? [...aniShelves] : [];
+      if (topTenrai.length) out.push({ key: "top_manga_manhwa", title: "Top Manga / Manhwa", items: topTenrai.slice(0, 15) });
+      if (out.length) return out;
     } catch {}
-    const jikanRes = await fetch("https://api.tenrai.org/v1/top/manga?limit=12").then((r) => r.ok ? r.json() : null).catch(() => null);
+    const jikanRes = await fetch("https://api.tenrai.org/v1/top/manga?limit=16").then((r) => r.ok ? r.json() : null).catch(() => null);
     const items = (jikanRes?.data || []).filter((m) => m?.images?.jpg?.image_url).map((m) => {
       const titleEnglish = String(m.title_english || "").trim();
       const titleRomaji = String(m.title || "").trim();
@@ -8366,6 +8424,14 @@ function renderDiscoverShelves(shelves) {
         img.src = secureUrl(item.poster);
         img.alt = item.title;
         img.loading = "lazy";
+        img.referrerPolicy = "no-referrer";
+        img.onerror = () => {
+          img.remove();
+          const fb = document.createElement("div");
+          fb.className = "grid-poster-fallback";
+          fb.textContent = item.title;
+          wrap.prepend(fb);
+        };
         wrap.appendChild(img);
       } else {
         const fb = document.createElement("div");
