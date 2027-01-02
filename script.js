@@ -2613,29 +2613,6 @@ async function searchMoviesIMDb(query, signal) {
   return mapIMDbResults(data).slice(0, 8);
 }
 
-async function searchMoviesITunes(query, signal) {
-  const data = await jsonp(
-    (cb) =>
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=US&media=movie&entity=movie&limit=8&callback=${cb}`,
-    signal,
-    SEARCH_TIMEOUT_MS
-  );
-  return (data?.results || [])
-    .filter((m) => m.trackName)
-    .map((m) => ({
-      title: m.trackName,
-      poster: secureUrl(m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "600x900bb") : ""),
-      externalId: `itunes_${m.trackId}`,
-      releaseDate: m.releaseDate ? String(m.releaseDate).slice(0, 10) : "",
-      releaseYear: m.releaseDate ? String(m.releaseDate).slice(0, 4) : "",
-      genres: m.primaryGenreName ? [m.primaryGenreName] : [],
-      runtime: m.trackTimeMillis > 0 ? Math.round(m.trackTimeMillis / 60000) : null,
-      meta: [m.primaryGenreName, m.releaseDate ? m.releaseDate.slice(0, 4) : ""]
-        .filter(Boolean)
-        .join(" • ")
-    }));
-}
-
 async function searchMoviesWikipedia(query, signal) {
   const url =
     "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search" +
@@ -2851,7 +2828,7 @@ async function searchShowsIMDbCinemetaTVMaze(query, category, signal) {
   ]);
   const imdbItems = imdbRes.status === "fulfilled" ? imdbRes.value : [];
   const cineItems = cineRes.status === "fulfilled" ? cineRes.value : [];
-  const tvItems = tvRes.status === "fulfilled" ? tvRes.value : [];
+  const tvItems = tvRes.status === "fulfilled" ? (Array.isArray(tvRes.value) ? tvRes.value : (tvRes.value?.items || [])) : [];
   const primary = mergeUniqueResults(imdbItems, cineItems, 16);
   return mergeUniqueResults(primary, tvItems, 16);
 }
@@ -7945,7 +7922,7 @@ function getDiscoverCache(cat) {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Date.now() - parsed.ts < DISCOVER_CACHE_TTL) {
-        discoverMemCache.set(cat, parsed);
+        discoverMemCache.set(key, parsed);
         return parsed.data;
       }
     }
@@ -7968,19 +7945,19 @@ async function fetchAniListDiscoverShelves(mediaType) {
   const formatFilter = mediaType === "MANGA" ? ", format_not_in: [NOVEL]" : "";
   const query = `
     query ($type: MediaType) {
-      airing: Page(page: 1, perPage: 18) {
+      airing: Page(page: 1, perPage: 12) {
         media(type: $type${isAdultArg}, status: RELEASING, sort: [TRENDING_DESC, POPULARITY_DESC]${formatFilter}) {
           id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
-      upcoming: Page(page: 1, perPage: 18) {
+      upcoming: Page(page: 1, perPage: 12) {
         media(type: $type${isAdultArg}, status: NOT_YET_RELEASED, sort: [POPULARITY_DESC]${formatFilter}) {
           id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
         }
       }
-      completed: Page(page: 1, perPage: 18) {
+      completed: Page(page: 1, perPage: 12) {
         media(type: $type${isAdultArg}, status: FINISHED, sort: [END_DATE_DESC, POPULARITY_DESC]${formatFilter}) {
           id isAdult countryOfOrigin title { english romaji } coverImage { large medium }
           episodes chapters averageScore seasonYear startDate { year month }
@@ -8273,10 +8250,10 @@ async function fetchJikanAnimeDiscoverFallback() {
 async function fetchDiscoverForCategory(cat) {
   if (cat === "Anime") {
     try {
-      const shelves = await fetchAniListDiscoverShelves("ANIME");
+      const shelves = await fetchJikanAnimeDiscoverFallback();
       if (shelves && shelves.length) return shelves;
     } catch {}
-    return fetchJikanAnimeDiscoverFallback();
+    return fetchAniListDiscoverShelves("ANIME");
   }
   if (cat === "Comic") {
     try {
