@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.68";
+const APP_DISPLAY_VERSION = "0.9.69";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -1247,22 +1247,44 @@ let cloudReady = false;
 let cloudWriteSeq = 0;
 let stopCloudListener = null;
 
+let lastPushedCloudHash = "";
+
 // Firestore write promises don't settle while offline, so never wait on them for long.
 // The pending flag clears only when the newest full write is confirmed by the server.
-function pushCloud(uid, payloadEntries, payloadLists, waitMs = 1500) {
+function pushCloud(uid, payloadEntries, payloadLists, waitMs = 1500, opts = {}) {
+  const safeEntries = Array.isArray(payloadEntries) ? payloadEntries : [];
+  const safeLists = Array.isArray(payloadLists) ? payloadLists : [];
+
+  if (safeEntries.length > 2000 || safeLists.length > 100) {
+    console.warn("Cloud push skipped: exceeds Firestore rule limits", {
+      entries: safeEntries.length,
+      customLists: safeLists.length
+    });
+    if (currentUser && currentUser.uid === uid) {
+      showToast("Export JSON: exceeds Firestore sync cap");
+    }
+    return Promise.resolve(false);
+  }
+
+  const hash = stableStringify({ e: safeEntries, l: safeLists, u: currentUsername || "" });
+  if (!opts.force && hash === lastPushedCloudHash && !hasPendingOutbox(uid)) {
+    return Promise.resolve(true);
+  }
+
   setPendingOutbox(uid, true);
   const seq = ++cloudWriteSeq;
   const write = setDoc(
     doc(db, "users", uid),
     {
       username: currentUsername || currentUser.email,
-      entries: payloadEntries,
-      customLists: payloadLists,
+      entries: safeEntries,
+      customLists: safeLists,
       updatedAt: Date.now()
     },
     { merge: true }
   ).then(() => {
     if (seq === cloudWriteSeq) {
+      lastPushedCloudHash = hash;
       setPendingOutbox(uid, false);
       if (currentUser && currentUser.uid === uid) updateSyncBadgeState(false);
     }
@@ -7006,11 +7028,16 @@ authForm.addEventListener("submit", async (e) => {
         throw new Error(`Username "${cleanUser}" is already taken.`);
       }
 
-      const optionalEmail = authEmailInput.value.trim();
-      const hasRealEmail = Boolean(optionalEmail);
-      const authEmailToUse = hasRealEmail
-        ? optionalEmail
-        : `${cleanUser}@${INTERNAL_EMAIL_DOMAIN}`;
+      const rawEmail = authEmailInput.value.trim().toLowerCase();
+      if (
+        !rawEmail ||
+        rawEmail.endsWith(`@${INTERNAL_EMAIL_DOMAIN}`) ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEmail)
+      ) {
+        throw new Error("Please enter a valid email address. New username-only accounts are disabled.");
+      }
+      const hasRealEmail = true;
+      const authEmailToUse = rawEmail;
 
       pendingSignupGuestItems = loadLocalEntries();
       customLists = loadCustomLists("guest");
@@ -7209,9 +7236,17 @@ if (firebaseReady && auth && db) {
       signedOutView.classList.add("hidden");
       signedInView.classList.remove("hidden");
       accountDisplayName.textContent = currentUsername;
-      accountDisplayEmail.textContent = user.email.endsWith(`@${INTERNAL_EMAIL_DOMAIN}`)
+      const isLegacyNoEmail = String(user.email || "").toLowerCase().endsWith(`@${INTERNAL_EMAIL_DOMAIN}`);
+      accountDisplayEmail.textContent = isLegacyNoEmail
         ? "Username-only account (no email linked)"
         : user.email;
+      const legacyBanner = document.getElementById("legacyEmailBanner");
+      const legacyDismissKey = `mt_legacy_banner_dismissed_${user.uid}`;
+      if (legacyBanner) {
+        let dismissed = false;
+        try { dismissed = localStorage.getItem(legacyDismissKey) === "1"; } catch {}
+        legacyBanner.classList.toggle("hidden", !isLegacyNoEmail || dismissed);
+      }
     } else {
       currentUsername = "";
       closeEntrySheet();
@@ -7284,7 +7319,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.69").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -7443,37 +7478,6 @@ function applyAppPrefsToUI() {
   });
 
   const nsfwMode = appPrefs.nsfwMode === "include" ? "include" : "off";
-  document.querySelectorAll("[data-pref-title-lang]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      pendingAppPrefs.titleLanguage = btn.dataset.prefTitleLang === "romaji" ? "romaji" : "english";
-      document.querySelectorAll("[data-pref-title-lang]").forEach((b) =>
-        b.setAttribute("aria-pressed", String(b === btn))
-      );
-    });
-  });
-
-  document.getElementById("syncTitlesBtn")?.addEventListener("click", async () => {
-    const targetLang = (pendingAppPrefs?.titleLanguage || appPrefs?.titleLanguage || "english") === "romaji" ? "romaji" : "english";
-    const eligible = entries.filter((it) => it && (it.category === "Anime" || it.category === "Comic"));
-    if (!eligible.length) {
-      showToast("No Anime or Comic titles in your library");
-      return;
-    }
-    const langLabel = targetLang === "romaji" ? "Romaji" : "English";
-    const ok = await showDarkDialog({
-      title: `Sync ${langLabel} Titles?`,
-      message: `Fetch ${langLabel} & Romaji titles (plus missing posters and episode counts) for ${eligible.length} Anime/Comic title(s) via AniList? Your progress, ratings, and notes will not be changed.`,
-      buttons: [
-        { label: "Cancel", value: false, variant: "btn-secondary" },
-        { label: `Sync ${eligible.length} Title(s)`, value: true, variant: "btn-primary" }
-      ]
-    });
-    if (!ok) return;
-    if (pendingAppPrefs && pendingAppPrefs.titleLanguage !== appPrefs.titleLanguage) {
-      saveAppPrefs(pendingAppPrefs);
-    }
-    await enrichAnimeComicTitles(eligible, { lang: targetLang });
-  });
 
   document.querySelectorAll("[data-pref-nsfw]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.prefNsfw === nsfwMode));
@@ -7501,6 +7505,39 @@ let pendingAppPrefs = null;
 function initSettingsHub() {
   applyAppPrefsToUI();
   pendingAppPrefs = { ...appPrefs };
+  if (!initSettingsHub._bound) {
+    initSettingsHub._bound = true;
+    document.querySelectorAll("[data-pref-title-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        pendingAppPrefs.titleLanguage = btn.dataset.prefTitleLang === "romaji" ? "romaji" : "english";
+        document.querySelectorAll("[data-pref-title-lang]").forEach((b) =>
+          b.setAttribute("aria-pressed", String(b === btn))
+        );
+      });
+    });
+    document.getElementById("syncTitlesBtn")?.addEventListener("click", async () => {
+      const targetLang = (pendingAppPrefs?.titleLanguage || appPrefs?.titleLanguage || "english") === "romaji" ? "romaji" : "english";
+      const eligible = entries.filter((it) => it && (it.category === "Anime" || it.category === "Comic"));
+      if (!eligible.length) {
+        showToast("No Anime or Comic titles in your library");
+        return;
+      }
+      const langLabel = targetLang === "romaji" ? "Romaji" : "English";
+      const ok = await showDarkDialog({
+        title: `Sync ${langLabel} Titles?`,
+        message: `Fetch ${langLabel} & Romaji titles (plus missing posters and episode counts) for ${eligible.length} Anime/Comic title(s) via AniList? Your progress, ratings, and notes will not be changed.`,
+        buttons: [
+          { label: "Cancel", value: false, variant: "btn-secondary" },
+          { label: `Sync ${eligible.length} Title(s)`, value: true, variant: "btn-primary" }
+        ]
+      });
+      if (!ok) return;
+      if (pendingAppPrefs && pendingAppPrefs.titleLanguage !== appPrefs.titleLanguage) {
+        saveAppPrefs(pendingAppPrefs);
+      }
+      await enrichAnimeComicTitles(eligible, { lang: targetLang });
+    });
+  }
 
   document.querySelectorAll("[data-pref-rotation]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -8947,7 +8984,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0968";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0969";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -14491,3 +14528,15 @@ if (document.readyState === "loading") {
 } else {
   initNuxWelcomeModal();
 }
+
+document.getElementById("legacyExportNowBtn")?.addEventListener("click", () => {
+  authModal.classList.add("hidden");
+  syncModalScrollState();
+  exportBtn.click();
+});
+document.getElementById("dismissLegacyBannerBtn")?.addEventListener("click", () => {
+  if (currentUser) {
+    try { localStorage.setItem(`mt_legacy_banner_dismissed_${currentUser.uid}`, "1"); } catch {}
+  }
+  document.getElementById("legacyEmailBanner")?.classList.add("hidden");
+});

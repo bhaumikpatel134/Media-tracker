@@ -7724,3 +7724,31 @@ body.discover-active .app-header .brand {
     filter: brightness(1.06);
   }
 }
+
+
+/* ==========================================================
+   v0.9.69 — Legacy No-Email Account Backup Banner
+   ========================================================== */
+.legacy-email-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--primary) 42%, var(--border));
+}
+
+.legacy-email-copy {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.legacy-email-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}

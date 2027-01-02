@@ -28,7 +28,7 @@
 
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=0.9.68" />
+  <link rel="stylesheet" href="style.css?v=0.9.69" />
 </head>
 <body>
   <div class="app-shell">
@@ -504,7 +504,7 @@
           </div>
 
           <div class="form-group hidden" id="authEmailGroup">
-            <label for="authEmailInput">Email Address (Optional)</label>
+            <label for="authEmailInput">Email Address</label>
             <input
               type="email"
               id="authEmailInput"
@@ -513,7 +513,7 @@
               autocorrect="off"
             />
             <small class="field-hint">
-              Optional — add an email if you want password reset recovery. Without an email, forgotten passwords cannot be recovered.
+              Required for new accounts so password resets work. Existing username-only accounts can still sign in.
             </small>
           </div>
 
@@ -540,6 +540,16 @@
       </div>
 
       <div id="signedInView" class="hidden">
+        <div id="legacyEmailBanner" class="legacy-email-banner hidden" role="status">
+          <div class="legacy-email-copy">
+            <strong>Backup reminder:</strong> This account has no recovery email. Export a JSON backup before changing devices or passwords.
+          </div>
+          <div class="legacy-email-actions">
+            <button type="button" id="legacyExportNowBtn" class="btn btn-secondary btn-sm">Export JSON</button>
+            <button type="button" id="dismissLegacyBannerBtn" class="link-btn">Dismiss</button>
+          </div>
+        </div>
+
         <div class="account-box">
           <div class="account-top-row">
             <div>
@@ -827,7 +837,7 @@
         <button type="button" id="resetAppearanceBtn" class="link-btn">Reset to default</button>
         <button type="button" id="doneAppearanceBtn" class="btn btn-primary btn-sm">Apply</button>
       </div>
-      <div class="settings-version-line">Version 0.9.68</div>
+      <div class="settings-version-line">Version 0.9.69</div>
     </section>
   </div>
 
@@ -1207,9 +1217,9 @@
   <div id="toastBanner" class="toast hidden" role="status"></div>
 
   <!-- Appearance controls are isolated from tracker logic. -->
-  <script src="appearance.js?v=0.9.68"></script>
+  <script src="appearance.js?v=0.9.69"></script>
   <!-- Firebase Modular SDKs (v10) -->
-  <script type="module" src="script.js?v=0.9.68"></script>
+  <script type="module" src="script.js?v=0.9.69"></script>
   <!-- Watch History Note & Mini-Rating Modal -->
   <div id="whNoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="whNoteModalTitle">
     <div class="modal-card wh-note-card">
