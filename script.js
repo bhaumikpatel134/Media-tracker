@@ -15,7 +15,7 @@ import {
   setDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const APP_DISPLAY_VERSION = "0.9.75";
+const APP_DISPLAY_VERSION = "0.9.76";
 
 // ==========================================
 // 1. FIREBASE CONFIGURATION
@@ -146,6 +146,8 @@ const closeEntrySheetBtn = document.getElementById("closeEntrySheetBtn");
 const sheetBackToDetailsBtn = document.getElementById("sheetBackToDetailsBtn");
 const sheetRefreshBtn = document.getElementById("sheetRefreshBtn");
 const sheetCoverPreview = document.getElementById("sheetCoverPreview");
+// Hide the cover instead of showing a broken image icon
+sheetCoverPreview.addEventListener("error", () => sheetCoverPreview.classList.add("hidden"));
 const sheetModeBadge = document.getElementById("sheetModeBadge");
 const sheetTitle = document.getElementById("sheetTitle");
 const batchSavedBanner = document.getElementById("batchSavedBanner");
@@ -2030,7 +2032,22 @@ function renderSuggestions(items, emptyMessage = "No matches found") {
       thumb.loading = "lazy";
       thumb.referrerPolicy = "no-referrer";
       thumb.src = item.poster;
-      thumb.onerror = () => {
+      const others = (item.posterCandidates || []).filter((url) => url !== item.poster);
+      let fallbackTried = false;
+      thumb.onerror = async () => {
+        if (others.length) {
+          item.poster = thumb.src = others.shift();
+          return;
+        }
+        if (!fallbackTried) {
+          fallbackTried = true;
+          item.poster = "";
+          const url = await resolveDiscoverPosterFallback({ ...item, category: activeCategory }, new AbortController().signal).catch(() => "");
+          if (url) {
+            item.poster = thumb.src = url;
+            return;
+          }
+        }
         thumb.style.display = "none";
       };
     } else {
@@ -2148,7 +2165,18 @@ async function fetchJSON(url, signal, options = {}, ms = SEARCH_TIMEOUT_MS) {
   return withTimeout(res.json(), ms);
 }
 
+// IMDb uses one callback name per search term, so identical requests must take turns
+const jsonpQueue = new Map();
 function jsonp(buildUrl, signal, ms = SEARCH_TIMEOUT_MS, fixedName = "") {
+  if (!fixedName) return jsonpOnce(buildUrl, signal, ms);
+  const next = (jsonpQueue.get(fixedName) || Promise.resolve())
+    .catch(() => {})
+    .then(() => jsonpOnce(buildUrl, signal, ms, fixedName));
+  jsonpQueue.set(fixedName, next);
+  return next;
+}
+
+function jsonpOnce(buildUrl, signal, ms, fixedName = "") {
   return new Promise((resolve, reject) => {
     if (signal && signal.aborted) {
       reject(makeAbortError());
@@ -2169,8 +2197,11 @@ function jsonp(buildUrl, signal, ms = SEARCH_TIMEOUT_MS, fixedName = "") {
       clearTimeout(timer);
       if (signal) signal.removeEventListener("abort", onAbort);
       if (script.parentNode) script.parentNode.removeChild(script);
-      window[callbackName] = () => {};
+      const noop = () => {};
+      window[callbackName] = noop;
       setTimeout(() => {
+        // A later request may be using this name by now
+        if (window[callbackName] !== noop) return;
         try {
           delete window[callbackName];
         } catch {
@@ -2190,10 +2221,12 @@ function jsonp(buildUrl, signal, ms = SEARCH_TIMEOUT_MS, fixedName = "") {
   });
 }
 
-async function runSources(sources, signal) {
+async function runSources(sources, signal, query = "") {
   const errors = [];
   let anySourceReplied = false;
   let lastEmpty = [];
+  let firstAny = null;
+  const matches = (x) => !query || [x.title, x.titleEnglish, x.titleRomaji].some((t) => t && matchesQueryPrefix(t, query));
 
   for (const [name, run] of sources) {
     if (signal.aborted) throw makeAbortError();
@@ -2201,7 +2234,11 @@ async function runSources(sources, signal) {
       const result = await run(signal);
       anySourceReplied = true;
       const items = Array.isArray(result) ? result : result.items;
-      if (items.length) return result;
+      if (items.length) {
+        if (items.some(matches)) return result;
+        firstAny = firstAny || result;
+        continue;
+      }
       lastEmpty = result;
     } catch (err) {
       if (err.name === "AbortError" || signal.aborted) throw err;
@@ -2210,7 +2247,7 @@ async function runSources(sources, signal) {
   }
 
   if (!anySourceReplied) throw new Error(errors.join(" | "));
-  return lastEmpty;
+  return firstAny || lastEmpty;
 }
 
 // ---------- 1. Anime: AniList -> Kitsu -> Jikan ----------
@@ -2736,7 +2773,7 @@ async function fetchJikanAnimeEpisodeFallback(title, signal) {
 }
 
 
-// ---------- v0.9.75 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
+// ---------- v0.9.76 Helpers: Cinemeta, MetaHub, Kitsu Comic, Merge & Poster Fallback ----------
 function mergeUniqueResults(primary = [], secondary = [], limit = 16) {
   const out = [];
   const getYear = (item) => String(item?.releaseYear || "").match(/\d{4}/)?.[0] || String(item?.meta || "").match(/\d{4}/)?.[0] || "";
@@ -2875,7 +2912,13 @@ async function searchShowsIMDbCinemetaTVMaze(query, category, signal) {
   });
   const knownIMDb = imdbItems.filter((item) => relevant(item) && matchesKnownShow(item));
   const knownCinemeta = cineItems.filter((item) => relevant(item) && matchesKnownShow(item));
-  const primary = mergeUniqueResults(tvItems.filter(relevant), knownIMDb, 16);
+  const unseen = imdbItems.filter((item) => relevant(item) && !matchesKnownShow(item)).slice(0, 5);
+  const confirmed = (await Promise.all(unseen.map(async (item) => {
+    const show = await lookupTVMazeByIMDb(item.externalId.replace("imdb_", ""), signal);
+    if (!show || isKoreanShow(show) || isJapaneseAnimation(show) || (show.genres || []).includes("Anime")) return null;
+    return { ...item, externalId: `tvmaze_${show.id}` };
+  }))).filter(Boolean);
+  const primary = mergeUniqueResults([...tvItems.filter(relevant), ...confirmed], knownIMDb, 16);
   return mergeUniqueResults(primary, knownCinemeta, 16);
 }
 
@@ -2908,40 +2951,6 @@ async function searchComicKitsu(query, signal) {
     .filter((x) => x && x.title);
 }
 
-async function resolvePosterFallback(title, externalId, category, signal) {
-  const imdbId = String(externalId || "").startsWith("imdb_") ? String(externalId).replace(/^imdb_/, "") : "";
-  // 1. IMDb
-  try {
-    const items = category === "Movie" ? await searchMoviesIMDb(title, signal) : await searchShowsIMDb(title, signal);
-    const hit = items.find((i) => i.poster);
-    if (hit?.poster) return hit.poster;
-  } catch {}
-  // 2. Cinemeta
-  try {
-    const items = category === "Movie" ? await searchMoviesCinemeta(title, signal) : await searchShowsCinemeta(title, signal);
-    const hit = items.find((i) => i.poster);
-    if (hit?.poster) return hit.poster;
-  } catch {}
-  // 3. MetaHub (if IMDb tt ID is available)
-  if (imdbId && imdbId.startsWith("tt")) {
-    return `https://images.metahub.space/poster/medium/${imdbId}/img`;
-  }
-  // 4. TVMaze
-  try {
-    const raw = await fetchTVMazeRaw(title, signal);
-    const hit = (raw || []).find((r) => r?.show?.image?.original || r?.show?.image?.medium);
-    const url = hit?.show?.image?.original || hit?.show?.image?.medium;
-    if (url) return secureUrl(url);
-  } catch {}
-  // 5. Wikipedia
-  try {
-    const items = await searchMoviesWikipedia(title, signal);
-    const hit = items.find((i) => i.poster);
-    if (hit?.poster) return hit.poster;
-  } catch {}
-  // 6. Placeholder
-  return "";
-}
 
 async function searchAnimeWithEpisodeFallback(query, signal) {
   const items = await runSources(
@@ -2950,7 +2959,8 @@ async function searchAnimeWithEpisodeFallback(query, signal) {
       ["Kitsu", (s) => searchAnimeKitsu(query, s)],
       ["AniList", (s) => searchAnimeAniList(query, s)]
     ],
-    signal
+    signal,
+    query
   );
   if (Array.isArray(items) && items.length > 0 && !items[0].isMovie && !items[0].totalEpisodes) {
     const fallbackEps = await fetchJikanAnimeEpisodeFallback(items[0].title, signal);
@@ -2972,7 +2982,7 @@ function sourcesForCategory(category, query) {
   if (category === "Movie") {
     return [
       ["IMDb+Cinemeta", (s) => searchMoviesIMDbAndCinemeta(query, s)],
-      ["Wikipedia", (s) => searchMoviesWikipedia(query, s)]
+      ["Wikipedia", async (s) => (await searchMoviesWikipedia(query, s)).filter((x) => matchesQueryPrefix(x.title, query))]
     ];
   }
   return [
@@ -2987,7 +2997,7 @@ function sourcesForCategory(category, query) {
 // ==========================================
 async function fetchUpdatedMetadataForEntry(item) {
   const controller = new AbortController();
-  const out = await runSources(sourcesForCategory(item.category, item.title), controller.signal);
+  const out = await runSources(sourcesForCategory(item.category, item.title), controller.signal, item.title);
   const rawItems = Array.isArray(out) ? out : out.items;
   if (!rawItems || !rawItems.length) return null;
 
@@ -3002,14 +3012,16 @@ async function fetchUpdatedMetadataForEntry(item) {
   const bestMatch = exactMatch || rawItems[0];
 
   if (!bestMatch) return null;
-  const unsureMovie = item.category === "Movie" && !exactMatch;
+  const unsure = !exactMatch;
+  // Anime and comic sources use different ID systems, so keep the one already saved
+  const keepId = (item.category === "Anime" || item.category === "Comic") && Boolean(item.externalId);
 
   const isComic = item.category === "Comic";
   const patch = {
     titleEnglish: String(bestMatch.titleEnglish || item.titleEnglish || "").trim(),
     titleRomaji: String(bestMatch.titleRomaji || item.titleRomaji || "").trim(),
-    poster: upgradePosterUrl((unsureMovie ? "" : bestMatch.poster) || item.poster || ""),
-    externalId: (unsureMovie ? "" : bestMatch.externalId) || item.externalId || "",
+    poster: upgradePosterUrl((unsure ? "" : bestMatch.poster) || item.poster || ""),
+    externalId: (unsure || keepId ? "" : bestMatch.externalId) || item.externalId || "",
     totalEpisodes: bestMatch.totalEpisodes ?? item.totalEpisodes ?? null,
     maxSeasons: item.maxSeasons ?? null,
     genres: normalizeGenresArray(bestMatch.genres),
@@ -3279,7 +3291,7 @@ async function triggerAutocompleteSearch(query) {
   showSuggestionMessage(`Searching ${category}...`);
 
   try {
-    const out = await runSources(sourcesForCategory(category, query), controller.signal);
+    const out = await runSources(sourcesForCategory(category, query), controller.signal, query);
     if (token !== latestSearchToken || controller.signal.aborted) return;
 
     const rawItems = Array.isArray(out) ? out : out.items;
@@ -4038,62 +4050,6 @@ async function fetchMovieRichDetails(item, signal) {
             totalEpisodes: null
           };
         });
-    }
-  } catch {}
-
-  // 2. iTunes Search for exact release date (ISO) when available
-  try {
-    const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(item.title)}&country=US&media=movie&entity=movie&limit=5`;
-    const itunesJson = await fetchJSON(itunesUrl, signal, {}, 2600);
-    const results = Array.isArray(itunesJson?.results) ? itunesJson.results : [];
-    const normItemForItunes = normalizeTitle(item.title);
-    const matched =
-      results.find((m) => item.externalId && `itunes_${m.trackId}` === item.externalId) ||
-      results.find((m) => normalizeTitle(m.trackName) === normItemForItunes) ||
-      (releaseYear
-        ? results.find((m) => {
-            const nt = normalizeTitle(m.trackName);
-            return String(m.releaseDate || "").startsWith(releaseYear) &&
-              nt && normItemForItunes &&
-              (nt === normItemForItunes || nt.startsWith(normItemForItunes + " ") || normItemForItunes.startsWith(nt + " "));
-          })
-        : null);
-    if (matched?.releaseDate) {
-      releaseDate = String(matched.releaseDate).slice(0, 10);
-      if (!releaseYear) releaseYear = releaseDate.slice(0, 4);
-    }
-    if (matched?.trackTimeMillis > 0) {
-      movieRuntime = Math.round(matched.trackTimeMillis / 60000);
-    }
-    if (matched?.primaryGenreName) {
-      movieGenres = [matched.primaryGenreName];
-    }
-    if (!releaseDate) {
-      try {
-        const inUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(item.title)}&country=IN&media=movie&entity=movie&limit=5`;
-        const inJson = await fetchJSON(inUrl, signal, {}, 2400);
-        const inRes = Array.isArray(inJson?.results) ? inJson.results : [];
-        const inMatch =
-          inRes.find((m) => normalizeTitle(m.trackName) === normItemForItunes) ||
-          (releaseYear
-            ? inRes.find((m) => {
-                const nt = normalizeTitle(m.trackName);
-                return String(m.releaseDate || "").startsWith(releaseYear) &&
-                  nt && normItemForItunes &&
-                  (nt === normItemForItunes || nt.startsWith(normItemForItunes + " ") || normItemForItunes.startsWith(nt + " "));
-              })
-            : null);
-        if (inMatch?.releaseDate) {
-          releaseDate = String(inMatch.releaseDate).slice(0, 10);
-          if (!releaseYear) releaseYear = releaseDate.slice(0, 4);
-        }
-        if (!movieRuntime && inMatch?.trackTimeMillis > 0) {
-          movieRuntime = Math.round(inMatch.trackTimeMillis / 60000);
-        }
-        if (!movieGenres.length && inMatch?.primaryGenreName) {
-          movieGenres = [inMatch.primaryGenreName];
-        }
-      } catch {}
     }
   } catch {}
 
@@ -6997,7 +6953,7 @@ function syncDiscoverSavedStates() {
     const extId = card.dataset.externalId || "";
     const planBtn = card.querySelector(".discover-plan-btn");
     if (!planBtn || !title) return;
-    const saved = Boolean(findMatchingEntry({ title, category: cat, externalId: extId }));
+    const saved = isItemInLibrary({ title, category: cat, externalId: extId });
     planBtn.textContent = saved ? "✓ Saved" : "+ Plan";
     planBtn.classList.toggle("saved", saved);
     planBtn.disabled = saved;
@@ -7635,7 +7591,7 @@ if ("serviceWorker" in navigator) {
     });
   }
 
-  navigator.serviceWorker.register("sw.js?v=0.9.75").then((reg) => {
+  navigator.serviceWorker.register("sw.js?v=0.9.76").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) {
       showSwUpdateToast(reg.waiting);
     }
@@ -7725,7 +7681,7 @@ document.addEventListener("keydown", (e) => {
    v3.2.0: DISCOVER, ADD PREVIEW TOGGLE & SETTINGS HUB
    ========================================== */
 const APP_PREFS_KEY = "media_tracker_prefs_v320";
-const DISCOVER_CACHE_KEY = "media_tracker_discover_cache_v0973";
+const DISCOVER_CACHE_KEY = "media_tracker_discover_cache_v0976";
 const DISCOVER_CACHE_TTL = 25 * 60 * 1000;
 
 const DEFAULT_APP_PREFS = {
@@ -8224,11 +8180,8 @@ async function fetchAniListAnimeMovies() {
 }
 
 async function fetchAnimatedMoviesDiscoverShelves() {
-  const [rssRes, pixarRes, dreamRes, animRes, animeMovies] = await Promise.all([
+  const [rssRes, animeMovies] = await Promise.all([
     fetch("https://itunes.apple.com/us/rss/topmovies/limit=100/json").then((r) => r.ok ? r.json() : null).catch(() => null),
-    fetch("https://itunes.apple.com/search?term=pixar&country=US&media=movie&entity=movie&limit=20").then((r) => r.ok ? r.json() : null).catch(() => null),
-    fetch("https://itunes.apple.com/search?term=dreamworks&country=US&media=movie&entity=movie&limit=20").then((r) => r.ok ? r.json() : null).catch(() => null),
-    fetch("https://itunes.apple.com/search?term=animated+movie&country=US&media=movie&entity=movie&limit=24").then((r) => r.ok ? r.json() : null).catch(() => null),
     fetchAniListAnimeMovies().catch(() => []),
   ]);
   const isAnimatedGenre = (label) => /animation|kids|family|children/i.test(String(label || ""));
@@ -8254,31 +8207,7 @@ async function fetchAnimatedMoviesDiscoverShelves() {
       isMovie: true,
     });
   }
-  const searchAnimated = [];
-  const mergedSearch = [
-    ...(animRes?.results || []),
-    ...(pixarRes?.results || []),
-    ...(dreamRes?.results || [])
-  ];
-  for (const m of mergedSearch) {
-    if (!m.trackName) continue;
-    const key = String(m.trackId || m.trackName.toLowerCase());
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const poster = m.artworkUrl100 ? m.artworkUrl100.replace("100x100bb", "600x900bb") : "";
-    if (!poster) continue;
-    searchAnimated.push({
-      title: m.trackName,
-      category: "Movie",
-      poster,
-      externalId: m.trackId ? `itunes_${m.trackId}` : "",
-      totalEpisodes: null,
-      year: (m.releaseDate || "").slice(0, 4),
-      score: "",
-      isMovie: true,
-    });
-  }
-  const combined = [...rssAnimated, ...searchAnimated].filter((x) => x.poster);
+  const combined = rssAnimated.filter((x) => x.poster);
   const coveredMovies = combined.map((movie) => ({
     titles: [movie.title, movie.titleEnglish, movie.titleRomaji].map(normalizeTitle).filter(Boolean),
     year: String(movie.year || "").slice(0, 4),
@@ -9410,7 +9339,7 @@ document.querySelectorAll("#tierCatTabs [data-tier-cat]").forEach((btn) => {
 });
 
 // Airing Calendar (on-demand only + 15 min session cache)
-const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0973";
+const CALENDAR_CACHE_KEY = "media_tracker_calendar_cache_v0976";
 const CALENDAR_TTL_MS = 15 * 60 * 1000;
 // Keep the "No confirmed date" section expanded while progressive results rerender.
 let calendarUnscheduledExpanded = false;
@@ -10959,17 +10888,59 @@ function applyNsfwModeToDiscoverItems(items) {
   return items.filter((it) => !it || !it.isAdult);
 }
 
+function imageLoads(url, ms = 2500) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = setTimeout(() => resolve(false), ms);
+    img.onload = () => { clearTimeout(timer); resolve(img.naturalWidth > 1); };
+    img.onerror = () => { clearTimeout(timer); resolve(false); };
+    img.referrerPolicy = "no-referrer";
+    img.src = url;
+  });
+}
+
+// For a missing or broken poster: IMDb by ID, IMDb by title (same ID or title only), then MetaHub.
+// Only returns an image that actually loads.
 async function resolveDiscoverPosterFallback(item, signal) {
   const ext = String(item?.externalId || "");
-  if (ext.startsWith("imdb_tt")) {
-    return `https://images.metahub.space/poster/medium/${ext.slice(5)}/img`;
-  }
+  let imdbId = ext.startsWith("imdb_tt") ? ext.slice(5) : "";
   if (ext.startsWith("tvmaze_")) {
     try {
       const show = await fetchJSON(`https://api.tvmaze.com/shows/${encodeURIComponent(ext.slice(7))}`, signal, {}, 3500);
-      return upgradePosterUrl(show?.image?.original || show?.image?.medium || "");
+      const url = upgradePosterUrl(show?.image?.original || show?.image?.medium || "");
+      if (url && await imageLoads(url)) return url;
+      imdbId = show?.externals?.imdb || "";
     } catch (err) {
       if (err?.name === "AbortError") throw err;
+    }
+  }
+  const steps = [];
+  if (imdbId) {
+    steps.push(async () => {
+      const data = await jsonp(() => `https://sg.media-imdb.com/suggests/t/${imdbId}.json`, signal, 2500, `imdb$${imdbId}`);
+      const hit = (data?.d || []).find((r) => r.id === imdbId);
+      const raw = Array.isArray(hit?.i) ? hit.i[0] : (hit?.i?.imageUrl || "");
+      return secureUrl(raw.replace(/\._V1_.*\.jpg$/i, "._V1_QL80_UX600_.jpg"));
+    });
+  }
+  if (item?.title && item.category !== "Anime" && item.category !== "Comic") {
+    steps.push(async () => {
+      const search = item.category === "Movie" ? searchMoviesIMDb : searchShowsIMDb;
+      const wanted = normalizeTitle(item.title);
+      const year = String(item.year || item.releaseYear || "");
+      const hit = (await search(item.title, signal)).find((r) => r.poster && (imdbId
+        ? r.externalId === `imdb_${imdbId}`
+        : normalizeTitle(r.title) === wanted && (!year || !r.releaseYear || r.releaseYear === year)));
+      return hit?.poster || "";
+    });
+  }
+  if (imdbId) steps.push(async () => `https://images.metahub.space/poster/medium/${imdbId}/img`);
+  for (const step of steps) {
+    try {
+      const url = await step();
+      if (url && await imageLoads(url)) return url;
+    } catch (err) {
+      if (signal?.aborted) throw err;
     }
   }
   return "";
@@ -10989,7 +10960,7 @@ async function runDiscoverSearch(query, cat) {
   container.innerHTML = `<div class="discover-loading">Searching ${cat} for “${q}”…</div>`;
   try {
     const searchCat = (cat === "Animated") ? "Movie" : cat;
-    const out = await runSources(sourcesForCategory(searchCat, q), ctrl.signal);
+    const out = await runSources(sourcesForCategory(searchCat, q), ctrl.signal, q);
     const rawItems = Array.isArray(out) ? out : (out?.items || []);
     const normQ = normalizeTitle(q);
     const junkRe = /\b(audiobook|podcast|reaction|stories|sessions|moments|unofficial|parody|botnik|fan\s*film|school of hell)\b/i;
